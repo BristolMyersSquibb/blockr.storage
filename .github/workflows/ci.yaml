@@ -1,0 +1,15 @@
+on:
+  pull_request:
+    branches: [main, js-state]
+  merge_group:
+
+name: ci
+
+jobs:
+  ci:
+    uses: BristolMyersSquibb/blockr.ci/.github/workflows/ci.yaml@main
+    with:
+      image: true
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      BLOCKR_PAT: ${{ secrets.BLOCKR_PAT }}

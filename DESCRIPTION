@@ -1,0 +1,29 @@
+Package: blockr.storage
+Title: A Record Storage Plugin for 'blockr'
+Version: 0.2.0
+Authors@R:
+    c(person(given = "Nicolas",
+             family = "Bennett",
+             role = c("aut", "cre"),
+             email = "nicolas@cynkra.com"),
+      person(family = "Bristol Myers Squibb",
+             role = "fnd"))
+Description: Provides a storage plugin that saves 'blockr' boards as
+    records and opens them again. A record keeps every version of its
+    board that a user saved. The plugin reaches every backend through one
+    storage API. A deployment can run a service of its own that speaks
+    that API. Otherwise R serves it, and keeps the records with 'pins' on
+    'Posit Connect' or in a folder.
+License: GPL (>= 3)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Imports:
+    blockr.core (>= 0.2.0)
+Suggests:
+    testthat (>= 3.0.0)
+Remotes:
+    BristolMyersSquibb/blockr.core@js-state
+Config/testthat/edition: 3
+URL: https://bristolmyerssquibb.github.io/blockr.storage/
+BugReports: https://github.com/BristolMyersSquibb/blockr.storage/issues
+Config/roxygen2/version: 8.1.0
