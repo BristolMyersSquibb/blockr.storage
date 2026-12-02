@@ -1,7 +1,7 @@
 {
   "name": "blockr.storage",
   "private": true,
-  "description": "Builds and checks the client of blockr.storage: TypeScript in srcts/, with the types of the storage API written from its description in inst/storage-api.json, bundled into inst/js.",
+  "description": "Builds, checks and documents the client of blockr.storage: TypeScript in srcts/, with the types of the storage API written from its description in inst/storage-api.json, bundled into inst/js, and its reference written into vignettes/articles/typescript for pkgdown.",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || >=24"
@@ -14,7 +14,10 @@
     "pretest": "Rscript -e 'blockr.core::install_js_types()' && node srcts/build/api-types.ts",
     "test": "vitest run",
     "prebuild": "Rscript -e 'blockr.core::install_js_types()'",
-    "build": "node srcts/build/build.ts"
+    "build": "node srcts/build/build.ts",
+    "predocs": "Rscript -e 'blockr.core::install_js_types()' && node srcts/build/api-types.ts",
+    "docs": "typedoc --options typedoc.config.ts",
+    "linkcheck": "linkinator \"**/articles/**/*.html\" --server-root docs --check-fragments --skip \"^https?://(?!127\\.0\\.0\\.1:|localhost:)\""
   },
   "devDependencies": {
     "@cfworker/json-schema": "^4.1.4",
@@ -25,6 +28,9 @@
     "eslint": "^10.14.0",
     "happy-dom": "^21.0.4",
     "jiti": "^2.7.0",
+    "linkinator": "^8.1.0",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vitest": "^5.1.0"

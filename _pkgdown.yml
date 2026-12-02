@@ -2,6 +2,11 @@ url: https://bristolmyerssquibb.github.io/blockr.storage/
 template:
   bootstrap: 5
   light-switch: true
+  # The style hides the link to the source of each page of the TypeScript
+  # reference, a file that npm run docs writes and git ignores.
+  includes:
+    in_header: >
+      <style>small.dont-index:has(a[href*="/vignettes/articles/typescript/"]) { display: none; }</style>
 
 # The components hold the R reference, the TypeScript reference, the client
 # guides and the articles, with the labels and the paths that the other
@@ -9,14 +14,14 @@ template:
 # The articles are the user guide and the migration notes.
 # The structure lists a component once the site has its first page, so
 # that no link of the navbar leads to a page that the site lacks.
-# The TypeScript reference joins the structure after the R reference, once
-# npm run docs writes its pages into vignettes/articles/typescript.
 # The articles join the structure after the client guides, with the user
 # guide or the migration notes.
-# The client guide is the Quarto file directly in vignettes/articles.
+# The TypeScript reference is the pages that npm run docs writes into
+# vignettes/articles/typescript, and the client guide is the Quarto file
+# directly in vignettes/articles.
 navbar:
   structure:
-    left: [intro, reference, guides, news]
+    left: [intro, reference, typescript, guides, news]
   components:
     reference:
       text: R reference
@@ -34,7 +39,12 @@ navbar:
       menu: []
 
 # Every article needs a place in the index.
+# The pages of the TypeScript reference are left out of it, since the navbar
+# links their index, and a build without them matches nothing here.
 articles:
 - title: Client guides
   contents:
   - articles/client
+- title: internal
+  contents:
+  - starts_with("articles/typescript/")
