@@ -1,0 +1,55 @@
+/**
+ * The client of the storage API, through which Record storage reaches every
+ * backend, so that its controls and dialogs know no backend.
+ * The plugin makes the client from R's reply to its request `backend`, with
+ * {@link createStorageClient}.
+ * The client sends each operation to a service of the deployment's own, which
+ * speaks the API over HTTP, or to R, which serves it on Connect or on a pins
+ * folder.
+ *
+ * The types of the operations' args and replies are written from the API's
+ * description, `inst/storage-api.json`, which a service is written against in
+ * any language. The args and the replies keep the API's snake_case.
+ *
+ * @module
+ */
+
+export { createStorageClient } from "./client.ts";
+export type { Backend } from "./client.ts";
+export { StorageError } from "./errors.ts";
+export type {
+  Access,
+  AccessArgs,
+  AccessReply,
+  AddVersionArgs,
+  AddVersionReply,
+  Board,
+  CapabilitiesReply,
+  Code,
+  CreateRecordArgs,
+  CreateRecordReply,
+  DeleteRecordArgs,
+  DeleteVersionArgs,
+  Empty,
+  FindGroupsArgs,
+  FindGroupsReply,
+  FindUsersArgs,
+  FindUsersReply,
+  Key,
+  ListRecordsReply,
+  Owner,
+  Principal,
+  ReadVersionArgs,
+  ReadVersionReply,
+  RecordVersionsArgs,
+  RecordVersionsReply,
+  SetAccessArgs,
+  ShareArgs,
+  StorageClient,
+  SuggestKeyArgs,
+  SuggestKeyReply,
+  Time,
+  UnshareArgs,
+  UserReply,
+  Version,
+} from "./api.ts";

@@ -5,3 +5,9 @@
 *.Rproj
 docs
 inst/doc
+node_modules/
+coverage/
+/vignettes/articles/typescript/
+# The types of the storage API, which srcts/build/api-types.ts writes from
+# inst/storage-api.json as each npm script starts.
+/srcts/client/api.ts
