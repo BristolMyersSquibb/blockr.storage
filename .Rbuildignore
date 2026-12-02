@@ -1,0 +1,11 @@
+^\.git$
+^.*\.Rproj$
+^\.Rproj\.user$
+^LICENSE\.md$
+^\.github$
+^\.lintr$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^vignettes/articles$
+^vignettes/\.quarto$
