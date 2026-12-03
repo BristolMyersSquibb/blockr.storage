@@ -7,7 +7,9 @@
 //    credentials and none of its own, so that the cookie of a sign-in that
 //    guards both the app and the service goes with it
 //    (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1#who-the-user-is).
-//    A board goes in the body as the JSON object that its text holds.
+//    An operation that carries a board sends the board's text alone as the
+//    body instead, and its other args in the URL's query, so that the
+//    backend can store the board as it came.
 // 2. The service replies with the status 200 and the reply, or with the
 //    status of a failure's code and the failure.
 // 3. The client resolves with the reply, or rejects with the failure. It
@@ -16,7 +18,7 @@
 
 import { StorageError } from "./errors.ts";
 import { codeOf, errorMessage, failure, isJsonObject, parsed } from "./reply.ts";
-import type { JsonObject, Send } from "./reply.ts";
+import type { Send } from "./reply.ts";
 
 // What sends each operation to the service at `url`, which this resolves
 // against the page's URL. It throws a TypeError where `url` is no URL.
@@ -31,6 +33,11 @@ export function serviceSender(url: string): Send {
   return async (operation, args, board) => {
     const endpoint = new URL(base);
     endpoint.pathname = `${base.pathname.replace(/\/$/, "")}/${operation}`;
+    if (board !== undefined) {
+      for (const [name, value] of Object.entries(args)) {
+        endpoint.searchParams.set(name, typeof value === "string" ? value : JSON.stringify(value));
+      }
+    }
 
     // The reply's body is read inside the same try, since the connection can
     // drop while the body comes.
@@ -41,7 +48,7 @@ export function serviceSender(url: string): Send {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: body(args, board),
+        body: board ?? JSON.stringify(args),
       });
       text = await response.text();
     } catch (error) {
@@ -63,12 +70,4 @@ export function serviceSender(url: string): Send {
         : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`,
     );
   };
-}
-
-// The JSON body of the args, with the board, where there is one, as the JSON
-// object that its text holds, which the body takes as it is.
-function body(args: JsonObject, board: string | undefined): string {
-  const json = JSON.stringify(args);
-  if (board === undefined) return json;
-  return `${json.slice(0, -1)}${json === "{}" ? "" : ","}"board":${board}}`;
 }

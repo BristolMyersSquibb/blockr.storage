@@ -6,7 +6,9 @@
 # The client then sends each operation to that URL, as it sends it to a
 # service:
 # 1. The client POSTs the operation's args as JSON to the URL, with the
-#    operation's name appended to its path.
+#    operation's name appended to its path. An operation that carries a
+#    board, `create_record` or `add_version`, sends the board alone as the
+#    body instead, and its other args in the URL's query.
 # 2. Shiny hands the endpoint's function the whole HTTP request, inside the
 #    session.
 # 3. R runs the operation, and replies with the status 200 and the reply, or
@@ -95,10 +97,12 @@ operation_name <- function(req, operations) {
 }
 
 # The args of the operation, which the request's body holds as a JSON object.
+# An operation that carries a board takes its other args from the URL's
+# query, and the body as the board's text, in `board`, which R does not read.
 # R takes only a POST whose `Content-Type` is `application/json`, as a service
 # does, so that a page of another site cannot send an operation.
-# It reads every array as an array, one of length one included, so that a
-# board that R writes again holds the same JSON.
+# It reads every array as an array, one of length one included, so that it
+# can refuse an array of one string where an arg is a string.
 request_args <- function(req, operation) {
 
   if (!identical(req[["REQUEST_METHOD"]], "POST")) {
@@ -119,9 +123,15 @@ request_args <- function(req, operation) {
     )
   }
 
+  body <- req[["rook.input"]]$read()
+
+  if (operation %in% board_operations()) {
+    return(c(query_args(req), if (length(body)) list(board = body)))
+  }
+
   args <- tryCatch(
     yyjsonr::read_json_raw(
-      req[["rook.input"]]$read(),
+      body,
       opts = yyjsonr::opts_read_json(
         obj_of_arrs_to_df = FALSE,
         arr_of_objs_to_df = FALSE,
@@ -144,9 +154,23 @@ request_args <- function(req, operation) {
   args
 }
 
+# The operations that carry a board, which take it alone as the body of the
+# request, so that a backend can store it as it came.
+board_operations <- function() {
+  c("create_record", "add_version")
+}
+
+# The args in the query of the request's URL, but for the two that Shiny puts
+# into the URL of every endpoint, `w` and `nonce`.
+query_args <- function(req) {
+  args <- shiny::parseQueryString(coal(req[["QUERY_STRING"]], "",
+                                       fail_all = FALSE))
+  args[setdiff(names(args), c("w", "nonce"))]
+}
+
 # The args of the operation, which have to hold every arg of `required`, and
 # none but those of `required` and `optional`.
-# The board is a JSON object, and every other arg a string.
+# The board is the text of the request's body, and every other arg a string.
 take_args <- function(args, operation, required = character(),
                       optional = character()) {
 
@@ -170,17 +194,13 @@ take_args <- function(args, operation, required = character(),
       )
     }
 
-    fits <- if (identical(arg, "board")) {
-      is_json_object(value)
-    } else {
-      is_string(value) && !inherits(value, "AsIs")
-    }
+    fits <- identical(arg, "board") ||
+      (is_string(value) && !inherits(value, "AsIs"))
 
     if (!fits) {
       storage_fail(
         "invalid",
-        "The ", arg, " in the args of ", operation, " is no ",
-        if (identical(arg, "board")) "JSON object." else "string."
+        "The ", arg, " in the args of ", operation, " is no string."
       )
     }
   }

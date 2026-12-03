@@ -172,7 +172,7 @@ folder_record_versions <- function(board, owner, key) {
 # The version of the record, or its latest where `version` is `NULL`, with the
 # board that it holds.
 # R writes the JSON of the reply around the text of the board as it stored it,
-# without reading the board again.
+# without reading the board.
 folder_read_version <- function(board, owner, key, version) {
 
   versions <- find_record(board, owner, key)
@@ -212,7 +212,7 @@ folder_suggest_key <- function(board, name) {
   json_text(list(key = key))
 }
 
-folder_create_record <- function(board, key, json) {
+folder_create_record <- function(board, key, text) {
 
   if (!is_pin_name(key)) {
     storage_fail(
@@ -243,7 +243,7 @@ folder_create_record <- function(board, key, json) {
   }
 
   added <- tryCatch(
-    write_version(board, key, json),
+    write_version(board, key, text),
     error = function(e) {
       unlink(path, recursive = TRUE)
       stop(e)
@@ -260,10 +260,10 @@ folder_create_record <- function(board, key, json) {
   )
 }
 
-folder_add_version <- function(board, owner, key, json) {
+folder_add_version <- function(board, owner, key, text) {
 
   find_record(board, owner, key)
-  added <- write_version(board, key, json)
+  added <- write_version(board, key, text)
 
   json_text(
     list(version = added$version, saved = time_text(added$created))
@@ -366,20 +366,21 @@ holds_record <- function(board, key, version) {
   record_tag() %in% meta[["tags"]]
 }
 
-# Adds the JSON board `json`, as `request_args()` read it, to the pin `key` as
-# its latest version, under the record tag, as the file `<key>.json`, with the
-# key as the pin's title, as the Connect backend writes a record's bundle.
-# R writes the board as yyjsonr writes it, which keeps the order of each
-# object's members and every value, though not the text that the client sent.
+# Adds the board's text that the client sent, the raw body of the request, to
+# the pin `key` as its latest version, under the record tag, as the file
+# `<key>.json`, with the key as the pin's title, as the Connect backend writes
+# a record's bundle.
+# R writes the text as it came, without reading it, so that R holds no board
+# state.
 # It gives the version that it added, with the time that its name gives.
-write_version <- function(board, key, json) {
+write_version <- function(board, key, text) {
 
   dir <- tempfile("record-")
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
 
   path <- file.path(dir, paste0(key, ".json"))
-  writeBin(charToRaw(json_text(json)), path)
+  writeBin(text, path)
 
   before <- latest_first(board, key)
 

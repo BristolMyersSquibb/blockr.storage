@@ -73,7 +73,8 @@ So `createRecord()` and `addVersion()` take that text, and `readVersion()` gives
 
 1. The method splits the board, where its args hold one, from the other args.
 2. The client POSTs the args as JSON to the backend's URL, with the operation's name appended to the URL's path.
-   It puts the board into that JSON as the object that the board's text holds, without reading it.
+   An operation that carries a board, `create_record` or `add_version`, sends the board's text alone as the body instead, as `core.store.save()` wrote it, and its other args in the URL's query.
+   So the backend can store the board as it came.
 3. The call carries the header `Content-Type: application/json`, and the browser's own credentials, through `credentials: "include"`.
    The client adds no credential of its own.
 4. The backend replies with the status 200 and the reply, or with the status of a failure's code and the failure, `{ "error": { "code", "message", "sign_in" } }`.
@@ -114,9 +115,8 @@ The URL is relative to the page, and holds a query of Shiny's, which the client 
 The endpoint lives as long as the page's Shiny session.
 On Connect without `storage_folder`, the request fails.
 
-R reads the args of an operation as the JSON that the client sends, and writes the board of a save to the pin as yyjsonr writes that JSON.
-That keeps the order of each object's members and every value, but not the text that the client sent.
-R writes the reply of `read_version` around the board's text as it stored it, without reading the board again.
+R writes the body of `create_record` and `add_version`, the board's text, to the pin as it came, without reading it.
+It writes the reply of `read_version` around that text, without reading the board either, so that R holds no board state.
 
 ## The modules
 

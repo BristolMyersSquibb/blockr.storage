@@ -17,11 +17,23 @@ api_post <- function(operation) {
   storage_api()[["paths"]][[paste0("/", operation)]][["post"]]
 }
 
-# The example of the operation's args.
+# The example of the operation's args, as the client takes them: the example
+# of its body, or, for an operation whose body is a board, the examples of its
+# query with the example board in `board`.
 api_args <- function(operation) {
-  api_post(operation)[["requestBody"]][["content"]][["application/json"]][[
-    "example"
-  ]]
+
+  post <- api_post(operation)
+  body <- post[["requestBody"]][["content"]][["application/json"]][["example"]]
+  params <- post[["parameters"]]
+
+  if (is.null(params)) {
+    return(body)
+  }
+
+  c(
+    set_names(lst_xtr(params, "example"), chr_xtr(params, "name")),
+    list(board = body)
+  )
 }
 
 # The example of the operation's reply.
@@ -140,31 +152,41 @@ local_endpoint <- function(user = "jane", env = parent.frame()) {
 }
 
 # Sends the operation to the endpoint as the client sends it: a POST of the
-# args as JSON, with the board's text, where there is one, as the last member
-# of the args.
+# args as JSON, or for an operation that carries a board, a POST of the
+# board's text alone, with the other args in the URL's query.
+# The query always holds Shiny's own args, `w` and `nonce`, as the URL of the
+# endpoint does.
 # It gives the response's status in `status`, its text in `text`, and its
 # JSON in `json`, with each object as a list by name and each array as a list
 # without names.
 storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
                          type = "application/json", body = NULL) {
 
-  if (is.null(body)) {
+  args <- list(...)
+  query <- "?w=&nonce=1f2e3d"
 
-    args <- list(...)
+  if (operation %in% c("create_record", "add_version")) {
+
+    if (length(args)) {
+      query <- paste0(
+        query,
+        paste0(
+          "&", names(args), "=",
+          chr_ply(args, utils::URLencode, reserved = TRUE),
+          collapse = ""
+        )
+      )
+    }
+
+    body <- coal(body, board, "", fail_all = FALSE)
+
+  } else if (is.null(body)) {
 
     if (!length(args)) {
       args <- set_names(list(), character())
     }
 
     body <- as.character(jsonlite::toJSON(args, auto_unbox = TRUE))
-
-    if (!is.null(board)) {
-      body <- paste0(
-        sub("\\}$", "", body),
-        if (identical(body, "{}")) "" else ",",
-        "\"board\":", board, "}"
-      )
-    }
   }
 
   bytes <- charToRaw(enc2utf8(body))
@@ -173,6 +195,7 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
     list(
       REQUEST_METHOD = method,
       PATH_INFO = paste0("/dataobj/", endpoint_name(), "/", operation),
+      QUERY_STRING = query,
       CONTENT_TYPE = type,
       rook.input = list(read = function(...) bytes)
     )

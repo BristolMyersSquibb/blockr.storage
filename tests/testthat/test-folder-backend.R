@@ -198,7 +198,7 @@ test_that("of two versions of one second, the one written last comes first", {
   expect_identical(versions(), c(first$version, second$version))
 })
 
-test_that("read_version gives back the board that a save sent", {
+test_that("R stores the board's text as it came, and gives it back", {
 
   ctx <- local_endpoint()
 
@@ -219,15 +219,13 @@ test_that("read_version gives back the board that a save sent", {
     board = example_board()
   )
 
-  stored <- readLines(
-    pins::pin_download(
-      pins::board_folder(ctx$folder),
-      "sales-review",
-      first$version
-    ),
-    warn = FALSE,
-    encoding = "UTF-8"
+  stored <- pins::pin_download(
+    pins::board_folder(ctx$folder),
+    "sales-review",
+    first$version
   )
+
+  expect_identical(readBin(stored, "raw", file.size(stored)), charToRaw(board))
 
   res <- storage_call(
     ctx,
@@ -242,12 +240,10 @@ test_that("read_version gives back the board that a save sent", {
     res$text,
     paste0(
       "{\"version\":\"", first$version, "\",\"saved\":\"", first$saved,
-      "\",\"board\":", stored, "}"
+      "\",\"board\":", board, "}"
     )
   )
-  # JSON tells no integer from a double, as R does, so the comparison of the
-  # values ignores that difference: R writes the array [1, 2.5] as [1.0,2.5].
-  expect_equal(res$json$board, jsonlite::parse_json(board))
+  expect_identical(res$json$board, jsonlite::parse_json(board))
   expect_identical(
     names(res$json$board),
     c("format", "b", "a", "c", "d", "e", "f", "g")
@@ -550,8 +546,13 @@ test_that("an operation whose args do not fit it fails with invalid", {
       "The args of add_version lack the board."
     ),
     list(
-      storage_call(ctx, "create_record", key = "a", board = "[]"),
-      "The board in the args of create_record is no JSON object."
+      storage_call(ctx, "create_record", key = "a", tag = "b",
+                   board = example_board()),
+      "The operation create_record takes no arg tag."
+    ),
+    list(
+      storage_call(ctx, "create_record", board = example_board()),
+      "The args of create_record lack the key."
     ),
     list(
       storage_call(ctx, "list_records", body = "[]"),

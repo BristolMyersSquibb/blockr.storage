@@ -15,18 +15,16 @@
  */
 
 export { createStorageClient } from "./client.ts";
-export type { Backend, StorageClient } from "./client.ts";
+export type { AddVersionArgs, Backend, CreateRecordArgs, StorageClient } from "./client.ts";
 export { StorageError } from "./errors.ts";
 export type {
   Access,
   AccessArgs,
   AccessReply,
-  AddVersionArgs,
   AddVersionReply,
   Board,
   CapabilitiesReply,
   Code,
-  CreateRecordArgs,
   CreateRecordReply,
   DeleteRecordArgs,
   DeleteVersionArgs,

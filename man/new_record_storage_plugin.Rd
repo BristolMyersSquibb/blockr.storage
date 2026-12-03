@@ -59,10 +59,10 @@ a POST of the args as JSON, with the operation's name appended to the URL's
 path.
 R replies with the status 200 and the reply, or with the status of a
 failure's code and the failure, as a service does.
-It takes the board of a save as the JSON object that the args hold, and
-writes it to the pin as yyjsonr writes it, which keeps the order of each
-object's members and every value.
-It gives a board back as it wrote it, without reading it again.
+The operations \code{create_record} and \code{add_version} take the board alone as
+the body of the request, and their other args in the URL's query.
+R writes that body to the pin as it came, without reading it, and sends a
+board back as it stored it, so that R holds no board state.
 The endpoint lives as long as the page's Shiny session.
 }
 \section{Blockr options}{

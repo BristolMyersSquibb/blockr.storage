@@ -25,9 +25,18 @@ interface Response {
   readonly content?: { readonly "application/json": Media };
 }
 
+interface Parameter {
+  readonly name: string;
+  readonly in: string;
+  readonly required: boolean;
+  readonly schema: Schema;
+  readonly example: unknown;
+}
+
 interface Operation {
   readonly operationId: string;
   readonly "x-capability"?: string;
+  readonly parameters?: readonly Parameter[];
   readonly requestBody: { readonly required: boolean; readonly content: { readonly "application/json": Media } };
   readonly responses: Readonly<Record<string, Response>>;
 }
@@ -43,6 +52,14 @@ interface Description {
 }
 
 const description = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "inst", "storage-api.json"), "utf8")) as Description;
+
+// The operations that carry a board, which take it alone as the body of the
+// request, and their other args in the URL's query, by the names of those
+// args.
+const BOARD_QUERIES: Readonly<Record<string, readonly string[]>> = {
+  create_record: ["key"],
+  add_version: ["owner", "key"],
+};
 
 // The operations in the order of the table of The operations, each with the
 // capability that gives it, where not every backend gives it, and the codes
@@ -136,9 +153,26 @@ describe.each(OPERATIONS)("the operation %s", (name, capability, fails) => {
     }
   });
 
+  test("takes its args as a JSON body, or a board alone as the body and its other args in the query", () => {
+    const body = operation.requestBody.content["application/json"].schema as { readonly $ref?: string };
+    const query = BOARD_QUERIES[name];
+    if (query === undefined) {
+      expect(operation.parameters).toBeUndefined();
+      expect(body.$ref).not.toBe("#/components/schemas/Board");
+      return;
+    }
+    expect(body.$ref).toBe("#/components/schemas/Board");
+    expect(operation.parameters?.map((parameter) => [parameter.name, parameter.in, parameter.required])).toEqual(
+      query.map((arg) => [arg, "query", true]),
+    );
+  });
+
   test("gives examples of its args, its reply and its failures that fit their schemas", () => {
     const args = operation.requestBody.content["application/json"];
     expect(misfits(args.example, args.schema)).toEqual([]);
+    for (const parameter of operation.parameters ?? []) {
+      expect(misfits(parameter.example, parameter.schema)).toEqual([]);
+    }
     const reply = media(operation.responses["200"] ?? {});
     expect(misfits(reply.example, reply.schema)).toEqual([]);
     for (const [, response] of failures) {

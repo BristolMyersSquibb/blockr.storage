@@ -4,8 +4,8 @@
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1#the-interface).
 // Each method sends its operation with fetch() to the backend's URL
 // (./service.ts), where a service or R serves the storage API alike. The
-// method takes a board apart from the other args, since the sender puts it
-// into the body apart.
+// method takes a board apart from the other args, since the sender sends it
+// alone as the body, and the other args in the query.
 // Each method names its operation by the URL that the type of the operation's
 // data gives, which Hey API writes from the description, as "/list_records" for
 // ListRecordsData. So tsc fails where a method names no operation of the
@@ -16,14 +16,13 @@ import type {
   AccessData,
   AccessReply,
   AccessResponse,
-  AddVersionArgs,
   AddVersionData,
+  Board,
   AddVersionReply,
   AddVersionResponse,
   CapabilitiesData,
   CapabilitiesReply,
   CapabilitiesResponse,
-  CreateRecordArgs,
   CreateRecordData,
   CreateRecordReply,
   CreateRecordResponse,
@@ -42,9 +41,11 @@ import type {
   FindUsersData,
   FindUsersReply,
   FindUsersResponse,
+  Key,
   ListRecordsData,
   ListRecordsReply,
   ListRecordsResponse,
+  Owner,
   ReadVersionArgs,
   ReadVersionData,
   ReadVersionReply,
@@ -96,6 +97,43 @@ export interface Backend {
    */
   readonly url: string;
 }
+
+/**
+ * The args of `createRecord()`.
+ * The client sends the board alone as the body of the request, and the key in
+ * the URL's query.
+ */
+export interface CreateRecordArgs {
+  /** The key to create the record under. */
+  readonly key: Key;
+  /**
+   * The board of the record's first version, as the text of its JSON, as
+   * `core.store.save()` writes it.
+   */
+  readonly board: Board;
+}
+
+/**
+ * The args of `addVersion()`.
+ * The client sends the board alone as the body of the request, and the owner
+ * and the key in the URL's query.
+ */
+export interface AddVersionArgs {
+  /** The record's owner. */
+  readonly owner: Owner;
+  /** The record's key. */
+  readonly key: Key;
+  /**
+   * The board of the new version, as the text of its JSON, as
+   * `core.store.save()` writes it.
+   */
+  readonly board: Board;
+}
+
+// The args that a method takes for the operation whose data is `D`: those of
+// its body, or, for an operation whose body is a board, those of its query
+// with the board in `board`.
+type ArgsOf<D> = D extends { readonly query: infer Q; readonly body: infer B } ? Q & { readonly board: B } : D extends { readonly body: infer B } ? B : never;
 
 /**
  * The client of the storage API, with a method for each operation of its
@@ -213,11 +251,14 @@ export interface StorageClient {
  * The client sends each operation with `fetch()`, as a POST of the args as
  * JSON to the backend's URL with the operation's name appended to its path,
  * with the browser's own credentials and none of its own.
+ * An operation that carries a board sends the board alone as the body
+ * instead, and its other args in the URL's query.
  * A service and R take the operations alike, and reply alike.
  *
  * Within the client, a board is the text of its JSON, as `core.store.save()`
  * writes it and `core.store.open()` opens it.
- * The client sends it as the JSON object that the text holds.
+ * The client sends that text as it is, so that a backend can store it as it
+ * came.
  * A reply that holds a board, that of `readVersion()`, gives it as the text of
  * its JSON.
  *
@@ -228,8 +269,8 @@ export function createStorageClient(backend: Backend): StorageClient {
   const send = sender(backend);
 
   // Sends the operation that the type of its data names by its URL, as
-  // "/list_records", with the args that the data holds in its body.
-  async function call<D extends { readonly url: `/${string}`; readonly body: unknown }, R>(url: D["url"], args: D["body"]): Promise<R> {
+  // "/list_records", with the args that the data holds.
+  async function call<D extends { readonly url: `/${string}`; readonly body: unknown }, R>(url: D["url"], args: ArgsOf<D>): Promise<R> {
     const operation = url.slice(1);
     if (!isJsonObject(args)) {
       throw new TypeError(`The args of ${operation} are an object.`);

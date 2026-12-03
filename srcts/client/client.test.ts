@@ -2,9 +2,10 @@
 // inst/storage-api.json, with fetch() stubbed. Each operation sends the
 // example of its args, resolves with the example of its reply, and rejects
 // with the example of each of its failures. A board goes as the text that
-// core.store.save() writes, and comes back as the text of its JSON. R's
-// endpoint takes each operation as a service does, at the URL that R's reply
-// to the request backend gives.
+// core.store.save() writes, and comes back as the text of its JSON. An
+// operation that carries a board sends it alone as the body, and its other
+// args in the query. R's endpoint takes each operation as a service does, at
+// the URL that R's reply to the request backend gives.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +31,7 @@ interface Description {
       string,
       {
         readonly post: {
+          readonly parameters?: readonly { readonly name: string; readonly example: Json }[];
           readonly requestBody: { readonly content: { readonly "application/json": Media } };
           readonly responses: Readonly<Record<string, Response>>;
         };
@@ -57,9 +59,18 @@ function example(response: Response | undefined): JsonObject {
   return json;
 }
 
+// The args of an operation as the client takes them: the example of its body,
+// or, for an operation whose body is a board, the examples of its query with
+// the example board in `board`.
+function exampleArgs(post: Description["paths"][string]["post"]): JsonObject {
+  const body = post.requestBody.content["application/json"].example;
+  if (post.parameters === undefined) return body;
+  return { ...Object.fromEntries(post.parameters.map(({ name, example }) => [name, example])), board: body };
+}
+
 const EXAMPLES: readonly Example[] = Object.entries(description.paths).map(([path, { post }]) => ({
   name: path.slice(1),
-  args: post.requestBody.content["application/json"].example,
+  args: exampleArgs(post),
   reply: example(post.responses["200"]),
   failures: Object.entries(post.responses)
     .filter(([status]) => status !== "200")
@@ -125,11 +136,17 @@ describe.each(EXAMPLES)("the operation $name", (op) => {
     await expect(call(service(), op)).resolves.toEqual(expected(op.reply));
     expect(calls).toHaveLength(1);
     const [{ url, init } = { url: "", init: {} }] = calls;
-    expect(url).toBe(`${URL_}/${op.name}`);
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
     expect(init.credentials).toBe("include");
-    expect(JSON.parse(init.body as string)).toEqual(op.args);
+    const { board, ...args } = op.args;
+    if (board === undefined) {
+      expect(url).toBe(`${URL_}/${op.name}`);
+      expect(JSON.parse(init.body as string)).toEqual(args);
+    } else {
+      expect(url).toBe(`${URL_}/${op.name}?${new URLSearchParams(args as Record<string, string>).toString()}`);
+      expect(init.body).toBe(saved(board));
+    }
   });
 
   test.each(op.failures)("rejects with the failure that a service replies with the status $status", async ({ status, failure }) => {
@@ -146,9 +163,13 @@ describe.each(EXAMPLES)("the operation $name", (op) => {
     const [{ url, init } = { url: "", init: {} }] = calls;
     const endpoint = new URL(ENDPOINT, document.baseURI);
     endpoint.pathname = `${endpoint.pathname}/${op.name}`;
+    const { board, ...args } = op.args;
+    if (board !== undefined) {
+      for (const [name, value] of Object.entries(args)) endpoint.searchParams.set(name, value as string);
+    }
     expect(url).toBe(endpoint.href);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual(op.args);
+    expect(board === undefined ? (JSON.parse(init.body as string) as unknown) : init.body).toEqual(board === undefined ? args : saved(board));
   });
 });
 
@@ -223,11 +244,18 @@ describe("a service", () => {
     expect((error as StorageError).message).toMatch(new RegExp(`^The storage service at ${URL_} could not be reached: `));
   });
 
-  test("gets a board as the JSON object that its text holds, beside no other args too", async () => {
-    const calls = stubFetch(422, JSON.stringify({ error: { code: "invalid", message: "The args lack the key." } }));
-    const board = '{\n  "format": 1\n}\n';
-    await expect(service().createRecord({ board } as unknown as Parameters<StorageClient["createRecord"]>[0])).rejects.toMatchObject({ code: "failed" });
-    expect(calls[0]?.init.body).toBe(`{"board":${board}}`);
+  test("gets a board alone as the body, as its text, and the other args in the query", async () => {
+    const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "create_record")?.reply));
+    const board = '{\n  "format": 1,\n  "name": "a \\u00fc"\n}\n';
+    await service().createRecord({ key: "q3 / cohorts&co", board });
+    expect(calls[0]?.url).toBe(`${URL_}/create_record?key=q3+%2F+cohorts%26co`);
+    expect(calls[0]?.init.body).toBe(board);
+  });
+
+  test("gets an arg in the query that is no string as its JSON", async () => {
+    const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "add_version")?.reply));
+    await service().addVersion({ owner: ["jane"], key: "sales-review", board: "{}" } as unknown as Parameters<StorageClient["addVersion"]>[0]);
+    expect(calls[0]?.url).toBe(`${URL_}/add_version?owner=%5B%22jane%22%5D&key=sales-review`);
   });
 });
 
@@ -237,6 +265,14 @@ describe("R's endpoint", () => {
     await createStorageClient({ backend: "folder", url: ENDPOINT }).listRecords();
     expect(calls.map(({ url }) => url)).toEqual([
       new URL("session/0123abcd/dataobj/blockr-storage/list_records?w=&nonce=1f2e3d", document.baseURI).href,
+    ]);
+  });
+
+  test("gets the args of an operation that carries a board after the endpoint's query", async () => {
+    const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "add_version")?.reply));
+    await createStorageClient({ backend: "folder", url: ENDPOINT }).addVersion({ owner: "jane", key: "sales-review", board: "{}" });
+    expect(calls.map(({ url }) => url)).toEqual([
+      new URL("session/0123abcd/dataobj/blockr-storage/add_version?w=&nonce=1f2e3d&owner=jane&key=sales-review", document.baseURI).href,
     ]);
   });
 
