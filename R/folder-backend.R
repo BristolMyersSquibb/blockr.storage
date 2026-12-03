@@ -78,9 +78,7 @@ folder_board <- function(folder) {
 }
 
 # The pin tag under which R writes each version of a record, and by which it
-# tells a record from any other pin.
-# The records of today's blockr.session carry the tag `blockr-session`, so
-# they are no records to the new stack.
+# tells a record from any other pin in the folder.
 record_tag <- function() {
   "blockr-board"
 }
@@ -179,14 +177,6 @@ folder_read_version <- function(board, owner, key, version) {
   version <- coal(version, versions$version[1L])
   i <- version_index(versions, version, owner, key)
 
-  if (!holds_record(board, key, version)) {
-    storage_fail(
-      "not_found",
-      "The version ", version, " of the pin ", key, " holds no workflow ",
-      "that blockr.storage can open."
-    )
-  }
-
   path <- pins::pin_download(board, key, version)
 
   head <- json_text(
@@ -224,7 +214,7 @@ folder_create_record <- function(board, key, text) {
 
   # Creating the pin's folder claims the key at once, so that no other R
   # process that serves the folder takes the key between the check and the
-  # save. A key that any pin holds is taken, a pin of today's stack included.
+  # save. A key that any pin holds is taken, one that holds no record included.
   path <- file.path(board$path, key)
 
   if (!dir.create(path, showWarnings = FALSE)) {

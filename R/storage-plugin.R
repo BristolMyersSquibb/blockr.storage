@@ -72,9 +72,9 @@
 #' record's key, which holds the board's text as the file `<key>.json`.
 #' The version carries the pin tag `blockr-board`, and the key as its title.
 #' R lists and reads only the pins whose latest version carries that tag.
-#' So a pin that blockr.session saved, under the tag `blockr-session`, is no
-#' record, and reading it fails with `not_found`, with a message that says
-#' that the pin holds no workflow that blockr.storage can open.
+#' So a pin whose latest version lacks that tag is no record, and reading it
+#' fails with `not_found`, with a message that says that the pin holds no
+#' workflow that blockr.storage can open.
 #'
 #' The user under whom R runs, as [Sys.info()] gives it, owns every record in
 #' the folder, and may add versions to each.
@@ -89,7 +89,7 @@
 #' So R refuses such a key or version before it calls pins: `create_record`
 #' with `invalid_key`, and every other operation with `not_found`.
 #' The operation `create_record` fails with `key_taken` where any pin in the
-#' folder holds the key, a pin of blockr.session included, so that a first
+#' folder holds the key, one that holds no record included, so that a first
 #' save never writes into a pin that holds no record.
 #' The operation `delete_version` refuses the record's latest version with
 #' `invalid`, so that a record always has a latest version.

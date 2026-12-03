@@ -67,7 +67,7 @@ test_that("create_record refuses a key that any pin in the folder holds", {
   ctx <- local_endpoint()
 
   create_example(ctx)
-  upload_pin(ctx$folder, "q3-cohorts", "{}", "blockr-session")
+  upload_pin(ctx$folder, "q3-cohorts", "{}", "other-data")
 
   for (key in c("sales-review", "q3-cohorts")) {
     expect_storage_failure(
@@ -298,7 +298,7 @@ test_that("suggest_key makes a key from the name, free in the folder", {
   create_example(ctx, "sales-review-2")
   expect_identical(suggest("Sales review"), "sales-review-3")
 
-  upload_pin(ctx$folder, "q3-cohorts", "{}", "blockr-session")
+  upload_pin(ctx$folder, "q3-cohorts", "{}", "other-data")
   expect_identical(suggest("Q3 cohorts"), "q3-cohorts-2")
 })
 
@@ -690,10 +690,10 @@ test_that("R refuses the records of another owner with not_found", {
   expect_true(dir.exists(file.path(ctx$folder, "sales-review")))
 })
 
-test_that("a pin that blockr.session saved is no record", {
+test_that("a pin without the record tag is no record", {
 
   ctx <- local_endpoint()
-  upload_pin(ctx$folder, "q3-cohorts", "{\"version\": 1}", "blockr-session")
+  upload_pin(ctx$folder, "q3-cohorts", "{\"version\": 1}", "other-data")
 
   said <- "The pin q3-cohorts holds no workflow that blockr.storage can open."
 
@@ -718,43 +718,4 @@ test_that("a pin that blockr.session saved is no record", {
     nrow(pins::pin_versions(pins::board_folder(ctx$folder), "q3-cohorts")),
     1L
   )
-})
-
-test_that("a converted record lists its versions of blockr.session too", {
-
-  ctx <- local_endpoint()
-
-  wait_next_second()
-  upload_pin(ctx$folder, "q3-cohorts", "{\"version\": 1}", "blockr-session")
-  wait_next_second()
-  upload_pin(ctx$folder, "q3-cohorts", example_board(), "blockr-board")
-
-  versions <- storage_reply(
-    ctx,
-    "record_versions",
-    owner = "jane",
-    key = "q3-cohorts"
-  )$versions
-
-  expect_length(versions, 2L)
-  expect_identical(
-    chr_xtr(storage_reply(ctx, "list_records")$records, "key"),
-    "q3-cohorts"
-  )
-
-  expect_storage_failure(
-    storage_call(ctx, "read_version", owner = "jane", key = "q3-cohorts",
-                 version = versions[[2L]]$version),
-    "not_found",
-    paste0(
-      "The version ", versions[[2L]]$version, " of the pin q3-cohorts holds ",
-      "no workflow that blockr.storage can open."
-    )
-  )
-
-  reply <- storage_reply(ctx, "read_version", owner = "jane",
-                         key = "q3-cohorts")
-
-  expect_identical(reply$version, versions[[1L]]$version)
-  expect_identical(reply$board, api_args("create_record")$board)
 })

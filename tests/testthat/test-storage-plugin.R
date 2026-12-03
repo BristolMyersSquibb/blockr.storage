@@ -207,17 +207,3 @@ test_that("R takes a storage_tag on Connect without storage_folder", {
 
   expect_named(plugin_requests(new_record_storage_plugin()), "backend")
 })
-
-test_that("R reads none of the blockr options of blockr.session", {
-
-  local_storage_options(folder = withr::local_tempdir())
-  withr::local_options(
-    blockr.session_mgmt_backend = "https://example.com/storage",
-    blockr.session_connect_tag = "blockr"
-  )
-
-  expect_identical(
-    send_backend(plugin_requests(new_record_storage_plugin()))$backend,
-    "folder"
-  )
-})

@@ -6,8 +6,6 @@
 # serves pins, the pins folder in `folder` and the Connect tag in `tag`.
 # Nothing is guessed: R refuses a value that it would not use, so that a
 # setting that would do nothing stops the app rather than being ignored.
-# Nothing reads the blockr options of blockr.session, such as
-# `session_mgmt_backend` and `session_connect_tag`.
 storage_options <- function() {
 
   backend <- blockr_option("storage_backend", "pins")

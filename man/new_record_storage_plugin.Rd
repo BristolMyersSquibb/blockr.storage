@@ -98,9 +98,9 @@ R writes each version of a record as a version of a pin, named by the
 record's key, which holds the board's text as the file \verb{<key>.json}.
 The version carries the pin tag \code{blockr-board}, and the key as its title.
 R lists and reads only the pins whose latest version carries that tag.
-So a pin that blockr.session saved, under the tag \code{blockr-session}, is no
-record, and reading it fails with \code{not_found}, with a message that says
-that the pin holds no workflow that blockr.storage can open.
+So a pin whose latest version lacks that tag is no record, and reading it
+fails with \code{not_found}, with a message that says that the pin holds no
+workflow that blockr.storage can open.
 
 The user under whom R runs, as \code{\link[=Sys.info]{Sys.info()}} gives it, owns every record in
 the folder, and may add versions to each.
@@ -115,7 +115,7 @@ deletes without a check.
 So R refuses such a key or version before it calls pins: \code{create_record}
 with \code{invalid_key}, and every other operation with \code{not_found}.
 The operation \code{create_record} fails with \code{key_taken} where any pin in the
-folder holds the key, a pin of blockr.session included, so that a first
+folder holds the key, one that holds no record included, so that a first
 save never writes into a pin that holds no record.
 The operation \code{delete_version} refuses the record's latest version with
 \code{invalid}, so that a record always has a latest version.
