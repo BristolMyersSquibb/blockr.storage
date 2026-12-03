@@ -74,8 +74,7 @@ stops the app where one of them has a value that R would not use (see
 \item The blockr option \code{storage_backend} is \code{"pins"}, its default, where R
 serves the storage API on pins, or the URL of a service that speaks the
 API.
-The URL is absolute, as \code{"https://example.com/storage"}, or a path on the
-app's own server, as \code{"/storage"}.
+The URL is absolute, as \code{"https://example.com/storage"}.
 \item The blockr option \code{storage_folder} is the path of the pins folder on which
 R serves the API, wherever R runs, Posit Connect included.
 R refuses it where \code{storage_backend} gives a service's URL.

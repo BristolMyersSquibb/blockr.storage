@@ -93,8 +93,7 @@ test_that("backend names the service that storage_backend gives", {
   urls <- c(
     "https://example.com/storage",
     "http://localhost:8080",
-    "HTTPS://example.com",
-    "/storage"
+    "HTTPS://example.com"
   )
 
   for (url in urls) {
@@ -134,7 +133,8 @@ test_that("environment variables set the blockr options too", {
 test_that("R refuses a storage_backend other than \"pins\" or a URL", {
 
   values <- list(
-    "pin", "Pins", "", "storage", "./storage", "ftp://example.com",
+    "pin", "Pins", "", "storage", "./storage", "/storage",
+    "//example.com/storage", "ftp://example.com",
     "https://", NA_character_, c("pins", "pins"), 1, list()
   )
 

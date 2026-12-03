@@ -51,8 +51,7 @@
 #' * The blockr option `storage_backend` is `"pins"`, its default, where R
 #'   serves the storage API on pins, or the URL of a service that speaks the
 #'   API.
-#'   The URL is absolute, as `"https://example.com/storage"`, or a path on the
-#'   app's own server, as `"/storage"`.
+#'   The URL is absolute, as `"https://example.com/storage"`.
 #' * The blockr option `storage_folder` is the path of the pins folder on which
 #'   R serves the API, wherever R runs, Posit Connect included.
 #'   R refuses it where `storage_backend` gives a service's URL.

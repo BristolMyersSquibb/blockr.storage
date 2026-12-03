@@ -18,8 +18,8 @@ storage_options <- function() {
         !(identical(backend, "pins") || is_service_url(backend))) {
     blockr_abort(
       "The blockr option `storage_backend` is \"pins\" or the URL of a ",
-      "service that speaks the storage API, such as ",
-      "\"https://example.com/storage\" or \"/storage\".",
+      "service that speaks the storage API, an absolute URL such as ",
+      "\"https://example.com/storage\".",
       class = "storage_backend_invalid"
     )
   }
@@ -76,12 +76,11 @@ is_text <- function(x) {
   is_string(x) && !is.na(x) && nzchar(x)
 }
 
-# Whether `x` is the URL of a service, as the client of the storage API takes
-# it: an absolute URL whose scheme is http or https, or a path on the app's
-# own server, which starts with a slash.
-# Any other string, such as "pin", names no service.
+# Whether `x` is the URL of a service: an absolute URL whose scheme is http or
+# https.
+# Any other string, such as "pin" or "/storage", names no service.
 is_service_url <- function(x) {
-  grepl("^(https?://[^/?#]+|/)", x, ignore.case = TRUE)
+  grepl("^https?://[^/?#]+", x, ignore.case = TRUE)
 }
 
 # Whether R runs on Posit Connect, which sets the environment variable
