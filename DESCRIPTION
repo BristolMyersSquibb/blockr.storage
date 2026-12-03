@@ -20,11 +20,15 @@ Roxygen: list(markdown = TRUE)
 Imports:
     blockr.core (>= 0.2.0)
 Suggests:
+    jsonlite,
+    knitr,
+    quarto,
+    rmarkdown,
     testthat (>= 3.0.0)
 Remotes:
     BristolMyersSquibb/blockr.core@js-state
 Config/testthat/edition: 3
-Config/Needs/website: quarto
+VignetteBuilder: quarto
 URL: https://bristolmyerssquibb.github.io/blockr.storage/
 BugReports: https://github.com/BristolMyersSquibb/blockr.storage/issues
 Config/roxygen2/version: 8.1.0
