@@ -1,0 +1,87 @@
+---
+title: "The storage API"
+---
+
+The description of the storage API, [`storage-api.json`](../storage-api.json), is an OpenAPI 3.1 file that the package ships as `inst/storage-api.json`.
+
+```{=html}
+<style>
+  /* These rules fit Scalar into the site. They rely on Scalar's class names,
+     so check the page after an update of Scalar. */
+
+  /* The page that pkgdown builds from a Quarto article is at most 800px wide,
+     in nine of the twelve columns of its row. The reference takes the whole
+     row instead. */
+  main#main { flex: 0 0 auto; width: 100%; max-width: none; }
+
+  /* Scalar pads each section on either side, by 60px on a wide screen and by
+     24px on a narrow one. The page drops that padding, so that the reference
+     lines up with the site's title and navbar. */
+  #storage-api-reference .section-container,
+  #storage-api-reference .section { padding-inline: 0; }
+
+  /* The page's own title names the API, so Scalar's heading goes. So do the
+     badges above it, which give the versions of the API and of OpenAPI, and
+     the licence beside it. Scalar's description then follows the page's
+     first paragraph. */
+  #storage-api-reference .introduction-section .section-content > :has(> .badge),
+  #storage-api-reference .introduction-section .section-header-wrapper { display: none; }
+  #storage-api-reference .introduction-section { padding-top: 0; }
+  #storage-api-reference .introduction-description { margin-top: 0; }
+
+  /* Scalar takes the background and the fonts of the site, in either theme. */
+  #storage-api-reference {
+    --scalar-background-1: var(--bs-body-bg);
+    --scalar-font: var(--bs-body-font-family);
+    --scalar-font-code: var(--bs-font-monospace);
+  }
+
+  /* Two of Scalar's classes are also utilities of Bootstrap. Bootstrap's grid
+     splits Scalar's card of examples into 12 columns, and Bootstrap's
+     text-nowrap puts each example on one line. */
+  #storage-api-reference { --bs-columns: 1; --bs-gap: 0; }
+  #storage-api-reference .whitespace-pre { white-space: pre !important; }
+</style>
+<div id="storage-api-reference"></div>
+<script src="../scalar/standalone.js"></script>
+<script>
+  (() => {
+    // Scalar follows the site's light switch, which sets data-bs-theme on
+    // the element html.
+    const html = document.documentElement;
+    const mode = () => (html.getAttribute("data-bs-theme") === "dark" ? "dark" : "light");
+    Scalar.createApiReference("#storage-api-reference", {
+      url: "../storage-api.json",
+      layout: "modern",
+      showSidebar: false,
+      showExtensions: ["x-capability"],
+      hideDarkModeToggle: true,
+      forceDarkModeState: mode(),
+      documentDownloadType: "none",
+      showDeveloperTools: "never",
+      // The site has no service to send a request to.
+      hideClientButton: true,
+      hideTestRequestButton: true,
+      // The page calls none of Scalar's servers.
+      withDefaultFonts: false,
+      telemetry: false,
+      agent: { disabled: true },
+      mcp: { disabled: true },
+    });
+    // Scalar reads forceDarkModeState once, as it starts. It marks its theme
+    // with the class dark-mode or light-mode of the body, and sets that class
+    // again to the theme it started with whenever the system's colour scheme
+    // changes. So a switch of the site's theme sets the class itself, after
+    // Scalar's own update.
+    new MutationObserver(() => {
+      setTimeout(() => {
+        const dark = mode() === "dark";
+        document.body.classList.toggle("dark-mode", dark);
+        document.body.classList.toggle("light-mode", !dark);
+      });
+    }).observe(html, { attributes: true, attributeFilter: ["data-bs-theme"] });
+  })();
+</script>
+```
+
+The page renders the description with [Scalar](https://github.com/scalar/scalar), which is under the MIT licence.

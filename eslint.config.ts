@@ -4,8 +4,9 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig(
   // Hey API writes the types of the storage API into srcts/api, as
-  // openapi-ts.config.ts has it.
-  globalIgnores(["inst/", "docs/", "coverage/", "srcts/api/"]),
+  // openapi-ts.config.ts has it. The script postdocs copies Scalar's bundle
+  // into pkgdown/assets/scalar, as srcts/build/assets.ts has it.
+  globalIgnores(["inst/", "docs/", "coverage/", "srcts/api/", "pkgdown/assets/scalar/"]),
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

@@ -25,12 +25,15 @@ Imports:
     yyjsonr (>= 0.1.22)
 Suggests:
     jsonlite,
+    knitr,
+    quarto,
+    rmarkdown,
     testthat (>= 3.0.0),
     withr
 Remotes:
     BristolMyersSquibb/blockr.core@js-state
 Config/testthat/edition: 3
-Config/Needs/website: quarto
+VignetteBuilder: quarto
 URL: https://bristolmyerssquibb.github.io/blockr.storage/
 BugReports: https://github.com/BristolMyersSquibb/blockr.storage/issues
 Config/roxygen2/version: 8.1.0
