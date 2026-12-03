@@ -11,3 +11,7 @@ coverage/
 # The types of the storage API, which Hey API writes from
 # inst/storage-api.json as each npm script starts.
 /srcts/api/
+# What the script postdocs copies into pkgdown/assets for the page of the
+# storage API: its description and Scalar's bundle.
+/pkgdown/assets/storage-api.json
+/pkgdown/assets/scalar/

@@ -1,7 +1,7 @@
 {
   "name": "blockr.storage",
   "private": true,
-  "description": "Builds, checks and documents the client of blockr.storage: TypeScript in srcts/, with the types of the storage API that Hey API writes from its description in inst/storage-api.json, bundled into inst/js, and its reference written into vignettes/articles/typescript for pkgdown.",
+  "description": "Builds, checks and documents the client of blockr.storage: TypeScript in srcts/, with the types of the storage API that Hey API writes from its description in inst/storage-api.json, bundled into inst/js, and its reference written into vignettes/articles/typescript for pkgdown, beside the page of the site that renders the description with Scalar.",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || >=24"
@@ -17,12 +17,14 @@
     "build": "node srcts/build/build.ts",
     "predocs": "Rscript -e 'blockr.core::install_js_types()' && openapi-ts",
     "docs": "typedoc --options typedoc.config.ts",
+    "postdocs": "node srcts/build/assets.ts",
     "linkcheck": "linkinator \"**/articles/**/*.html\" --server-root docs --check-fragments --skip \"^https?://(?!127\\.0\\.0\\.1:|localhost:)\""
   },
   "devDependencies": {
     "@cfworker/json-schema": "^4.1.4",
     "@eslint/js": "^10.0.1",
     "@hey-api/openapi-ts": "^0.99.0",
+    "@scalar/api-reference": "^1.84.0",
     "@types/node": "^24.19.2",
     "@vitest/coverage-istanbul": "^5.1.0",
     "esbuild": "^0.28.2",
