@@ -3,7 +3,14 @@ pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   articles/client: client.html
-last_built: 2026-12-02T12:47Z
+  articles/typescript/index: typescript/index.html
+  articles/typescript/Listing-and-reading: typescript/Listing-and-reading.html
+  articles/typescript/Records-and-versions: typescript/Records-and-versions.html
+  articles/typescript/Saving: typescript/Saving.html
+  articles/typescript/Sharing: typescript/Sharing.html
+  articles/typescript/Storage-client: typescript/Storage-client.html
+  articles/typescript/The-backend-and-its-user: typescript/The-backend-and-its-user.html
+last_built: 2026-12-03T09:26Z
 urls:
   reference: https://bristolmyerssquibb.github.io/blockr.storage/reference
   article: https://bristolmyerssquibb.github.io/blockr.storage/articles
