@@ -1,4 +1,6 @@
-// Sends an operation to a service that speaks the storage API over HTTP
+// Sends an operation to a backend that speaks the storage API over HTTP: a
+// service of the deployment's own, or R at an endpoint of the page's Shiny
+// session, which takes the operations as a service does
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1#the-interface):
 // 1. The client POSTs the args as JSON to the service's URL with the
 //    operation's name appended to its path, with the browser's own

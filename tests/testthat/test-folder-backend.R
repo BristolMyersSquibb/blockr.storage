@@ -1,11 +1,12 @@
 # Each operation of the folder backend against the examples of the storage
-# API's description, on a pins folder in a temporary directory, owned by the
-# user that the examples name, jane.
+# API's description, sent to R's endpoint as the client sends it, on a pins
+# folder in a temporary directory, owned by the user that the examples name,
+# jane.
 
 test_that("capabilities gives saving and versioning alone", {
 
-  reqs <- local_folder_requests()$reqs
-  reply <- storage_request(reqs, "capabilities")
+  ctx <- local_endpoint()
+  reply <- storage_reply(ctx, "capabilities")
 
   expect_fits(reply, api_reply("capabilities"))
   expect_identical(
@@ -24,27 +25,24 @@ test_that("capabilities gives saving and versioning alone", {
 
 test_that("user gives the user under whom R runs", {
 
-  reqs <- local_folder_requests()$reqs
-  reply <- storage_request(reqs, "user")
+  ctx <- local_endpoint()
+  reply <- storage_reply(ctx, "user")
 
   expect_fits(reply, api_reply("user"))
   expect_identical(reply, list(owner = "jane", name = "jane"))
 
   testthat::local_mocked_bindings(run_user = function() Sys.info()[["user"]])
 
-  expect_identical(
-    storage_request(reqs, "user")$owner,
-    Sys.info()[["user"]]
-  )
+  expect_identical(storage_reply(ctx, "user")$owner, Sys.info()[["user"]])
 })
 
 test_that("create_record creates a record with the board as its version", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
   args <- api_args("create_record")
 
-  reply <- storage_request(
-    ctx$reqs,
+  reply <- storage_reply(
+    ctx,
     "create_record",
     key = args$key,
     board = board_text(args$board)
@@ -66,14 +64,14 @@ test_that("create_record creates a record with the board as its version", {
 
 test_that("create_record refuses a key that any pin in the folder holds", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
-  create_example(ctx$reqs)
+  create_example(ctx)
   upload_pin(ctx$folder, "q3-cohorts", "{}", "blockr-session")
 
   for (key in c("sales-review", "q3-cohorts")) {
     expect_storage_failure(
-      create_example(ctx$reqs, key),
+      storage_call(ctx, "create_record", key = key, board = example_board()),
       "key_taken",
       paste0("A pin in the folder holds the key ", key, " already.")
     )
@@ -87,26 +85,23 @@ test_that("create_record refuses a key that any pin in the folder holds", {
 
 test_that("list_records gives every record, the latest save first", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
-  expect_identical(
-    storage_request(ctx$reqs, "list_records"),
-    list(records = list())
-  )
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
-  create_example(ctx$reqs, "q3-cohorts")
+  first <- create_example(ctx)
+  create_example(ctx, "q3-cohorts")
   wait_next_second()
-  latest <- storage_request(
-    ctx$reqs,
+  latest <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
     board = board_text(list(format = 1L))
   )
 
-  reply <- storage_request(ctx$reqs, "list_records")
+  reply <- storage_reply(ctx, "list_records")
 
   expect_fits(reply, api_reply("list_records"))
   expect_identical(
@@ -130,21 +125,21 @@ test_that("list_records gives every record, the latest save first", {
 
 test_that("record_versions gives every version, the latest first", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
+  first <- create_example(ctx)
   wait_next_second()
-  latest <- storage_request(
-    ctx$reqs,
+  latest <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
     board = board_text(list(format = 1L))
   )
 
-  reply <- storage_request(
-    ctx$reqs,
+  reply <- storage_reply(
+    ctx,
     "record_versions",
     owner = "jane",
     key = "sales-review"
@@ -162,12 +157,12 @@ test_that("record_versions gives every version, the latest first", {
 
 test_that("of two versions of one second, the one written last comes first", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
-  second <- storage_request(
-    ctx$reqs,
+  first <- create_example(ctx)
+  second <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
@@ -178,8 +173,8 @@ test_that("of two versions of one second, the one written last comes first", {
 
   versions <- function() {
     chr_xtr(
-      storage_request(
-        ctx$reqs,
+      storage_reply(
+        ctx,
         "record_versions",
         owner = "jane",
         key = "sales-review"
@@ -203,41 +198,63 @@ test_that("of two versions of one second, the one written last comes first", {
   expect_identical(versions(), c(first$version, second$version))
 })
 
-test_that("read_version gives the board's text as the client sent it", {
+test_that("read_version gives back the board that a save sent", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
-  board <- "{\n  \"format\": 1,\n  \"b\": \"über\",\n  \"a\": {}\n}\n"
+  board <- paste0(
+    "{\n  \"format\": 1,\n  \"b\": \"\\u00fcber \\\"q\\\"\",\n",
+    "  \"a\": {},\n  \"c\": [1],\n  \"d\": [[], {}],\n  \"e\": [1, 2.5],\n",
+    "  \"f\": null,\n  \"g\": 0.1\n}\n"
+  )
 
   wait_next_second()
-  first <- create_example(ctx$reqs, board = board)
+  first <- create_example(ctx, board = board)
   wait_next_second()
-  latest <- storage_request(
-    ctx$reqs,
+  latest <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
     board = example_board()
   )
 
-  read <- function(...) {
-    run_request(ctx$reqs, "read_version", owner = "jane", key = "sales-review",
-                ...)
-  }
-
-  reply <- read(version = first$version)
-
-  expect_s3_class(reply, "reply_body")
-  expect_identical(reply$type, "application/json")
-  expect_identical(
-    reply_text(reply),
-    paste0(
-      "{\"version\":\"", first$version, "\",\"saved\":\"", first$saved,
-      "\",\"board\":", board, "}"
-    )
+  stored <- readLines(
+    pins::pin_download(
+      pins::board_folder(ctx$folder),
+      "sales-review",
+      first$version
+    ),
+    warn = FALSE,
+    encoding = "UTF-8"
   )
 
-  reply <- jsonlite::parse_json(reply_text(read()))
+  res <- storage_call(
+    ctx,
+    "read_version",
+    owner = "jane",
+    key = "sales-review",
+    version = first$version
+  )
+
+  expect_identical(res$status, 200L)
+  expect_identical(
+    res$text,
+    paste0(
+      "{\"version\":\"", first$version, "\",\"saved\":\"", first$saved,
+      "\",\"board\":", stored, "}"
+    )
+  )
+  # JSON tells no integer from a double, as R does, so the comparison of the
+  # values ignores that difference: R writes the array [1, 2.5] as [1.0,2.5].
+  expect_equal(res$json$board, jsonlite::parse_json(board))
+  expect_identical(
+    names(res$json$board),
+    c("format", "b", "a", "c", "d", "e", "f", "g")
+  )
+
+  reply <- storage_reply(ctx, "read_version", owner = "jane",
+                         key = "sales-review")
 
   expect_fits(reply, api_reply("read_version"))
   expect_identical(reply$version, latest$version)
@@ -247,14 +264,14 @@ test_that("read_version gives the board's text as the client sent it", {
 
 test_that("read_version refuses a version that the record lacks", {
 
-  ctx <- local_folder_requests()
-  create_example(ctx$reqs)
+  ctx <- local_endpoint()
+  create_example(ctx)
 
   args <- api_args("read_version")
 
   expect_storage_failure(
-    storage_request(
-      ctx$reqs,
+    storage_call(
+      ctx,
       "read_version",
       owner = args$owner,
       key = args$key,
@@ -269,20 +286,20 @@ test_that("read_version refuses a version that the record lacks", {
 
 test_that("suggest_key makes a key from the name, free in the folder", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   suggest <- function(name) {
-    reply <- storage_request(ctx$reqs, "suggest_key", name = name)
+    reply <- storage_reply(ctx, "suggest_key", name = name)
     expect_fits(reply, api_reply("suggest_key"))
     reply$key
   }
 
   expect_identical(suggest(api_args("suggest_key")$name), "sales-review")
 
-  create_example(ctx$reqs)
+  create_example(ctx)
   expect_identical(suggest("Sales review"), "sales-review-2")
 
-  create_example(ctx$reqs, "sales-review-2")
+  create_example(ctx, "sales-review-2")
   expect_identical(suggest("Sales review"), "sales-review-3")
 
   upload_pin(ctx$folder, "q3-cohorts", "{}", "blockr-session")
@@ -305,15 +322,15 @@ test_that("R makes a key from a name by its rule", {
 
 test_that("add_version adds the board to the record as its latest version", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
+  first <- create_example(ctx)
   wait_next_second()
 
   args <- api_args("add_version")
-  reply <- storage_request(
-    ctx$reqs,
+  reply <- storage_reply(
+    ctx,
     "add_version",
     owner = args$owner,
     key = args$key,
@@ -323,8 +340,8 @@ test_that("add_version adds the board to the record as its latest version", {
   expect_fits(reply, api_reply("add_version"))
   expect_false(identical(reply$version, first$version))
 
-  versions <- storage_request(
-    ctx$reqs,
+  versions <- storage_reply(
+    ctx,
     "record_versions",
     owner = "jane",
     key = "sales-review"
@@ -338,12 +355,12 @@ test_that("add_version adds the board to the record as its latest version", {
 
 test_that("a board that the latest version of the second holds adds none", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
-  again <- storage_request(
-    ctx$reqs,
+  first <- create_example(ctx)
+  again <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
@@ -354,8 +371,8 @@ test_that("a board that the latest version of the second holds adds none", {
 
   expect_identical(again, first[c("version", "saved")])
   expect_length(
-    storage_request(
-      ctx$reqs,
+    storage_reply(
+      ctx,
       "record_versions",
       owner = "jane",
       key = "sales-review"
@@ -366,13 +383,13 @@ test_that("a board that the latest version of the second holds adds none", {
 
 test_that("delete_version deletes a version, but for the latest", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
-  first <- create_example(ctx$reqs)
+  first <- create_example(ctx)
   wait_next_second()
-  latest <- storage_request(
-    ctx$reqs,
+  latest <- storage_reply(
+    ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
@@ -380,8 +397,8 @@ test_that("delete_version deletes a version, but for the latest", {
   )
 
   expect_storage_failure(
-    storage_request(
-      ctx$reqs,
+    storage_call(
+      ctx,
       "delete_version",
       owner = "jane",
       key = "sales-review",
@@ -394,8 +411,8 @@ test_that("delete_version deletes a version, but for the latest", {
     )
   )
 
-  reply <- storage_request(
-    ctx$reqs,
+  reply <- storage_reply(
+    ctx,
     "delete_version",
     owner = "jane",
     key = "sales-review",
@@ -406,8 +423,8 @@ test_that("delete_version deletes a version, but for the latest", {
   expect_identical(reply, set_names(list(), character()))
 
   expect_storage_failure(
-    storage_request(
-      ctx$reqs,
+    storage_call(
+      ctx,
       "delete_version",
       owner = "jane",
       key = "sales-review",
@@ -416,8 +433,8 @@ test_that("delete_version deletes a version, but for the latest", {
     "not_found"
   )
 
-  versions <- storage_request(
-    ctx$reqs,
+  versions <- storage_reply(
+    ctx,
     "record_versions",
     owner = "jane",
     key = "sales-review"
@@ -428,32 +445,20 @@ test_that("delete_version deletes a version, but for the latest", {
 
 test_that("delete_record deletes the record with every version", {
 
-  ctx <- local_folder_requests()
-  create_example(ctx$reqs)
+  ctx <- local_endpoint()
+  create_example(ctx)
 
   args <- api_args("delete_record")
-  reply <- storage_request(
-    ctx$reqs,
-    "delete_record",
-    owner = args$owner,
-    key = args$key
-  )
+  reply <- storage_reply(ctx, "delete_record", owner = args$owner,
+                         key = args$key)
 
   expect_fits(reply, api_reply("delete_record"))
   expect_identical(reply, set_names(list(), character()))
   expect_false(dir.exists(file.path(ctx$folder, "sales-review")))
-  expect_identical(
-    storage_request(ctx$reqs, "list_records"),
-    list(records = list())
-  )
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
 
   expect_storage_failure(
-    storage_request(
-      ctx$reqs,
-      "delete_record",
-      owner = "jane",
-      key = "sales-review"
-    ),
+    storage_call(ctx, "delete_record", owner = "jane", key = "sales-review"),
     "not_found",
     "The workflow sales-review of jane does not exist."
   )
@@ -461,30 +466,24 @@ test_that("delete_record deletes the record with every version", {
 
 test_that("the operations of sharing fail with unsupported", {
 
-  reqs <- local_folder_requests()$reqs
+  ctx <- local_endpoint()
   sharing <- c(
     "access", "set_access", "share", "unshare", "find_users", "find_groups"
   )
 
   for (operation in sharing) {
-
-    reply <- do.call(
-      storage_request,
-      c(list(reqs, operation), api_args(operation))
-    )
-
     expect_storage_failure(
-      reply,
+      do.call(storage_call, c(list(ctx, operation), api_args(operation))),
       "unsupported",
       "A pins folder shares no workflow."
     )
   }
 })
 
-test_that("each operation gives each failure as the description's example", {
+test_that("each operation gives each failure as the description gives it", {
 
-  ctx <- local_folder_requests()
-  create_example(ctx$reqs)
+  ctx <- local_endpoint()
+  create_example(ctx)
 
   failing <- list(
     record_versions = list(not_found = list(owner = "omar", key = "x")),
@@ -511,8 +510,8 @@ test_that("each operation gives each failure as the description's example", {
     for (code in names(failing[[operation]])) {
       expect_storage_failure(
         do.call(
-          storage_request,
-          c(list(ctx$reqs, operation), failing[[operation]][[code]])
+          storage_call,
+          c(list(ctx, operation), failing[[operation]][[code]])
         ),
         code
       )
@@ -522,37 +521,102 @@ test_that("each operation gives each failure as the description's example", {
 
 test_that("an operation whose args do not fit it fails with invalid", {
 
-  reqs <- local_folder_requests()$reqs
+  ctx <- local_endpoint()
 
-  expect_storage_failure(
-    storage_request(reqs, "record_versions", owner = "jane"),
-    "invalid",
-    "The args of record_versions lack the key."
+  cases <- list(
+    list(
+      storage_call(ctx, "record_versions", owner = "jane"),
+      "The args of record_versions lack the key."
+    ),
+    list(
+      storage_call(ctx, "read_version", owner = "jane", key = "a",
+                   version = 1),
+      "The version in the args of read_version is no string."
+    ),
+    list(
+      storage_call(ctx, "record_versions", owner = list("jane"), key = "a"),
+      "The owner in the args of record_versions is no string."
+    ),
+    list(
+      storage_call(ctx, "suggest_key"),
+      "The args of suggest_key lack the name."
+    ),
+    list(
+      storage_call(ctx, "list_records", owner = "jane"),
+      "The operation list_records takes no arg owner."
+    ),
+    list(
+      storage_call(ctx, "add_version", owner = "jane", key = "a"),
+      "The args of add_version lack the board."
+    ),
+    list(
+      storage_call(ctx, "create_record", key = "a", board = "[]"),
+      "The board in the args of create_record is no JSON object."
+    ),
+    list(
+      storage_call(ctx, "list_records", body = "[]"),
+      "The args of list_records are no JSON object."
+    ),
+    list(
+      storage_call(ctx, "list_records", body = "{"),
+      "The args of list_records are no JSON object."
+    ),
+    list(
+      storage_call(ctx, "list_records", method = "GET"),
+      "The operation list_records goes to R as a POST."
+    ),
+    list(
+      storage_call(ctx, "list_records", type = "text/plain"),
+      paste0(
+        "The args of list_records come as JSON, with the Content-Type ",
+        "application/json."
+      )
+    ),
+    list(
+      storage_call(ctx, "list_all"),
+      "The storage API has no operation list_all."
+    )
   )
-  expect_storage_failure(
-    storage_request(reqs, "read_version", owner = "jane", key = "a",
-                    version = 1),
-    "invalid",
-    "The version in the args of read_version is no string."
+
+  for (case in cases) {
+    expect_storage_failure(case[[1L]], "invalid", case[[2L]])
+  }
+
+  expect_identical(
+    storage_call(
+      ctx,
+      "list_records",
+      type = "application/json; charset=utf-8"
+    )$status,
+    200L
   )
-  expect_storage_failure(
-    storage_request(reqs, "suggest_key"),
-    "invalid",
-    "The args of suggest_key lack the name."
+})
+
+test_that("R answers a fault of its own with the status 500", {
+
+  ctx <- local_endpoint()
+
+  testthat::local_mocked_bindings(
+    folder_list_records = function(board) stop("The folder is gone.")
   )
-  expect_storage_failure(
-    storage_request(reqs, "add_version", owner = "jane", key = "a"),
-    "invalid",
-    "The args of add_version lack the board."
+
+  logged <- utils::capture.output(
+    res <- storage_call(ctx, "list_records"),
+    type = "message"
   )
+
+  expect_match(logged, "The folder is gone.", fixed = TRUE, all = FALSE)
+  expect_identical(res$status, 500L)
+  expect_identical(res$text, "The folder is gone.")
+  expect_null(res$json)
 })
 
 test_that("R refuses a key or a version that leads pins out of its folder", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
   root <- dirname(ctx$folder)
 
-  create_example(ctx$reqs)
+  create_example(ctx)
 
   # What pins would delete for the key or the version "..": the folders beside
   # the board's folder, and the folder of every record in it.
@@ -564,7 +628,7 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
   for (key in keys) {
 
     expect_storage_failure(
-      create_example(ctx$reqs, key),
+      storage_call(ctx, "create_record", key = key, board = example_board()),
       "invalid_key",
       paste0(
         "A key is not empty, is neither . nor .., and holds no slash or ",
@@ -574,19 +638,19 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
 
     for (operation in c("record_versions", "read_version", "delete_record")) {
       expect_storage_failure(
-        storage_request(ctx$reqs, operation, owner = "jane", key = key),
+        storage_call(ctx, operation, owner = "jane", key = key),
         "not_found"
       )
     }
 
     expect_storage_failure(
-      storage_request(ctx$reqs, "add_version", owner = "jane", key = key,
-                      board = example_board()),
+      storage_call(ctx, "add_version", owner = "jane", key = key,
+                   board = example_board()),
       "not_found"
     )
     expect_storage_failure(
-      storage_request(ctx$reqs, "delete_version", owner = "jane", key = key,
-                      version = "x"),
+      storage_call(ctx, "delete_version", owner = "jane", key = key,
+                   version = "x"),
       "not_found"
     )
   }
@@ -594,8 +658,8 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
   for (version in c("", ".", "..", "a/b", "a\\b", "../..")) {
     for (operation in c("read_version", "delete_version")) {
       expect_storage_failure(
-        storage_request(ctx$reqs, operation, owner = "jane",
-                        key = "sales-review", version = version),
+        storage_call(ctx, operation, owner = "jane", key = "sales-review",
+                     version = version),
         "not_found"
       )
     }
@@ -603,25 +667,23 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
 
   expect_identical(readLines(file.path(root, "beside", "kept.txt")), "kept")
   expect_identical(
-    chr_xtr(storage_request(ctx$reqs, "list_records")$records, "key"),
+    chr_xtr(storage_reply(ctx, "list_records")$records, "key"),
     "sales-review"
   )
 })
 
 test_that("R refuses the records of another owner with not_found", {
 
-  ctx <- local_folder_requests()
-  create_example(ctx$reqs)
+  ctx <- local_endpoint()
+  create_example(ctx)
 
   expect_storage_failure(
-    storage_request(ctx$reqs, "read_version", owner = "omar",
-                    key = "sales-review"),
+    storage_call(ctx, "read_version", owner = "omar", key = "sales-review"),
     "not_found",
     "The workflow sales-review of omar does not exist."
   )
   expect_storage_failure(
-    storage_request(ctx$reqs, "delete_record", owner = "omar",
-                    key = "sales-review"),
+    storage_call(ctx, "delete_record", owner = "omar", key = "sales-review"),
     "not_found"
   )
   expect_true(dir.exists(file.path(ctx$folder, "sales-review")))
@@ -629,27 +691,24 @@ test_that("R refuses the records of another owner with not_found", {
 
 test_that("a pin that blockr.session saved is no record", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
   upload_pin(ctx$folder, "q3-cohorts", "{\"version\": 1}", "blockr-session")
 
   said <- "The pin q3-cohorts holds no workflow that blockr.storage can open."
 
-  expect_identical(
-    storage_request(ctx$reqs, "list_records"),
-    list(records = list())
-  )
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
 
   for (operation in c("record_versions", "read_version", "delete_record")) {
     expect_storage_failure(
-      storage_request(ctx$reqs, operation, owner = "jane", key = "q3-cohorts"),
+      storage_call(ctx, operation, owner = "jane", key = "q3-cohorts"),
       "not_found",
       said
     )
   }
 
   expect_storage_failure(
-    storage_request(ctx$reqs, "add_version", owner = "jane",
-                    key = "q3-cohorts", board = example_board()),
+    storage_call(ctx, "add_version", owner = "jane", key = "q3-cohorts",
+                 board = example_board()),
     "not_found",
     said
   )
@@ -662,15 +721,15 @@ test_that("a pin that blockr.session saved is no record", {
 
 test_that("a converted record lists its versions of blockr.session too", {
 
-  ctx <- local_folder_requests()
+  ctx <- local_endpoint()
 
   wait_next_second()
   upload_pin(ctx$folder, "q3-cohorts", "{\"version\": 1}", "blockr-session")
   wait_next_second()
   upload_pin(ctx$folder, "q3-cohorts", example_board(), "blockr-board")
 
-  versions <- storage_request(
-    ctx$reqs,
+  versions <- storage_reply(
+    ctx,
     "record_versions",
     owner = "jane",
     key = "q3-cohorts"
@@ -678,13 +737,13 @@ test_that("a converted record lists its versions of blockr.session too", {
 
   expect_length(versions, 2L)
   expect_identical(
-    chr_xtr(storage_request(ctx$reqs, "list_records")$records, "key"),
+    chr_xtr(storage_reply(ctx, "list_records")$records, "key"),
     "q3-cohorts"
   )
 
   expect_storage_failure(
-    storage_request(ctx$reqs, "read_version", owner = "jane",
-                    key = "q3-cohorts", version = versions[[2L]]$version),
+    storage_call(ctx, "read_version", owner = "jane", key = "q3-cohorts",
+                 version = versions[[2L]]$version),
     "not_found",
     paste0(
       "The version ", versions[[2L]]$version, " of the pin q3-cohorts holds ",
@@ -692,8 +751,8 @@ test_that("a converted record lists its versions of blockr.session too", {
     )
   )
 
-  reply <- storage_request(ctx$reqs, "read_version", owner = "jane",
-                           key = "q3-cohorts")
+  reply <- storage_reply(ctx, "read_version", owner = "jane",
+                         key = "q3-cohorts")
 
   expect_identical(reply$version, versions[[1L]]$version)
   expect_identical(reply$board, api_args("create_record")$board)

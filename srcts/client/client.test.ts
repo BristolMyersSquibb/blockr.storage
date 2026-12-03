@@ -1,19 +1,15 @@
 // The client of the storage API against the examples of its description,
-// inst/storage-api.json: for a service, with fetch() stubbed, and for R, with
-// core's stub of CoreApi answering the plugin's requests. Each operation sends
-// the example of its args, resolves with the example of its reply, and
-// rejects with the example of each of its failures. A board goes as the text
-// that core.store.save() writes, and comes back as the text of its JSON.
-// R's answer is the JSON of a reply as the one element of an array, as core
-// writes the answer of every request, or the JSON itself in a reply's body.
+// inst/storage-api.json, with fetch() stubbed. Each operation sends the
+// example of its args, resolves with the example of its reply, and rejects
+// with the example of each of its failures. A board goes as the text that
+// core.store.save() writes, and comes back as the text of its JSON. R's
+// endpoint takes each operation as a service does, at the URL that R's reply
+// to the request backend gives.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CoreApi, Json } from "@blockr/core";
-import { HELLO, stubCore } from "@blockr/core/stubs";
-import type { Answer, StubCore, StubCoreOptions } from "@blockr/core/stubs";
-import { expectedWarnings } from "@blockr/ui/stubs";
-import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import type { Json } from "@blockr/core";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError, createStorageClient } from "./index.ts";
 import type { Backend, StorageClient } from "./index.ts";
 
@@ -114,50 +110,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// The client of a service at `url`, which reaches no R.
+// The client of a service at `url`.
 function service(url = URL_): StorageClient {
-  return createStorageClient({ backend: "service", url }, {} as CoreApi);
+  return createStorageClient({ backend: "service", url });
 }
 
-// Core on the board of the fixture hello, in an app that runs the plugin of
-// blockr.storage, whose requests R answers with `answer`, with the other
-// options of the stub that `more` gives. Core stops as the test finishes.
-async function started(answer: Answer, more: Omit<StubCoreOptions, "hello" | "offered" | "answer"> = {}): Promise<StubCore> {
-  const stubbed = await stubCore({
-    hello: {
-      ...HELLO,
-      plugins: [
-        ...HELLO.plugins,
-        { package: "blockr.storage", id: "record_storage_plugin", name: "Record storage", version: 1, module: "blockr.storage/record_storage_plugin.js" },
-      ],
-    },
-    offered: { "blockr.storage": { record_storage_plugin: { api: 1, default: {} } } },
-    answer,
-    ...more,
-  });
-  onTestFinished(() => {
-    stubbed.stop();
-  });
-  return stubbed;
-}
-
-// What R received of each plugin's request: its name, its args and the text
-// of its body.
-interface Received {
-  readonly name: string;
-  readonly args: JsonObject;
-  readonly body: string | undefined;
-}
-
-// What answers each request of the plugin with `reply`, and records what R
-// received into `received`.
-function answering(reply: (name: string) => Json | Blob | undefined, received: Received[]): Answer {
-  return async (request, body) => {
-    if (request.kind !== "request" || request.type !== "plugin") return undefined;
-    received.push({ name: request.name, args: request.args, body: body === undefined ? undefined : await body.text() });
-    return reply(request.name);
-  };
-}
+// The URL of R's endpoint as R's reply to the request backend gives it, which
+// Shiny makes relative to the page, with a query of its own.
+const ENDPOINT = "session/0123abcd/dataobj/blockr-storage?w=&nonce=1f2e3d";
 
 describe.each(EXAMPLES)("the operation $name", (op) => {
   test("goes to a service as a POST of its args to its path, and resolves with its reply", async () => {
@@ -180,22 +140,15 @@ describe.each(EXAMPLES)("the operation $name", (op) => {
     expect(error).toMatchObject({ code, message, signIn });
   });
 
-  test("goes to R as the plugin's request, with a board in its body, and resolves with its reply", async () => {
-    const received: Received[] = [];
-    const reply = (name: string) => (name === "read_version" ? new Blob([JSON.stringify(op.reply)]) : [op.reply]);
-    const { core } = await started(answering(reply, received));
-    await expect(call(createStorageClient({ backend: "folder" }, core), op)).resolves.toEqual(expected(op.reply));
-    const { board, ...args } = op.args;
-    expect(received).toEqual([{ name: op.name, args, body: board === undefined ? undefined : saved(board) }]);
-    expect(core.notifications.get()).toEqual([]);
-  });
-
-  test.each(op.failures)("rejects with the failure that R replies, as a service does with the status $status", async ({ failure }) => {
-    const { core } = await started(answering(() => [failure], []));
-    const error = await call(createStorageClient({ backend: "connect" }, core), op).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(StorageError);
-    const { code, message, sign_in: signIn } = failure.error as JsonObject;
-    expect(error).toMatchObject({ code, message, signIn });
+  test.each(["connect", "folder"] as const)("goes to R's endpoint of the backend %s as to a service, and resolves with its reply", async (backend) => {
+    const calls = stubFetch(200, JSON.stringify(op.reply));
+    await expect(call(createStorageClient({ backend, url: ENDPOINT }), op)).resolves.toEqual(expected(op.reply));
+    const [{ url, init } = { url: "", init: {} }] = calls;
+    const endpoint = new URL(ENDPOINT, document.baseURI);
+    endpoint.pathname = `${endpoint.pathname}/${op.name}`;
+    expect(url).toBe(endpoint.href);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(op.args);
   });
 });
 
@@ -225,6 +178,7 @@ describe("a service", () => {
     ["another status", 500, "Internal Server Error", "with the status 500"],
     ["the status of a code without the failure", 404, "Not Found", "with the status 404, but with no failure of the code not_found"],
     ["the status of one code with the failure of another", 404, JSON.stringify({ error: { code: "forbidden", message: "No." } }), "no failure of the code not_found"],
+    ["the status of a code with a failure of a code that the API lacks", 404, JSON.stringify({ error: { code: "gone", message: "Gone." } }), "no failure of the code not_found"],
     ["a failure that gives a sign-in with another code", 403, JSON.stringify({ error: { code: "forbidden", message: "No.", sign_in: "https://example.com" } }), "no failure of the code forbidden"],
     ["a reply that is no JSON", 200, "<html></html>", "with no JSON object"],
     ["a reply that is no object", 200, "[]", "with no JSON object"],
@@ -277,77 +231,27 @@ describe("a service", () => {
   });
 });
 
-describe("R", () => {
-  test("fails with the code failed, and with R's message, where its request fails, and raises no notification", async () => {
-    const { core } = await started(() => {
-      throw new Error("The pins folder /srv/boards does not exist.");
-    });
-    await expect(createStorageClient({ backend: "folder" }, core).listRecords()).rejects.toMatchObject({
-      code: "failed",
-      message: "R failed to answer the request list_records: The pins folder /srv/boards does not exist.",
-    });
-    expect(core.notifications.get()).toEqual([]);
-  });
-
-  test("fails with the code failed where the request goes nowhere", async () => {
-    const { core } = await started(() => [{ records: [] }], { refuse: ["request"] });
-    await expect(createStorageClient({ backend: "folder" }, core).listRecords()).rejects.toMatchObject({ code: "failed" });
-  });
-
-  test.each([
-    ["a reply that is no object", ["records"], "with no JSON object"],
-    ["an object that is not the one element of an array", { records: [] }, "with no JSON object"],
-    ["an array of more than one object", [{ records: [] }, { records: [] }], "with no JSON object"],
-    ["a body that is no JSON", new Blob(["<html></html>"]), "with no JSON object"],
-    ["an error that is no failure of the storage API", [{ error: { code: "gone", message: "Gone." } }], "with no failure of the storage API"],
-  ])("fails with the code failed for %s", async (_, reply, said) => {
-    const { core } = await started(() => reply);
-    const error = await createStorageClient({ backend: "folder" }, core)
-      .listRecords()
-      .catch((error: unknown) => error);
-    expect(error).toMatchObject({ code: "failed" });
-    expect((error as StorageError).message).toContain(said);
-  });
-
-  test("logs the warnings of a reply of error, beside the StorageError of its error", async () => {
-    const warned = expectedWarnings(/The folder is read-only/);
-    const { core, logged } = await started(
-      () => {
-        throw new Error("Cannot write the version.");
-      },
-      { conditions: () => [{ severity: "warning", class: ["simpleWarning", "warning", "condition"], message: "The folder is read-only." }] },
-    );
-    await expect(createStorageClient({ backend: "folder" }, core).deleteRecord({ owner: "jane", key: "sales-review" })).rejects.toMatchObject({
-      code: "failed",
-      message: "R failed to answer the request delete_record: Cannot write the version.",
-    });
-    expect(logged.filter((line) => line.package === "blockr.storage").map(({ level, message }) => ({ level, message }))).toEqual([
-      { level: "warn", message: "The folder is read-only." },
+describe("R's endpoint", () => {
+  test("gets each operation at the endpoint's path, with the endpoint's query", async () => {
+    const calls = stubFetch(200, JSON.stringify({ records: [] }));
+    await createStorageClient({ backend: "folder", url: ENDPOINT }).listRecords();
+    expect(calls.map(({ url }) => url)).toEqual([
+      new URL("session/0123abcd/dataobj/blockr-storage/list_records?w=&nonce=1f2e3d", document.baseURI).href,
     ]);
-    expect(warned).toHaveLength(1);
   });
 
-  test("logs the messages and warnings of a reply, and raises no notification for them", async () => {
-    const warned = expectedWarnings(/The board was saved by a newer version of pins/);
-    const { core, logged } = await started(() => [{ records: [] }], {
-      conditions: () => [
-        { severity: "message", class: ["simpleMessage", "message", "condition"], message: "Listing the folder." },
-        { severity: "warning", class: ["simpleWarning", "warning", "condition"], message: "The board was saved by a newer version of pins." },
-      ],
+  test("fails with the code failed, and with the status, where R replies 500 for a fault of its own", async () => {
+    stubFetch(500, "The folder is gone.");
+    await expect(createStorageClient({ backend: "folder", url: ENDPOINT }).listRecords()).rejects.toMatchObject({
+      code: "failed",
+      message: "The storage service replied to list_records with the status 500.",
     });
-    await expect(createStorageClient({ backend: "folder" }, core).listRecords()).resolves.toEqual({ records: [] });
-    expect(logged.filter((line) => line.package === "blockr.storage").map(({ level, message, attributes }) => ({ level, message, attributes }))).toEqual([
-      { level: "info", message: "Listing the folder.", attributes: { "blockr.storage.operation": "list_records" } },
-      { level: "warn", message: "The board was saved by a newer version of pins.", attributes: { "blockr.storage.operation": "list_records" } },
-    ]);
-    expect(warned).toHaveLength(1);
-    expect(core.notifications.get()).toEqual([]);
   });
 });
 
 describe("createStorageClient()", () => {
   test("throws for a backend for which the plugin makes no client", () => {
-    expect(() => createStorageClient({ backend: "none" } as unknown as Backend, {} as CoreApi)).toThrow(
+    expect(() => createStorageClient({ backend: "none", url: URL_ } as unknown as Backend)).toThrow(
       new TypeError('R\'s reply to the request backend names the backend "none", for which the plugin makes no client.'),
     );
   });

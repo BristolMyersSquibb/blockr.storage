@@ -901,7 +901,7 @@
       },
       "Board": {
         "type": "object",
-        "description": "A JSON board, the JSON object that blockr.core writes as a board's file. A backend gives back the JSON board that a save stored, with the members of each object in the order that they came. That order carries meaning: a board's cards follow the order of its blocks, and a variadic input takes its links in order. R stores the text that the client sent, and gives it back without reading it."
+        "description": "A JSON board, the JSON object that blockr.core writes as a board's file. A backend gives back the JSON board that a save stored, with the members of each object in the order that they came. That order carries meaning: a board's cards follow the order of its blocks, and a variadic input takes its links in order."
       },
       "Principal": {
         "type": "string",

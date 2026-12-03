@@ -2,48 +2,62 @@
 # the blockr option `storage_folder` names, or else `pins::board_local()`, as
 # the section The folder backend of The storage API has it
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1).
-# Each operation is one of the plugin's requests, whose function takes the
-# operation's args by name, and the board in `file`, where core binds the
-# request's body.
-# R stores a board's text as the client sent it, and sends it back as it
-# stored it, without reading it, so that R holds no board state.
+# Each operation is a function of its args, which the endpoint reads from the
+# body of the HTTP request (see `serve_operation()`).
+# It gives the JSON of its reply, or ends with a failure of the storage API.
 
-# The requests of the operations on the pins folder `folder`, or on
-# `pins::board_local()` where `folder` is `NULL`.
-# R opens the board as each request runs, so that the app creates the folder
-# only once a request needs it.
-folder_requests <- function(folder) {
+# The operations on the pins folder `folder`, or on `pins::board_local()`
+# where `folder` is `NULL`, by name.
+# R opens the board as each operation runs, so that the app creates the folder
+# only once an operation needs it.
+folder_operations <- function(folder) {
 
   board <- function() folder_board(folder)
 
-  unshared <- function(...) {
-    answer(storage_fail("unsupported", "A pins folder shares no workflow."))
+  unshared <- function(args) {
+    storage_fail("unsupported", "A pins folder shares no workflow.")
   }
 
   list(
-    capabilities = function() answer(folder_capabilities()),
-    user = function() answer(folder_user()),
-    list_records = function() answer(folder_list_records(board())),
-    record_versions = function(owner = NULL, key = NULL) {
-      answer(folder_record_versions(board(), owner, key))
+    capabilities = function(args) {
+      take_args(args, "capabilities")
+      folder_capabilities()
     },
-    read_version = function(owner = NULL, key = NULL, version = NULL) {
-      answer(folder_read_version(board(), owner, key, version))
+    user = function(args) {
+      take_args(args, "user")
+      folder_user()
     },
-    suggest_key = function(name = NULL) {
-      answer(folder_suggest_key(board(), name))
+    list_records = function(args) {
+      take_args(args, "list_records")
+      folder_list_records(board())
     },
-    create_record = function(key = NULL, file = NULL) {
-      answer(folder_create_record(board(), key, file))
+    record_versions = function(args) {
+      args <- take_args(args, "record_versions", c("owner", "key"))
+      folder_record_versions(board(), args$owner, args$key)
     },
-    add_version = function(owner = NULL, key = NULL, file = NULL) {
-      answer(folder_add_version(board(), owner, key, file))
+    read_version = function(args) {
+      args <- take_args(args, "read_version", c("owner", "key"), "version")
+      folder_read_version(board(), args$owner, args$key, args$version)
     },
-    delete_version = function(owner = NULL, key = NULL, version = NULL) {
-      answer(folder_delete_version(board(), owner, key, version))
+    suggest_key = function(args) {
+      args <- take_args(args, "suggest_key", "name")
+      folder_suggest_key(board(), args$name)
     },
-    delete_record = function(owner = NULL, key = NULL) {
-      answer(folder_delete_record(board(), owner, key))
+    create_record = function(args) {
+      args <- take_args(args, "create_record", c("key", "board"))
+      folder_create_record(board(), args$key, args$board)
+    },
+    add_version = function(args) {
+      args <- take_args(args, "add_version", c("owner", "key", "board"))
+      folder_add_version(board(), args$owner, args$key, args$board)
+    },
+    delete_version = function(args) {
+      args <- take_args(args, "delete_version", c("owner", "key", "version"))
+      folder_delete_version(board(), args$owner, args$key, args$version)
+    },
+    delete_record = function(args) {
+      args <- take_args(args, "delete_record", c("owner", "key"))
+      folder_delete_record(board(), args$owner, args$key)
     },
     access = unshared,
     set_access = unshared,
@@ -77,7 +91,7 @@ run_user <- function() {
 }
 
 folder_capabilities <- function() {
-  json_reply(
+  json_text(
     list(
       api = 1L,
       saving = TRUE,
@@ -92,7 +106,7 @@ folder_capabilities <- function() {
 
 folder_user <- function() {
   user <- run_user()
-  json_reply(list(owner = user, name = user))
+  json_text(list(owner = user, name = user))
 }
 
 # Every record in the folder, the latest save first: each pin whose latest
@@ -108,7 +122,7 @@ folder_list_records <- function(board) {
 
   user <- run_user()
 
-  json_reply(
+  json_text(
     list(
       records = lapply(
         order(saved, decreasing = TRUE),
@@ -138,12 +152,9 @@ latest_save <- function(key, board) {
 
 folder_record_versions <- function(board, owner, key) {
 
-  check_arg(owner, "owner", "record_versions")
-  check_arg(key, "key", "record_versions")
-
   versions <- find_record(board, owner, key)
 
-  json_reply(
+  json_text(
     list(
       versions = lapply(
         seq_len(nrow(versions)),
@@ -159,17 +170,10 @@ folder_record_versions <- function(board, owner, key) {
 }
 
 # The version of the record, or its latest where `version` is `NULL`, with the
-# board that it holds, in the reply's body.
+# board that it holds.
 # R writes the JSON of the reply around the text of the board as it stored it,
-# without reading the board.
+# without reading the board again.
 folder_read_version <- function(board, owner, key, version) {
-
-  check_arg(owner, "owner", "read_version")
-  check_arg(key, "key", "read_version")
-
-  if (not_null(version)) {
-    check_arg(version, "version", "read_version")
-  }
 
   versions <- find_record(board, owner, key)
   version <- coal(version, versions$version[1L])
@@ -185,17 +189,14 @@ folder_read_version <- function(board, owner, key, version) {
 
   path <- pins::pin_download(board, key, version)
 
-  head <- json_reply(
+  head <- json_text(
     list(version = version, saved = time_text(versions$created[i]))
   )
 
-  new_reply_body(
-    c(
-      charToRaw(sub("\\}$", ",\"board\":", head)),
-      readBin(path, "raw", file.size(path)),
-      charToRaw("}")
-    ),
-    "application/json"
+  c(
+    charToRaw(sub("\\}$", ",\"board\":", head)),
+    readBin(path, "raw", file.size(path)),
+    charToRaw("}")
   )
 }
 
@@ -203,20 +204,15 @@ folder_read_version <- function(board, owner, key, version) {
 # no pin holds it, whether it holds a record or not.
 folder_suggest_key <- function(board, name) {
 
-  check_arg(name, "name", "suggest_key")
-
   key <- free_key(
     key_from_name(name),
     function(key) pins::pin_exists(board, key)
   )
 
-  json_reply(list(key = key))
+  json_text(list(key = key))
 }
 
-folder_create_record <- function(board, key, file) {
-
-  check_arg(key, "key", "create_record")
-  check_board_file(file, "create_record")
+folder_create_record <- function(board, key, json) {
 
   if (!is_pin_name(key)) {
     storage_fail(
@@ -247,14 +243,14 @@ folder_create_record <- function(board, key, file) {
   }
 
   added <- tryCatch(
-    write_version(board, key, file),
+    write_version(board, key, json),
     error = function(e) {
       unlink(path, recursive = TRUE)
       stop(e)
     }
   )
 
-  json_reply(
+  json_text(
     list(
       owner = run_user(),
       key = key,
@@ -264,25 +260,17 @@ folder_create_record <- function(board, key, file) {
   )
 }
 
-folder_add_version <- function(board, owner, key, file) {
-
-  check_arg(owner, "owner", "add_version")
-  check_arg(key, "key", "add_version")
-  check_board_file(file, "add_version")
+folder_add_version <- function(board, owner, key, json) {
 
   find_record(board, owner, key)
-  added <- write_version(board, key, file)
+  added <- write_version(board, key, json)
 
-  json_reply(
+  json_text(
     list(version = added$version, saved = time_text(added$created))
   )
 }
 
 folder_delete_version <- function(board, owner, key, version) {
-
-  check_arg(owner, "owner", "delete_version")
-  check_arg(key, "key", "delete_version")
-  check_arg(version, "version", "delete_version")
 
   versions <- find_record(board, owner, key)
 
@@ -300,9 +288,6 @@ folder_delete_version <- function(board, owner, key, version) {
 }
 
 folder_delete_record <- function(board, owner, key) {
-
-  check_arg(owner, "owner", "delete_record")
-  check_arg(key, "key", "delete_record")
 
   find_record(board, owner, key)
   pins::pin_delete(board, key)
@@ -381,24 +366,20 @@ holds_record <- function(board, key, version) {
   record_tag() %in% meta[["tags"]]
 }
 
-# Adds the board's text that the client sent to the pin `key` as its latest
-# version, under the record tag, as the file `<key>.json`, with the key as the
-# pin's title, as the Connect backend writes a record's bundle.
+# Adds the JSON board `json`, as `request_args()` read it, to the pin `key` as
+# its latest version, under the record tag, as the file `<key>.json`, with the
+# key as the pin's title, as the Connect backend writes a record's bundle.
+# R writes the board as yyjsonr writes it, which keeps the order of each
+# object's members and every value, though not the text that the client sent.
 # It gives the version that it added, with the time that its name gives.
-write_version <- function(board, key, file) {
+write_version <- function(board, key, json) {
 
   dir <- tempfile("record-")
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
 
   path <- file.path(dir, paste0(key, ".json"))
-
-  if (!file.copy(file[["datapath"]], path)) {
-    blockr_abort(
-      "R could not copy the board that the request carries.",
-      class = "storage_board_unreadable"
-    )
-  }
+  writeBin(charToRaw(json_text(json)), path)
 
   before <- latest_first(board, key)
 

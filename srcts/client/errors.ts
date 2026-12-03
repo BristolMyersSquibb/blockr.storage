@@ -8,9 +8,9 @@ import type { Code } from "../api/index.ts";
  * Where the backend reported a failure, the error carries the failure's code,
  * such as `not_found`, and its message, which is for the user to read.
  * The code `failed` stands for a failure that the backend did not report: a
- * service that could not be reached, or that replied with another status or
- * with no JSON of the API, and a request that R failed to answer, dropped, or
- * answered with no JSON of the API.
+ * backend that could not be reached, or that replied with another status or
+ * with no JSON of the API, as R does with the status 500 for a fault of its
+ * own.
  */
 export class StorageError extends Error {
   /** The name of the error's class, `StorageError`. */

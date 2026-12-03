@@ -2,15 +2,15 @@
 // request `backend`, and which its controls and dialogs call alone, so that
 // they know no backend
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1#the-interface).
-// Each method sends its operation to the backend: to a service with fetch()
-// (./service.ts), or to R through core.request() (./r.ts). The method takes a
-// board apart from the other args, since each sender sends it apart.
+// Each method sends its operation with fetch() to the backend's URL
+// (./service.ts), where a service or R serves the storage API alike. The
+// method takes a board apart from the other args, since the sender puts it
+// into the body apart.
 // Each method names its operation by the URL that the type of the operation's
 // data gives, which Hey API writes from the description, as "/list_records" for
 // ListRecordsData. So tsc fails where a method names no operation of the
 // description, or takes other args than its operation does.
 
-import type { CoreApi } from "@blockr/core";
 import type {
   AccessArgs,
   AccessData,
@@ -71,32 +71,31 @@ import type {
   UserResponse,
 } from "../api/index.ts";
 import { StorageError } from "./errors.ts";
-import { rSender } from "./r.ts";
 import { isJsonObject } from "./reply.ts";
 import type { JsonObject, Send } from "./reply.ts";
 import { serviceSender } from "./service.ts";
 
 /**
- * The backend that R's reply to the plugin's request `backend` names, to
- * which the client sends each operation: a service of the deployment's own,
- * by its URL, or R, which serves the storage API on Connect or on a pins
- * folder.
+ * The backend that R's reply to the plugin's request `backend` names, with
+ * the URL to which the client sends each operation.
+ * A service of the deployment's own serves the storage API there, or R, at an
+ * endpoint of the page's Shiny session, on Connect or on a pins folder.
  * A reply that names no backend, `none`, makes no client.
  */
-export type Backend =
-  | {
-      /** A service that speaks the storage API over HTTP. */
-      readonly backend: "service";
-      /** The service's URL, which the blockr option `storage_backend` gives. */
-      readonly url: string;
-    }
-  | {
-      /**
-       * R, which serves the storage API on Connect with the visitor's key, or
-       * on a pins folder, the folder backend.
-       */
-      readonly backend: "connect" | "folder";
-    };
+export interface Backend {
+  /**
+   * Who serves the storage API: `service` for a service of the deployment's
+   * own, `connect` for R on Connect with the visitor's key, and `folder` for R
+   * on a pins folder, the folder backend.
+   */
+  readonly backend: "service" | "connect" | "folder";
+  /**
+   * The URL to which the client sends each operation: the service's, which the
+   * blockr option `storage_backend` gives, or that of R's endpoint, relative to
+   * the page.
+   */
+  readonly url: string;
+}
 
 /**
  * The client of the storage API, with a method for each operation of its
@@ -211,24 +210,22 @@ export interface StorageClient {
  * The client of the storage API for the backend that R's reply to the
  * plugin's request `backend` names.
  *
- * To a service, the client sends each operation with `fetch()`, as a POST of
- * the args as JSON to the service's URL with the operation's name appended to
- * its path, with the browser's own credentials and none of its own.
- * To R, it sends each operation as the plugin's request of the operation's
- * name, through `core.request()`.
+ * The client sends each operation with `fetch()`, as a POST of the args as
+ * JSON to the backend's URL with the operation's name appended to its path,
+ * with the browser's own credentials and none of its own.
+ * A service and R take the operations alike, and reply alike.
  *
  * Within the client, a board is the text of its JSON, as `core.store.save()`
  * writes it and `core.store.open()` opens it.
- * The client sends it to a service as the JSON object that the text holds,
- * and to R in the request's body, as the text.
+ * The client sends it as the JSON object that the text holds.
  * A reply that holds a board, that of `readVersion()`, gives it as the text of
  * its JSON.
  *
- * It throws a TypeError for a backend of another kind, and for a service whose
- * URL is no URL.
+ * It throws a TypeError for a backend of another kind, and for a URL that is
+ * no URL.
  */
-export function createStorageClient(backend: Backend, core: CoreApi): StorageClient {
-  const send = sender(backend, core);
+export function createStorageClient(backend: Backend): StorageClient {
+  const send = sender(backend);
 
   // Sends the operation that the type of its data names by its URL, as
   // "/list_records", with the args that the data holds in its body.
@@ -265,11 +262,10 @@ export function createStorageClient(backend: Backend, core: CoreApi): StorageCli
   };
 }
 
-// What sends each operation to the backend that R's reply names.
-function sender(backend: Backend, core: CoreApi): Send {
-  if (backend.backend === "service") return serviceSender(backend.url);
+// What sends each operation to the URL of the backend that R's reply names.
+function sender(backend: Backend): Send {
   const kind: string = backend.backend;
-  if (kind === "connect" || kind === "folder") return rSender(core);
+  if (kind === "service" || kind === "connect" || kind === "folder") return serviceSender(backend.url);
   throw new TypeError(`R's reply to the request backend names the backend ${JSON.stringify(kind)}, for which the plugin makes no client.`);
 }
 

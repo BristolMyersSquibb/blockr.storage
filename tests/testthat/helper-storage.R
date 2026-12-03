@@ -44,6 +44,23 @@ api_failure_codes <- function(operation) {
   sub("^#/components/responses/", "", refs)
 }
 
+# The status of the failure of the code, under which the description gives
+# that failure for each operation.
+api_status <- function(code) {
+
+  ref <- paste0("#/components/responses/", code)
+
+  for (path in storage_api()[["paths"]]) {
+    for (status in names(path[["post"]][["responses"]])) {
+      if (identical(path[["post"]][["responses"]][[status]][["$ref"]], ref)) {
+        return(as.integer(status))
+      }
+    }
+  }
+
+  stop("The description gives no operation the failure ", code, ".")
+}
+
 # The text of a board, as the client sends it, which core.store.save() writes
 # indented by two spaces and ending in a newline.
 board_text <- function(board) {
@@ -53,13 +70,6 @@ board_text <- function(board) {
 # The example board of the description, as its text.
 example_board <- function() {
   board_text(api_args("create_record")[["board"]])
-}
-
-# Creates the record of the description's example, sales-review, or another
-# under the key `key`, and gives the reply of create_record.
-create_example <- function(reqs, key = "sales-review",
-                           board = example_board()) {
-  storage_request(reqs, "create_record", key = key, board = board)
 }
 
 # Sets the blockr options of blockr.storage as R options, unsets their
@@ -85,64 +95,114 @@ local_storage_options <- function(backend = NULL, folder = NULL, tag = NULL,
   )
 }
 
-# The plugin's requests on a pins folder, `records` in a temporary directory,
-# which the requests create once one needs it, with the user under whom R runs
-# as `user`, the owner that the description's examples name.
-# It gives the requests in `reqs` and the folder's path in `folder`.
-local_folder_requests <- function(user = "jane", env = parent.frame()) {
+# A stand-in for the page's Shiny session, which keeps the function of each
+# endpoint that a request registers on it, as Shiny's session does, and gives
+# a URL of the shape that Shiny gives.
+fake_session <- function() {
+
+  endpoints <- new.env(parent = emptyenv())
+
+  list(
+    endpoints = endpoints,
+    registerDataObj = function(name, data, filterFunc) {
+      endpoints[[name]] <- function(req) filterFunc(data, req)
+      paste0("session/0123abcd/dataobj/", name, "?w=&nonce=1f2e3d")
+    }
+  )
+}
+
+# Sends the plugin's request backend inside the Shiny session `session`.
+send_backend <- function(reqs, session = fake_session()) {
+  shiny::withReactiveDomain(session, reqs[["backend"]]())
+}
+
+# The endpoint at which R serves the storage API on a pins folder, `records`
+# in a temporary directory, which the operations create once one needs it.
+# The user under whom R runs is `user`, the owner that the description's
+# examples name.
+# It gives the reply to the request backend in `backend`, the folder's path in
+# `folder`, and the endpoint's function in `endpoint`.
+local_endpoint <- function(user = "jane", env = parent.frame()) {
 
   folder <- file.path(withr::local_tempdir(.local_envir = env), "records")
 
   local_storage_options(folder = folder, env = env)
   testthat::local_mocked_bindings(run_user = function() user, .env = env)
 
-  list(reqs = plugin_requests(new_record_storage_plugin()), folder = folder)
+  session <- fake_session()
+  backend <- send_backend(plugin_requests(new_record_storage_plugin()), session)
+
+  list(
+    backend = backend,
+    folder = folder,
+    endpoint = session$endpoints[[endpoint_name()]]
+  )
 }
 
-# Runs the plugin's request `op` as core runs it: with the args by name, and
-# with the board's text, where there is one, in `file`, as core passes the
-# request's body.
-# It gives what the request's function returns.
-# The request is `op` rather than `name`, which is an arg of `suggest_key`.
-run_request <- function(reqs, op, ..., board = NULL) {
+# Sends the operation to the endpoint as the client sends it: a POST of the
+# args as JSON, with the board's text, where there is one, as the last member
+# of the args.
+# It gives the response's status in `status`, its text in `text`, and its
+# JSON in `json`, with each object as a list by name and each array as a list
+# without names.
+storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
+                         type = "application/json", body = NULL) {
 
-  args <- list(...)
+  if (is.null(body)) {
 
-  if (!is.null(board)) {
-    path <- tempfile(fileext = ".json")
-    on.exit(unlink(path))
-    writeBin(charToRaw(board), path)
-    args[["file"]] <- list(
-      datapath = path,
-      name = "board.json",
-      type = "application/json",
-      size = file.size(path)
+    args <- list(...)
+
+    if (!length(args)) {
+      args <- set_names(list(), character())
+    }
+
+    body <- as.character(jsonlite::toJSON(args, auto_unbox = TRUE))
+
+    if (!is.null(board)) {
+      body <- paste0(
+        sub("\\}$", "", body),
+        if (identical(body, "{}")) "" else ",",
+        "\"board\":", board, "}"
+      )
+    }
+  }
+
+  bytes <- charToRaw(enc2utf8(body))
+
+  res <- ctx$endpoint(
+    list(
+      REQUEST_METHOD = method,
+      PATH_INFO = paste0("/dataobj/", endpoint_name(), "/", operation),
+      CONTENT_TYPE = type,
+      rook.input = list(read = function(...) bytes)
     )
-  }
+  )
 
-  do.call(reqs[[op]], args)
+  text <- if (is.raw(res$content)) rawToChar(res$content) else res$content
+  Encoding(text) <- "UTF-8"
+
+  list(
+    status = res$status,
+    text = text,
+    json = if (startsWith(res$content_type, "application/json")) {
+      jsonlite::parse_json(text)
+    }
+  )
 }
 
-# The text of the JSON that a request's function returns, as JSON text or in
-# a reply's body.
-reply_text <- function(x) {
-
-  if (inherits(x, "reply_body")) {
-    x <- rawToChar(x[["content"]])
-    Encoding(x) <- "UTF-8"
-    return(x)
-  }
-
-  testthat::expect_s3_class(x, "json")
-
-  unclass(x)
+# The JSON of the reply to the operation, which has to come with the status
+# 200.
+storage_reply <- function(ctx, operation, ..., board = NULL) {
+  res <- storage_call(ctx, operation, ..., board = board)
+  testthat::expect_identical(res$status, 200L)
+  res$json
 }
 
-# Runs the request as `run_request()` does, and reads its reply as the client
-# does, as JSON, here with each object as a list by name and each array as a
-# list without names.
-storage_request <- function(reqs, op, ..., board = NULL) {
-  jsonlite::parse_json(reply_text(run_request(reqs, op, ..., board = board)))
+# Creates the record of the description's example, sales-review, or another
+# under the key `key`, and gives the reply of create_record.
+create_example <- function(ctx, key = "sales-review",
+                           board = example_board()) {
+  storage_reply(ctx, "create_record", key = key, board = board)
 }
 
 # The shape of a JSON value: each member of an object with its shape, by
@@ -166,16 +226,17 @@ expect_fits <- function(reply, example) {
   testthat::expect_identical(json_shape(reply), json_shape(example))
 }
 
-# Expects the reply to be the failure of the code, in the shape of the
-# description's example of that failure, with the message `message` where
-# given.
-expect_storage_failure <- function(reply, code, message = NULL) {
+# Expects the response to be the failure of the code, with the status that
+# the description gives it, in the shape of the description's example of that
+# failure, and with the message `message` where given.
+expect_storage_failure <- function(res, code, message = NULL) {
 
-  expect_fits(reply, api_failure(code))
-  testthat::expect_identical(reply[["error"]][["code"]], code)
+  testthat::expect_identical(res$status, api_status(code))
+  expect_fits(res$json, api_failure(code))
+  testthat::expect_identical(res$json[["error"]][["code"]], code)
 
   if (!is.null(message)) {
-    testthat::expect_identical(reply[["error"]][["message"]], message)
+    testthat::expect_identical(res$json[["error"]][["message"]], message)
   }
 }
 

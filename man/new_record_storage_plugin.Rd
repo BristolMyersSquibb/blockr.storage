@@ -36,33 +36,34 @@ arguments.
 \details{
 The plugin reaches every backend through the storage API, whose description
 ships with the package as \code{storage-api.json}.
-A deployment's own service speaks the API over HTTP, and R serves it on
-pins.
-R answers the plugin's requests, which the class's method of
-\code{\link[blockr.core:plugin_requests]{blockr.core::plugin_requests()}} gives as \code{\link[blockr.core:serve]{blockr.core::serve()}} builds the
-app:
+A deployment's own service speaks the API over HTTP, and so does R, which
+serves it on pins.
+The class's method of \code{\link[blockr.core:plugin_requests]{blockr.core::plugin_requests()}} gives one request,
+\code{backend}, which the plugin sends once for each page, and which names the
+backend.
+R calls the method as \code{\link[blockr.core:serve]{blockr.core::serve()}} builds the app, and answers
+the request as blockr.core answers every request, with each value as an
+array of one:
 \itemize{
-\item The request \code{backend}, which the plugin sends once for each page, names
-the backend.
-Its reply is \verb{\{ "backend": "service", "url": ... \}} where the blockr
-option \code{storage_backend} gives the URL of a service, and
-\code{{ "backend": "folder" }} where R serves the API on a pins folder, the
-folder backend.
-\item A request for each operation of the storage API, named after the
-operation, such as \code{list_records}, which R gives where it serves the API
-itself.
-Its args are the operation's, but for the board of \code{create_record} and
-\code{add_version}, which comes in the request's body.
-It replies with the JSON that a service replies with, a failure of the
-storage API included.
-The reply of \code{read_version} comes in the reply's body, since it holds a
-board.
+\item Where the blockr option \code{storage_backend} gives the URL of a service, the
+reply is \verb{\{ "backend": "service", "url": ... \}}, with that URL.
+\item Where R serves the storage API on a pins folder, the folder backend, the
+request registers the endpoint at which R serves it on the page's Shiny
+session, with \code{session$registerDataObj()}.
+The reply is then \verb{\{ "backend": "folder", "url": ... \}}, with the
+endpoint's URL, relative to the page.
 }
 
-R gives each reply as JSON text, which blockr.core writes as the one
-element of an array, as it writes the answer of every request.
-R stores the text of a board as the client sent it, and sends it back as it
-stored it, without reading it, so that R holds no board state.
+The client sends each operation to that URL as it sends it to a service:
+a POST of the args as JSON, with the operation's name appended to the URL's
+path.
+R replies with the status 200 and the reply, or with the status of a
+failure's code and the failure, as a service does.
+It takes the board of a save as the JSON object that the args hold, and
+writes it to the pin as yyjsonr writes it, which keeps the order of each
+object's members and every value.
+It gives a board back as it wrote it, without reading it again.
+The endpoint lives as long as the page's Shiny session.
 }
 \section{Blockr options}{
 
@@ -87,9 +88,8 @@ folder, and where R runs off Connect.
 
 Where \code{storage_backend} is \code{"pins"}, R serves the API on the folder that
 \code{storage_folder} names, or else, off Connect, on \code{\link[pins:board_local]{pins::board_local()}}.
-On Connect without \code{storage_folder}, R gives the request \code{backend} alone,
-which fails.
-R creates the folder once a request needs it.
+On Connect without \code{storage_folder}, the request \code{backend} fails.
+R creates the folder once an operation needs it.
 }
 
 \section{The folder backend}{
@@ -140,16 +140,12 @@ So "Sales review" gives \code{sales-review}, and \code{sales-review (1)} gives
 plugin <- new_record_storage_plugin()
 plugin
 
-# The plugin's requests where R serves the storage API on a pins folder
-opts <- options(blockr.storage_folder = tempfile("records"))
-
+# The plugin's one request, which names the backend
 reqs <- blockr.core::plugin_requests(plugin)
 names(reqs)
 
-cat(reqs$backend())
-cat(reqs$capabilities())
-cat(reqs$suggest_key(name = "Sales review"))
-
+opts <- options(blockr.storage_backend = "https://example.com/storage")
+str(blockr.core::plugin_requests(plugin)$backend())
 options(opts)
 
 }

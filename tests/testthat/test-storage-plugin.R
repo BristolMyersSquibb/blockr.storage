@@ -14,19 +14,39 @@ test_that("the plugin is a storage plugin of its own class, without state", {
   expect_length(plugin_state(plugin), 0L)
 })
 
-test_that("R gives the request backend and each operation on a pins folder", {
+test_that("backend registers the endpoint of a pins folder, and names it", {
 
   folder <- file.path(withr::local_tempdir(), "records")
   local_storage_options(folder = folder)
 
   reqs <- plugin_requests(new_record_storage_plugin())
+  session <- fake_session()
 
-  expect_named(reqs, c("backend", api_operations()))
-  expect_identical(storage_request(reqs, "backend"), list(backend = "folder"))
+  expect_named(reqs, "backend")
+  expect_identical(
+    send_backend(reqs, session),
+    list(
+      backend = "folder",
+      url = "session/0123abcd/dataobj/blockr-storage?w=&nonce=1f2e3d"
+    )
+  )
+  expect_identical(ls(session$endpoints), endpoint_name())
   expect_false(dir.exists(folder))
 
-  storage_request(reqs, "list_records")
+  ctx <- list(endpoint = session$endpoints[[endpoint_name()]])
+
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
   expect_true(dir.exists(folder))
+})
+
+test_that("backend fails outside a Shiny session", {
+
+  local_storage_options(folder = withr::local_tempdir())
+
+  expect_error(
+    plugin_requests(new_record_storage_plugin())$backend(),
+    class = "storage_session_missing"
+  )
 })
 
 test_that("R serves the folder of storage_folder on Posit Connect too", {
@@ -38,8 +58,8 @@ test_that("R serves the folder of storage_folder on Posit Connect too", {
 
     reqs <- plugin_requests(new_record_storage_plugin())
 
-    expect_named(reqs, c("backend", api_operations()))
-    expect_identical(storage_request(reqs, "backend"), list(backend = "folder"))
+    expect_named(reqs, "backend")
+    expect_identical(send_backend(reqs)$backend, "folder")
   }
 })
 
@@ -49,21 +69,26 @@ test_that("R serves a local pins board off Connect without storage_folder", {
 
   reqs <- plugin_requests(new_record_storage_plugin())
 
-  expect_named(reqs, c("backend", api_operations()))
-  expect_identical(storage_request(reqs, "backend"), list(backend = "folder"))
+  expect_named(reqs, "backend")
+  expect_identical(send_backend(reqs)$backend, "folder")
 })
 
-test_that("R gives backend alone on Connect without storage_folder", {
+test_that("backend fails on Connect without storage_folder", {
 
   local_storage_options(connect = TRUE)
 
   reqs <- plugin_requests(new_record_storage_plugin())
+  session <- fake_session()
 
   expect_named(reqs, "backend")
-  expect_error(reqs$backend(), class = "storage_backend_unavailable")
+  expect_error(
+    send_backend(reqs, session),
+    class = "storage_backend_unavailable"
+  )
+  expect_length(ls(session$endpoints), 0L)
 })
 
-test_that("R gives backend alone where storage_backend names a service", {
+test_that("backend names the service that storage_backend gives", {
 
   urls <- c(
     "https://example.com/storage",
@@ -77,12 +102,14 @@ test_that("R gives backend alone where storage_backend names a service", {
     local_storage_options(backend = url)
 
     reqs <- plugin_requests(new_record_storage_plugin())
+    session <- fake_session()
 
     expect_named(reqs, "backend")
     expect_identical(
-      storage_request(reqs, "backend"),
+      send_backend(reqs, session),
       list(backend = "service", url = url)
     )
+    expect_length(ls(session$endpoints), 0L)
   }
 })
 
@@ -91,10 +118,8 @@ test_that("environment variables set the blockr options too", {
   local_storage_options()
   withr::local_envvar(BLOCKR_STORAGE_BACKEND = "https://example.com/storage")
 
-  reqs <- plugin_requests(new_record_storage_plugin())
-
   expect_identical(
-    storage_request(reqs, "backend"),
+    send_backend(plugin_requests(new_record_storage_plugin())),
     list(backend = "service", url = "https://example.com/storage")
   )
 
@@ -185,13 +210,14 @@ test_that("R takes a storage_tag on Connect without storage_folder", {
 
 test_that("R reads none of the blockr options of blockr.session", {
 
-  local_storage_options()
+  local_storage_options(folder = withr::local_tempdir())
   withr::local_options(
     blockr.session_mgmt_backend = "https://example.com/storage",
     blockr.session_connect_tag = "blockr"
   )
 
-  reqs <- plugin_requests(new_record_storage_plugin())
-
-  expect_identical(storage_request(reqs, "backend"), list(backend = "folder"))
+  expect_identical(
+    send_backend(plugin_requests(new_record_storage_plugin()))$backend,
+    "folder"
+  )
 })
