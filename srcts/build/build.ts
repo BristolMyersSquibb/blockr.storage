@@ -1,10 +1,10 @@
 // Builds the client of blockr.storage, whose bundles R ships in inst/js and
 // git keeps, since R CMD check and CRAN run no Node. Run: npm run build
 //
-// - It first writes the types of the storage API from its description,
-//   inst/storage-api.json, into srcts/client/api.ts, as ./api-types.ts does
-//   for every other npm script, so that the client and the description cannot
-//   drift.
+// - Before it runs, the script prebuild has Hey API write the types of the
+//   storage API from its description, inst/storage-api.json, into srcts/api,
+//   as every other npm script that reads the client does, so that the client
+//   and the description cannot drift (openapi-ts.config.ts).
 // - A module, srcts/modules/<name>/index.ts, is bundled into <name>.js, as the
 //   module of the storage plugin's class will be. The package has no module
 //   yet, so the build writes no bundle, and leaves no inst/js.
@@ -31,7 +31,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { preset, staticImports, vendorCheck } from "@blockr/ui/build";
 import * as esbuild from "esbuild";
-import { writeApiTypes } from "./api-types.ts";
 
 interface Entry {
   readonly name: string;
@@ -51,12 +50,11 @@ async function modules(src: string): Promise<Entry[]> {
 // Builds the client of the package at `root` and gives the files it wrote,
 // relative to `root`.
 export async function build(root: string): Promise<string[]> {
-  const types = await writeApiTypes(root);
   const out = join(root, "inst", "js");
   const entries = await modules(join(root, "srcts"));
 
   await rm(out, { recursive: true, force: true });
-  if (entries.length === 0) return [types];
+  if (entries.length === 0) return [];
   await mkdir(out, { recursive: true });
 
   const result = await esbuild.build({
@@ -75,7 +73,7 @@ export async function build(root: string): Promise<string[]> {
   const preload = join(out, "preload.json");
   await writeFile(preload, `${JSON.stringify(staticImports([result.metafile]), null, 2)}\n`);
 
-  return [types, ...Object.keys(result.metafile.outputs), relative(root, preload)].sort();
+  return [...Object.keys(result.metafile.outputs), relative(root, preload)].sort();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

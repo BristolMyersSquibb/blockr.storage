@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { Validator } from "@cfworker/json-schema";
 import type { Schema } from "@cfworker/json-schema";
 import { describe, expect, test } from "vitest";
-import { STATUS } from "./api.ts";
-import type { Code } from "./api.ts";
+import type { Code } from "../api/index.ts";
+import { STATUS } from "./reply.ts";
 
 interface Media {
   readonly schema: Schema;

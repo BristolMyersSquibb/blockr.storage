@@ -1,6 +1,6 @@
 // The error with which a method of the client rejects.
 
-import type { Code } from "./api.ts";
+import type { Code } from "../api/index.ts";
 
 /**
  * Why a method of the client of the storage API rejected.

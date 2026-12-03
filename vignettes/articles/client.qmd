@@ -18,30 +18,34 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | Directory | What it holds |
 |---|---|
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
-| [`build/`][build] | The build, and the file that writes the types of the storage API from its description. |
+| `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
+| [`build/`][build] | The build, which bundles the modules. |
 
 The storage API is described in [`inst/storage-api.json`][description], an OpenAPI 3.1 file.
 It gives the sixteen operations with their args, their replies and their failures, the capability that gives each operation, and the status of each failure's code over HTTP.
 It gives an example of the args and the reply of each operation, and of each failure.
 A service of a deployment's own is written against it, in any language.
 
-### What the build writes
+### What the scripts write
 
-The build, `npm run build`, runs [`srcts/build/build.ts`][build-ts].
+Before each npm script that reads the client, `typecheck`, `lint`, `test`, `build` and `docs`, Hey API writes the types of the storage API from `inst/storage-api.json` into `srcts/api`, through its plugin `@hey-api/typescript`, as [`openapi-ts.config.ts`][openapi-config] has it.
+Git ignores `srcts/api`.
+So the types of the client always come from the description, and the two cannot drift.
+
+Hey API writes a type for each schema of the description, with the schema's description as its comment, such as `ReadVersionReply`.
+For each operation, it writes the type of its data, such as `ListRecordsData`, which names the operation by its URL, `/list_records`, and holds its args in `body`, and the type of its reply, such as `ListRecordsResponse`.
+The configuration patches one schema, `Board`, into a string, since the client takes and gives a board as the text of its JSON.
+
+The build, `npm run build`, runs [`srcts/build/build.ts`][build-ts]:
 
 | File | What the build writes it from | Who reads it |
 |---|---|---|
-| `srcts/client/api.ts` | `inst/storage-api.json`, through [`srcts/build/api-types.ts`][api-types-ts] | The client, which is written against its types |
 | `inst/js/<name>.js` | Each module in `srcts/modules/`, unminified, through blockr.ui's build preset, `@blockr/ui/build` | The page |
 | `inst/js/preload.json` | What each module imports up front | Core's R code, which names those files in the head of the page |
 
 The package has no module in `srcts/modules/` yet, so the build writes no file into `inst/js`.
 The module of the storage plugin's class will be the first.
 Git keeps what the build writes into `inst/js`, since `R CMD check` and CRAN run no Node, and CI checks that a rebuild changes nothing there.
-
-Git ignores `srcts/client/api.ts`.
-Every npm script that reads the client, `typecheck`, `lint`, `test` and `docs`, writes it first, as the build does.
-So the types of the client always come from the description, and the two cannot drift.
 
 Another script, `npm run docs`, writes the TypeScript reference into `vignettes/articles/typescript`, which git ignores too.
 
@@ -106,6 +110,8 @@ It does not check each member of a reply against the description.
 - **Entry point:** [`srcts/client/index.ts`][client-index], which offers `createStorageClient()`, `StorageError` and the types of the storage API.
 - **Data:** none. A method sends its operation, and keeps nothing of its reply.
 - **Calls:** core, through `core.request()` and `core.log()`, for R, and `fetch()`, for a service.
+  It takes the types of the storage API from `srcts/api`.
+  Each method names its operation by the URL that the type of the operation's data gives, so `tsc` fails where a method names no operation of the description, or takes other args than its operation does.
 - **Tests:** [`description.test.ts`][description-test] checks the description against the tables of the storage API: its operations, the capability that gives each, the failures of each, and examples that fit their schemas.
   [`client.test.ts`][client-test] sends each operation with the examples of the description, to a service with `fetch()` stubbed, and to R on core's stub of `CoreApi`.
   It checks what the client sends, and that each method resolves with the example of its reply and rejects with the example of each failure.
@@ -113,15 +119,10 @@ It does not check each member of a reply against the description.
 
 ### The build
 
-- **Entry point:** [`srcts/build/build.ts`][build-ts], which `npm run build` runs, and [`srcts/build/api-types.ts`][api-types-ts], which every other npm script runs first.
+- **Entry point:** [`srcts/build/build.ts`][build-ts], which `npm run build` runs.
 - **Data:** none.
 - **Calls:** esbuild, with blockr.ui's build preset and its vendor check, for the modules.
-- **Tests:** [`api-types.test.ts`][api-types-test] checks the types that the file writes from a description, and that it throws for a description that it does not turn into types.
-  It checks too that `srcts/client/api.ts` holds the types of `inst/storage-api.json`.
-
-The file `api-types.ts` turns each schema of the description into a type of the same name, with the schema's description as its comment.
-It writes the interface `StorageClient`, with a method for each operation, whose comment is the operation's description, with the capability that gives the operation and the codes of its failures.
-It throws for a keyword of JSON Schema that the description does not use, so that no schema turns into a type that says less than the schema does.
+- **Tests:** none yet, since the package has no module to bundle.
 
 [eslint]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/eslint.config.ts
 [description]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json
@@ -131,5 +132,4 @@ It throws for a keyword of JSON Schema that the description does not use, so tha
 [description-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/description.test.ts
 [build]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/build
 [build-ts]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/build.ts
-[api-types-ts]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/api-types.ts
-[api-types-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/api-types.test.ts
+[openapi-config]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts

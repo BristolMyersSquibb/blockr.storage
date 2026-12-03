@@ -3,9 +3,9 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  // The types of the storage API, srcts/client/api.ts, are written by
-  // srcts/build/api-types.ts, whose tests check what it writes.
-  globalIgnores(["inst/", "docs/", "coverage/", "srcts/client/api.ts"]),
+  // Hey API writes the types of the storage API into srcts/api, as
+  // openapi-ts.config.ts has it.
+  globalIgnores(["inst/", "docs/", "coverage/", "srcts/api/"]),
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 // The tests run on happy-dom. They import blockr.core's CoreApi for tests
 // from @blockr/core, which `npm test` installs first, and the types of the
-// storage API, which `npm test` writes first.
+// storage API, which `npm test` has Hey API write first.
 export default defineConfig({
   test: {
     environment: "happy-dom",
@@ -21,15 +21,15 @@ export default defineConfig({
     // test imports counts as uncovered.
     // Vitest leaves out the test files by itself.
     // The `exclude` option leaves out the build, which runs in Node as
-    // `npm run build`, and the types of the storage API, which the build
-    // writes. The typescript job of blockr.ci runs the build and fails where
-    // it leaves inst/ other than committed.
+    // `npm run build`, and the types of the storage API, which Hey API writes.
+    // The typescript job of blockr.ci runs the build and fails where it leaves
+    // inst/ other than committed.
     coverage: {
       enabled: true,
       provider: "istanbul",
       reporter: ["text", "lcov"],
       include: ["srcts/**/*.ts"],
-      exclude: ["srcts/build/**", "srcts/client/api.ts"],
+      exclude: ["srcts/build/**", "srcts/api/**"],
     },
   },
 });

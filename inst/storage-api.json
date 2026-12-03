@@ -919,7 +919,7 @@
       "Empty": {
         "type": "object",
         "description": "An empty object, which an operation that takes no args takes, and an operation that gives nothing back replies with.",
-        "maxProperties": 0
+        "additionalProperties": false
       },
       "Code": {
         "type": "string",
@@ -1047,10 +1047,12 @@
               ],
               "properties": {
                 "owner": {
-                  "$ref": "#/components/schemas/Owner"
+                  "$ref": "#/components/schemas/Owner",
+                  "description": "The record's owner."
                 },
                 "key": {
-                  "$ref": "#/components/schemas/Key"
+                  "$ref": "#/components/schemas/Key",
+                  "description": "The record's key."
                 },
                 "saved": {
                   "$ref": "#/components/schemas/Time",
@@ -1074,10 +1076,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           }
         }
       },
@@ -1100,7 +1104,8 @@
               ],
               "properties": {
                 "version": {
-                  "$ref": "#/components/schemas/Version"
+                  "$ref": "#/components/schemas/Version",
+                  "description": "The version, by the string that the backend gives it."
                 },
                 "saved": {
                   "$ref": "#/components/schemas/Time",
@@ -1120,10 +1125,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "version": {
             "$ref": "#/components/schemas/Version",
@@ -1141,14 +1148,16 @@
         ],
         "properties": {
           "version": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "description": "The version that the operation read."
           },
           "saved": {
             "$ref": "#/components/schemas/Time",
             "description": "The time of the save that added the version."
           },
           "board": {
-            "$ref": "#/components/schemas/Board"
+            "$ref": "#/components/schemas/Board",
+            "description": "The JSON board that the save stored."
           }
         }
       },
@@ -1187,7 +1196,8 @@
         ],
         "properties": {
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The key to create the record under."
           },
           "board": {
             "$ref": "#/components/schemas/Board",
@@ -1210,7 +1220,8 @@
             "description": "The record's owner, the user whom the backend knows."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "version": {
             "$ref": "#/components/schemas/Version",
@@ -1232,10 +1243,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "board": {
             "$ref": "#/components/schemas/Board",
@@ -1252,7 +1265,8 @@
         ],
         "properties": {
           "version": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "description": "The version that the save added."
           },
           "saved": {
             "$ref": "#/components/schemas/Time",
@@ -1270,13 +1284,16 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "version": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "description": "The version to delete."
           }
         }
       },
@@ -1289,10 +1306,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           }
         }
       },
@@ -1305,10 +1324,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           }
         }
       },
@@ -1321,7 +1342,8 @@
         ],
         "properties": {
           "access": {
-            "$ref": "#/components/schemas/Access"
+            "$ref": "#/components/schemas/Access",
+            "description": "Who may open the record."
           },
           "shares": {
             "type": "array",
@@ -1337,7 +1359,8 @@
               ],
               "properties": {
                 "principal": {
-                  "$ref": "#/components/schemas/Principal"
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The user or the group."
                 },
                 "name": {
                   "type": "string",
@@ -1366,13 +1389,16 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "access": {
-            "$ref": "#/components/schemas/Access"
+            "$ref": "#/components/schemas/Access",
+            "description": "The access to give the record."
           }
         }
       },
@@ -1388,10 +1414,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "principal": {
             "$ref": "#/components/schemas/Principal",
@@ -1417,10 +1445,12 @@
         ],
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/Owner"
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
           },
           "key": {
-            "$ref": "#/components/schemas/Key"
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
           },
           "principal": {
             "$ref": "#/components/schemas/Principal",
@@ -1460,7 +1490,8 @@
               ],
               "properties": {
                 "principal": {
-                  "$ref": "#/components/schemas/Principal"
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The user."
                 },
                 "name": {
                   "type": "string",
@@ -1511,7 +1542,8 @@
               ],
               "properties": {
                 "principal": {
-                  "$ref": "#/components/schemas/Principal"
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The group."
                 },
                 "name": {
                   "type": "string",

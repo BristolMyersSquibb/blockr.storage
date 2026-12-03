@@ -6,9 +6,21 @@
 // status as well, which must be that of the failure's code.
 
 import type { Json } from "@blockr/core";
-import { STATUS } from "./api.ts";
-import type { Code } from "./api.ts";
+import type { Code } from "../api/index.ts";
 import { StorageError } from "./errors.ts";
+
+// The status of each failure's code, with which a service replies over HTTP,
+// as the description gives each failure under the status of its code. The
+// test of the description checks each failure of each operation against it.
+export const STATUS: Readonly<Record<Code, number>> = {
+  not_found: 404,
+  key_taken: 409,
+  invalid_key: 422,
+  forbidden: 403,
+  unauthorized: 401,
+  unsupported: 501,
+  invalid: 400,
+};
 
 /** A JSON object, as the args and the reply of an operation are. */
 export type JsonObject = Readonly<Record<string, Json>>;

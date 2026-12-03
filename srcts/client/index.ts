@@ -7,7 +7,7 @@
  * speaks the API over HTTP, or to R, which serves it on Connect or on a pins
  * folder.
  *
- * The types of the operations' args and replies are written from the API's
+ * Hey API writes the types of the operations' args and replies from the API's
  * description, `inst/storage-api.json`, which a service is written against in
  * any language. The args and the replies keep the API's snake_case.
  *
@@ -15,7 +15,7 @@
  */
 
 export { createStorageClient } from "./client.ts";
-export type { Backend } from "./client.ts";
+export type { Backend, StorageClient } from "./client.ts";
 export { StorageError } from "./errors.ts";
 export type {
   Access,
@@ -45,11 +45,10 @@ export type {
   RecordVersionsReply,
   SetAccessArgs,
   ShareArgs,
-  StorageClient,
   SuggestKeyArgs,
   SuggestKeyReply,
   Time,
   UnshareArgs,
   UserReply,
   Version,
-} from "./api.ts";
+} from "../api/index.ts";
