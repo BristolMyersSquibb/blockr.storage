@@ -354,7 +354,7 @@ It must give back the same JSON board, with the members of each object in the or
 That order carries meaning: a board's cards follow the order of its blocks, and a variadic input takes its links in order.
 A Postgres `jsonb` column loses that order, since `jsonb` [does not keep the order of object keys](https://www.postgresql.org/docs/current/datatype-json.html).
 A `json` or a `text` column keeps the text as it came.
-R stores the text that the client sent, and gives it back without reading it.
+R, which serves the same API, keeps that order as it writes each board to its pin.
 
 ## Sharing
 
