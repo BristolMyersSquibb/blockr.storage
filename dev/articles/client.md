@@ -24,7 +24,7 @@ has every file outside a module import it through its `index.ts`, so the
 |----|----|
 | [`client/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client) | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
-| [`build/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/build) | The build, which bundles the modules. |
+| [`build/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/build) | The build, which bundles the modules, and the script that copies the files of the site’s page of the storage API. |
 
 The storage API is described in
 [`inst/storage-api.json`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json),
@@ -33,7 +33,9 @@ their replies and their failures, the capability that gives each
 operation, and the status of each failure’s code over HTTP. It gives an
 example of the args and the reply of each operation, and of each
 failure. A service of a deployment’s own is written against it, in any
-language. The vignette [Write a storage
+language. The site renders it on the page [The storage
+API](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/storage-api.md).
+The vignette [Write a storage
 service](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/storage-service.md)
 documents the API for whoever writes such a service.
 
@@ -71,7 +73,14 @@ the first. Git keeps what the build writes into `inst/js`, since
 nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into
-`vignettes/articles/typescript`, which git ignores too.
+`vignettes/articles/typescript`, which git ignores too. After TypeDoc,
+it runs
+[`srcts/build/assets.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/assets.ts),
+which copies the description and Scalar’s bundle into `pkgdown/assets`
+for the page of the storage API. It takes the bundle from Scalar’s
+package, which it fetches at the version that it pins, and installs none
+of the packages that Scalar’s package depends on, since the bundle holds
+their code. Git ignores those copies as well.
 
 ## How an operation reaches a backend
 

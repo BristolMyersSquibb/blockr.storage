@@ -34,6 +34,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">R reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../articles/typescript/index.html">TypeScript reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../articles/storage-api.html">Storage API</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-client-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Client guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-client-guides">
@@ -105,11 +106,11 @@
 </tr>
 <tr class="odd">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/build" class="external-link"><code>build/</code></a></td>
-<td>The build, which bundles the modules.</td>
+<td>The build, which bundles the modules, and the script that copies the files of the site’s page of the storage API.</td>
 </tr>
 </tbody>
 </table>
-<p>The storage API is described in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, an OpenAPI 3.1 file. It gives the sixteen operations with their args, their replies and their failures, the capability that gives each operation, and the status of each failure’s code over HTTP. It gives an example of the args and the reply of each operation, and of each failure. A service of a deployment’s own is written against it, in any language. The vignette <a href="storage-service.html">Write a storage service</a> documents the API for whoever writes such a service.</p>
+<p>The storage API is described in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, an OpenAPI 3.1 file. It gives the sixteen operations with their args, their replies and their failures, the capability that gives each operation, and the status of each failure’s code over HTTP. It gives an example of the args and the reply of each operation, and of each failure. A service of a deployment’s own is written against it, in any language. The site renders it on the page <a href="storage-api.html">The storage API</a>. The vignette <a href="storage-service.html">Write a storage service</a> documents the API for whoever writes such a service.</p>
 <section class="level3"><h3 id="what-the-scripts-write">What the scripts write<a class="anchor" aria-label="anchor" href="#what-the-scripts-write"></a>
 </h3>
 <p>Before each npm script that reads the client, <code>typecheck</code>, <code>lint</code>, <code>test</code>, <code>build</code> and <code>docs</code>, Hey API writes the types of the storage API from <code>inst/storage-api.json</code> into <code>srcts/api</code>, through its plugin <code>@hey-api/typescript</code>, as <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts" class="external-link"><code>openapi-ts.config.ts</code></a> has it. Git ignores <code>srcts/api</code>. So the types of the client always come from the description, and the two cannot drift.</p>
@@ -141,7 +142,7 @@
 </tbody>
 </table>
 <p>The package has no module in <code>srcts/modules/</code> yet, so the build writes no file into <code>inst/js</code>. The module of the storage plugin’s class will be the first. Git keeps what the build writes into <code>inst/js</code>, since <code>R CMD check</code> and CRAN run no Node, and CI checks that a rebuild changes nothing there.</p>
-<p>Another script, <code>npm run docs</code>, writes the TypeScript reference into <code>vignettes/articles/typescript</code>, which git ignores too.</p>
+<p>Another script, <code>npm run docs</code>, writes the TypeScript reference into <code>vignettes/articles/typescript</code>, which git ignores too. After TypeDoc, it runs <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/assets.ts" class="external-link"><code>srcts/build/assets.ts</code></a>, which copies the description and Scalar’s bundle into <code>pkgdown/assets</code> for the page of the storage API. It takes the bundle from Scalar’s package, which it fetches at the version that it pins, and installs none of the packages that Scalar’s package depends on, since the bundle holds their code. Git ignores those copies as well.</p>
 </section></section><section class="level2"><h2 id="how-an-operation-reaches-a-backend">How an operation reaches a backend<a class="anchor" aria-label="anchor" href="#how-an-operation-reaches-a-backend"></a>
 </h2>
 <p>The plugin makes the client with <code>createStorageClient()</code>, from R’s reply to its request <code>backend</code>, which names the backend. Where the reply names a service, with its URL, the client sends each operation to that service. Where it names <code>connect</code> or <code>folder</code>, the client sends each operation to R, which serves the storage API on Connect or on a pins folder. A reply of <code>none</code> makes no client.</p>
