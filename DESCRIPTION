@@ -24,6 +24,7 @@ Imports:
     stringi,
     yyjsonr (>= 0.1.22)
 Suggests:
+    blockr.dock (>= 0.2.1),
     jsonlite,
     knitr,
     quarto,
@@ -31,7 +32,8 @@ Suggests:
     testthat (>= 3.0.0),
     withr
 Remotes:
-    BristolMyersSquibb/blockr.core@js-state
+    BristolMyersSquibb/blockr.core@js-state,
+    BristolMyersSquibb/blockr.dock@js-state
 Config/testthat/edition: 3
 VignetteBuilder: quarto
 URL: https://bristolmyerssquibb.github.io/blockr.storage/
