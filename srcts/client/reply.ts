@@ -2,8 +2,7 @@
 // an object, and the JSON of a failure, `{ error: { code, message, sign_in } }`,
 // which becomes a StorageError
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1#failures).
-// A service and R reply with the same JSON, but a service gives the failure's
-// status as well, which must be that of the failure's code.
+// A service and R reply alike, a failure with the status of its code.
 
 import type { Json } from "@blockr/core";
 import type { Code } from "../api/index.ts";

@@ -106,13 +106,23 @@ shape <- function(schema) {
 # with, which the table of the operations leaves out.
 common <- c("invalid", "unauthorized", "unsupported")
 
+# The args of an operation: the members of its JSON body, or, for an
+# operation that carries a board, the args of its query and the board as the
+# body.
+args_of <- function(op) {
+  if (is.null(op$parameters)) {
+    return(members(media(op$requestBody)$schema))
+  }
+  query <- paste0("{ ", paste(chr_xtr(op$parameters, "name"), collapse = ", "),
+                  " }")
+  paste(code(query), "in the query, and the board as the body")
+}
+
 operations_table <- function() {
   knitr::kable(
     data.frame(
       Operation = code(chr_xtr(operations, "operationId")),
-      Args = chr_ply(operations, function(op) {
-        members(media(op$requestBody)$schema)
-      }),
+      Args = chr_ply(operations, args_of),
       Reply = chr_ply(operations, function(op) {
         shape(media(op$responses[["200"]])$schema)
       }),
@@ -159,8 +169,19 @@ http <- function(...) {
 
 request_example <- function(name) {
   op <- operations[[paste0("/", name)]]
+  params <- op$parameters
+  query <- if (length(params)) {
+    paste0(
+      "?",
+      paste0(
+        chr_xtr(params, "name"), "=",
+        chr_ply(lst_xtr(params, "example"), utils::URLencode, reserved = TRUE),
+        collapse = "&"
+      )
+    )
+  }
   http(
-    paste0("POST ", base, "/", name, " HTTP/1.1"),
+    paste0("POST ", base, "/", name, query, " HTTP/1.1"),
     paste0("Host: ", host),
     "Content-Type: application/json",
     "",
@@ -200,6 +221,7 @@ The client sends each operation as one HTTP request:
 1. The client sends a POST to the service's URL, with the operation's name appended to the URL's path.
    For the URL above, `list_records` goes to `https://example.com/storage/list_records`.
 2. The request's body holds the operation's args as a JSON object, or `{}` for an operation that takes none.
+   The two operations that carry a board, `create_record` and `add_version`, send the JSON board alone as the body instead, and their other args in the URL's query ([The board](#the-board)).
    The request carries the header `Content-Type: application/json`.
 3. The browser adds its cookies for the service to the request ([Who the user is](#who-the-user-is)).
    The client adds no credential of its own.
@@ -340,7 +362,17 @@ Where the user may not, `add_version` refuses with `forbidden`.
 
 ### The board
 
-The member `board` of the args and of a reply holds the JSON board itself: a JSON object, not a string that holds the board's text.
+The operations `create_record` and `add_version` take the JSON board alone as the body of the request, and their other args in the URL's query.
+So a service can store the board as it came, without reading it.
+This is how the client adds a version to the record `sales-review` of the user `jane`:
+
+```{r}
+#| echo: false
+#| output: asis
+request_example("add_version")
+```
+
+The member `board` of a reply holds the JSON board itself: a JSON object, not a string that holds the board's text.
 This is how `read_version` replies with a board:
 
 ```{r}
