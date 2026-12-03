@@ -65,8 +65,10 @@ The client sends each operation as one HTTP request:
     goes to `https://example.com/storage/list_records`.
 2.  The request’s body holds the operation’s args as a JSON object, or
     [`{}`](https://rdrr.io/r/base/Paren.html) for an operation that
-    takes none. The request carries the header
-    `Content-Type: application/json`.
+    takes none. The two operations that carry a board, `create_record`
+    and `add_version`, send the JSON board alone as the body instead,
+    and their other args in the URL’s query ([The board](#the-board)).
+    The request carries the header `Content-Type: application/json`.
 3.  The browser adds its cookies for the service to the request ([Who
     the user is](#who-the-user-is)). The client adds no credential of
     its own.
@@ -166,8 +168,8 @@ marked `?` may be left out.
 | `record_versions` | `{ owner, key }` | `{ versions }`, each of `versions` `{ version, saved }` | `not_found` |
 | `read_version` | `{ owner, key, version? }` | `{ version, saved, board }` | `not_found` |
 | `suggest_key` | `{ name }` | `{ key }` |  |
-| `create_record` | `{ key, board }` | `{ owner, key, version, saved }` | `key_taken`, `invalid_key` |
-| `add_version` | `{ owner, key, board }` | `{ version, saved }` | `not_found`, `forbidden` |
+| `create_record` | `{ key }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key` |
+| `add_version` | `{ owner, key }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
 | `delete_version` | `{ owner, key, version }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
 | `delete_record` | `{ owner, key }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
 | `access` | `{ owner, key }` | `{ access, shares }`, each of `shares` `{ principal, name, group, writable }` | `not_found` |
@@ -274,9 +276,37 @@ through a group. Where the user may not, `add_version` refuses with
 
 ### The board
 
-The member `board` of the args and of a reply holds the JSON board
-itself: a JSON object, not a string that holds the board’s text. This is
-how `read_version` replies with a board:
+The operations `create_record` and `add_version` take the JSON board
+alone as the body of the request, and their other args in the URL’s
+query. So a service can store the board as it came, without reading it.
+This is how the client adds a version to the record `sales-review` of
+the user `jane`:
+
+``` http
+POST /storage/add_version?owner=jane&key=sales-review HTTP/1.1
+Host: example.com
+Content-Type: application/json
+
+{
+  "format": 1,
+  "packages": {
+    "blockr.core": "0.2.0"
+  },
+  "board": {
+    "id": "curious_otter",
+    "name": "Sales review",
+    "blocks": {},
+    "links": {},
+    "stacks": {},
+    "options": {},
+    "plugins": {}
+  }
+}
+```
+
+The member `board` of a reply holds the JSON board itself: a JSON
+object, not a string that holds the board’s text. This is how
+`read_version` replies with a board:
 
 ``` http
 HTTP/1.1 200 OK

@@ -4,7 +4,7 @@
     "title": "The storage API of blockr.storage",
     "version": "1",
     "summary": "The operations through which Record storage, the storage plugin of blockr.storage, reaches every backend that keeps boards.",
-    "description": "Record storage, the storage plugin of blockr.storage, saves boards as records and opens them again. It reaches every backend through the operations that this file describes. A deployment's own service speaks them over HTTP, and R serves them on pins, on Posit Connect or in a pins folder.\n\nEach operation is a POST to the service's URL, with the operation's name appended to the URL's path. Its args go as a JSON body, `{}` for an operation that takes none, with the header `Content-Type: application/json`. A service refuses a call of any other content type with the failure `invalid`, so that a page of another site cannot send it an operation with the user's cookies.\n\nAn operation that succeeds replies with the status 200 and its reply. One that fails replies with the status of its failure's code and a `Failure`. The plugin takes any other status, and a reply that is no such JSON, for a failure of its own.\n\nEvery backend gives the first ten operations, five of them only where its capability `saving` says so: `suggest_key` and the four that change records. It gives the last six where its capabilities say so. The extension `x-capability` of an operation names the capability that gives it, and an operation without the extension is one that every backend gives. A backend replies `unsupported` to an operation that its capabilities do not give.\n\nA service learns who the user is from the sign-in that it shares with the app, through the browser's cookies, and on Connect from the header `RStudio-Connect-Credentials`. The plugin sends every call with the browser's own credentials and adds none of its own. A service refuses an operation that needs a user with `unauthorized` while nobody is signed in.\n\nA record is a board that the backend keeps under a key, with every version of it. Its owner and its key name a record. A version holds the JSON board that one save stored, and the time of the save. A board is the JSON board itself, a JSON object, rather than a string that holds its text.",
+    "description": "Record storage, the storage plugin of blockr.storage, saves boards as records and opens them again. It reaches every backend through the operations that this file describes. A deployment's own service speaks them over HTTP, and R serves them on pins, on Posit Connect or in a pins folder.\n\nEach operation is a POST to the service's URL, with the operation's name appended to the URL's path. Its args go as a JSON body, `{}` for an operation that takes none, with the header `Content-Type: application/json`. The two operations that carry a board, `create_record` and `add_version`, take the JSON board alone as the body, and their other args in the URL's query, so that a backend can store the board as it came. A service refuses a call of any other content type with the failure `invalid`, so that a page of another site cannot send it an operation with the user's cookies.\n\nAn operation that succeeds replies with the status 200 and its reply. One that fails replies with the status of its failure's code and a `Failure`. The plugin takes any other status, and a reply that is no such JSON, for a failure of its own.\n\nEvery backend gives the first ten operations, five of them only where its capability `saving` says so: `suggest_key` and the four that change records. It gives the last six where its capabilities say so. The extension `x-capability` of an operation names the capability that gives it, and an operation without the extension is one that every backend gives. A backend replies `unsupported` to an operation that its capabilities do not give.\n\nA service learns who the user is from the sign-in that it shares with the app, through the browser's cookies, and on Connect from the header `RStudio-Connect-Credentials`. The plugin sends every call with the browser's own credentials and adds none of its own. A service refuses an operation that needs a user with `unauthorized` while nobody is signed in.\n\nA record is a board that the backend keeps under a key, with every version of it. Its owner and its key name a record. A version holds the JSON board that one save stored, and the time of the save. A board is the JSON board itself, a JSON object, rather than a string that holds its text.",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
@@ -325,31 +325,41 @@
       "post": {
         "operationId": "create_record",
         "summary": "Create a record",
-        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key.",
+        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key. The board goes as the request's body, and the key in the URL's query.",
         "x-capability": "saving",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "description": "The key to create the record under.",
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            },
+            "example": "sales-review"
+          }
+        ],
         "requestBody": {
           "required": true,
+          "description": "The JSON board of the record's first version.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRecordArgs"
+                "$ref": "#/components/schemas/Board"
               },
               "example": {
-                "key": "sales-review",
+                "format": 1,
+                "packages": {
+                  "blockr.core": "0.2.0"
+                },
                 "board": {
-                  "format": 1,
-                  "packages": {
-                    "blockr.core": "0.2.0"
-                  },
-                  "board": {
-                    "id": "curious_otter",
-                    "name": "Sales review",
-                    "blocks": {},
-                    "links": {},
-                    "stacks": {},
-                    "options": {},
-                    "plugins": {}
-                  }
+                  "id": "curious_otter",
+                  "name": "Sales review",
+                  "blocks": {},
+                  "links": {},
+                  "stacks": {},
+                  "options": {},
+                  "plugins": {}
                 }
               }
             }
@@ -394,32 +404,51 @@
       "post": {
         "operationId": "add_version",
         "summary": "Add a version to a record",
-        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record.",
+        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record. The board goes as the request's body, and the owner and the key in the URL's query.",
         "x-capability": "saving",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "description": "The record's owner.",
+            "schema": {
+              "$ref": "#/components/schemas/Owner"
+            },
+            "example": "jane"
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "description": "The record's key.",
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            },
+            "example": "sales-review"
+          }
+        ],
         "requestBody": {
           "required": true,
+          "description": "The JSON board of the new version.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AddVersionArgs"
+                "$ref": "#/components/schemas/Board"
               },
               "example": {
-                "owner": "jane",
-                "key": "sales-review",
+                "format": 1,
+                "packages": {
+                  "blockr.core": "0.2.0"
+                },
                 "board": {
-                  "format": 1,
-                  "packages": {
-                    "blockr.core": "0.2.0"
-                  },
-                  "board": {
-                    "id": "curious_otter",
-                    "name": "Sales review",
-                    "blocks": {},
-                    "links": {},
-                    "stacks": {},
-                    "options": {},
-                    "plugins": {}
-                  }
+                  "id": "curious_otter",
+                  "name": "Sales review",
+                  "blocks": {},
+                  "links": {},
+                  "stacks": {},
+                  "options": {},
+                  "plugins": {}
                 }
               }
             }
@@ -1187,24 +1216,6 @@
           }
         }
       },
-      "CreateRecordArgs": {
-        "type": "object",
-        "description": "The record to create.",
-        "required": [
-          "key",
-          "board"
-        ],
-        "properties": {
-          "key": {
-            "$ref": "#/components/schemas/Key",
-            "description": "The key to create the record under."
-          },
-          "board": {
-            "$ref": "#/components/schemas/Board",
-            "description": "The JSON board of the record's first version."
-          }
-        }
-      },
       "CreateRecordReply": {
         "type": "object",
         "description": "The record that the operation created, with its first version.",
@@ -1230,29 +1241,6 @@
           "saved": {
             "$ref": "#/components/schemas/Time",
             "description": "The time of the save."
-          }
-        }
-      },
-      "AddVersionArgs": {
-        "type": "object",
-        "description": "The record, and the board of its new version.",
-        "required": [
-          "owner",
-          "key",
-          "board"
-        ],
-        "properties": {
-          "owner": {
-            "$ref": "#/components/schemas/Owner",
-            "description": "The record's owner."
-          },
-          "key": {
-            "$ref": "#/components/schemas/Key",
-            "description": "The record's key."
-          },
-          "board": {
-            "$ref": "#/components/schemas/Board",
-            "description": "The JSON board of the new version."
           }
         }
       },

@@ -6,9 +6,9 @@ The client of the storage API, through which Record storage reaches
 every backend, so that its controls and dialogs know no backend. The
 plugin makes the client from R’s reply to its request `backend`, with
 [createStorageClient](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Storage-client.html#createstorageclient).
-The client sends each operation to a service of the deployment’s own,
-which speaks the API over HTTP, or to R, which serves it on Connect or
-on a pins folder.
+The client sends each operation over HTTP, to a service of the
+deployment’s own or to R, which serves the API at an endpoint of the
+page’s Shiny session, on Connect or on a pins folder.
 
 Hey API writes the types of the operations’ args and replies from the
 API’s description, `inst/storage-api.json`, which a service is written

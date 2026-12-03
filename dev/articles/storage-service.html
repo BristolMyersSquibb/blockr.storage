@@ -115,7 +115,7 @@
 <p>The client sends each operation as one HTTP request:</p>
 <ol type="1">
 <li>The client sends a POST to the service’s URL, with the operation’s name appended to the URL’s path. For the URL above, <code>list_records</code> goes to <code>https://example.com/storage/list_records</code>.</li>
-<li>The request’s body holds the operation’s args as a JSON object, or <code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code> for an operation that takes none. The request carries the header <code>Content-Type: application/json</code>.</li>
+<li>The request’s body holds the operation’s args as a JSON object, or <code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code> for an operation that takes none. The two operations that carry a board, <code>create_record</code> and <code>add_version</code>, send the JSON board alone as the body instead, and their other args in the URL’s query (<a href="#the-board">The board</a>). The request carries the header <code>Content-Type: application/json</code>.</li>
 <li>The browser adds its cookies for the service to the request (<a href="#who-the-user-is">Who the user is</a>). The client adds no credential of its own.</li>
 <li>The service replies with the status 200 and the operation’s reply, a JSON object. Where the operation fails, the service replies with the status of the failure’s code and the failure instead (<a href="#failures">Failures</a>).</li>
 </ol>
@@ -217,12 +217,12 @@ Content-Type: application/json
 <p>Every backend gives the first ten operations, five of them only where its capability <code>saving</code> says so. It gives the last six where its capabilities say so (<a href="#the-capabilities">The capabilities</a>). A member marked <code>?</code> may be left out.</p>
 <div class="cell">
 <div class="cell-output-display">
-<table class="table caption-top">
+<table class="table caption-top" style="width:100%;">
 <colgroup>
-<col style="width: 10%">
-<col style="width: 25%">
-<col style="width: 48%">
-<col style="width: 15%">
+<col style="width: 9%">
+<col style="width: 30%">
+<col style="width: 45%">
+<col style="width: 14%">
 </colgroup>
 <thead><tr class="header">
 <th style="text-align: left;">Operation</th>
@@ -273,7 +273,8 @@ Content-Type: application/json
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><code>create_record</code></td>
-<td style="text-align: left;"><code>{ key, board }</code></td>
+<td style="text-align: left;">
+<code>{ key }</code> in the query, and the board as the body</td>
 <td style="text-align: left;"><code>{ owner, key, version, saved }</code></td>
 <td style="text-align: left;">
 <code>key_taken</code>, <code>invalid_key</code>
@@ -281,7 +282,8 @@ Content-Type: application/json
 </tr>
 <tr class="even">
 <td style="text-align: left;"><code>add_version</code></td>
-<td style="text-align: left;"><code>{ owner, key, board }</code></td>
+<td style="text-align: left;">
+<code>{ owner, key }</code> in the query, and the board as the body</td>
 <td style="text-align: left;"><code>{ version, saved }</code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
@@ -421,7 +423,27 @@ Content-Type: application/json
 <p>The service replies <code>not_found</code> where a record does not exist, and also where the user may not open it. In the reply of <code>list_records</code>, <code>writable</code> says whether the user may add versions to a record. The user may add versions to each of their own records. They may also add versions to a record that is shared with them <code>writable</code>, directly or through a group. Where the user may not, <code>add_version</code> refuses with <code>forbidden</code>.</p>
 </section><section class="level3"><h3 id="the-board">The board<a class="anchor" aria-label="anchor" href="#the-board"></a>
 </h3>
-<p>The member <code>board</code> of the args and of a reply holds the JSON board itself: a JSON object, not a string that holds the board’s text. This is how <code>read_version</code> replies with a board:</p>
+<p>The operations <code>create_record</code> and <code>add_version</code> take the JSON board alone as the body of the request, and their other args in the URL’s query. So a service can store the board as it came, without reading it. This is how the client adds a version to the record <code>sales-review</code> of the user <code>jane</code>:</p>
+<pre class="http"><code>POST /storage/add_version?owner=jane&amp;key=sales-review HTTP/1.1
+Host: example.com
+Content-Type: application/json
+
+{
+  "format": 1,
+  "packages": {
+    "blockr.core": "0.2.0"
+  },
+  "board": {
+    "id": "curious_otter",
+    "name": "Sales review",
+    "blocks": {},
+    "links": {},
+    "stacks": {},
+    "options": {},
+    "plugins": {}
+  }
+}</code></pre>
+<p>The member <code>board</code> of a reply holds the JSON board itself: a JSON object, not a string that holds the board’s text. This is how <code>read_version</code> replies with a board:</p>
 <pre class="http"><code>HTTP/1.1 200 OK
 Content-Type: application/json
 
@@ -461,10 +483,10 @@ Content-Type: application/json
 </h3>
 <p>On Connect, the service runs as an API on the server that serves the app, such as a <a href="https://docs.posit.co/connect/user/plumber/" class="external-link">Plumber</a> or a <a href="https://docs.posit.co/connect/user/fastapi/" class="external-link">FastAPI</a> API. The app’s page and the API then share one origin. So the page’s calls carry Connect’s session cookie, and need no CORS. A call of the app’s page reaches an API that only signed-in users may open, on that cookie alone. Give the API the access of the app, or a wider one, so that every user of the app may call it.</p>
 <p>Connect passes the API no cookie of the sign-in. Instead, it passes the user’s name and groups in the header <code>RStudio-Connect-Credentials</code>, as a JSON object:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"user"</span><span class="fu">:</span> <span class="st">"jane"</span><span class="fu">,</span> <span class="dt">"groups"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"clinical-analytics"</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"user"</span><span class="fu">:</span> <span class="st">"jane"</span><span class="fu">,</span> <span class="dt">"groups"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"clinical-analytics"</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
 <p>This Plumber API answers <code>user</code> from the header:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co">#* @post /user</span></span>
 <span><span class="co">#* @serializer unboxedJSON</span></span>
 <span><span class="kw">function</span><span class="op">(</span><span class="va">req</span>, <span class="va">res</span><span class="op">)</span> <span class="op">{</span></span>
@@ -506,7 +528,7 @@ Vary: Origin</code></pre>
 <p>Every service replies <code>invalid</code> to a call whose <code>Content-Type</code> is not <code>application/json</code>. A form, or a <code>fetch()</code> whose <code>Content-Type</code> is <code>text/plain</code>, reaches another site without a preflight. Such a call carries the cookies that the browser sends to that site. A service that takes only <code>application/json</code> answers only the calls that a preflight let through.</p>
 <p>This Plumber filter refuses any other call before an endpoint runs:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co">#* @filter json</span></span>
 <span><span class="kw">function</span><span class="op">(</span><span class="va">req</span>, <span class="va">res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">type</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">sub</a></span><span class="op">(</span><span class="st">";.*$"</span>, <span class="st">""</span>, <span class="va">req</span><span class="op">$</span><span class="va">CONTENT_TYPE</span> <span class="op"><a href="https://rdrr.io/r/base/Control.html" class="external-link">%||%</a></span> <span class="st">""</span><span class="op">)</span></span>

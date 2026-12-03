@@ -4,7 +4,10 @@ The client of blockr.storage is the TypeScript in `srcts/`, which the
 package runs in the browser. It will hold the package’s storage plugin,
 Record storage, which reaches every backend through the storage API. So
 far it holds the client of that API, which the plugin’s controls and
-dialogs will call alone, so that they know no backend.
+dialogs will call alone, so that they know no backend. R serves the
+storage API at an endpoint of the page’s Shiny session, which the
+plugin’s one request, `backend`, names ([What R
+serves](#what-r-serves)).
 
 This guide maps the source, and follows how an operation of the storage
 API reaches a backend. For each module, it names the entry point, the
@@ -85,11 +88,12 @@ their code. Git ignores those copies as well.
 ## How an operation reaches a backend
 
 The plugin makes the client with `createStorageClient()`, from R’s reply
-to its request `backend`, which names the backend. Where the reply names
-a service, with its URL, the client sends each operation to that
-service. Where it names `connect` or `folder`, the client sends each
-operation to R, which serves the storage API on Connect or on a pins
-folder. A reply of `none` makes no client.
+to its request `backend`, which names the backend and the URL to send
+each operation to. Where the reply names a service, the URL is the
+service’s. Where it names `connect` or `folder`, the URL is that of R’s
+endpoint, at which R serves the storage API on Connect or on a pins
+folder. A reply of `none` makes no client. The client sends each
+operation to the URL in the same way, whoever serves the API there.
 
 Each method takes the operation’s args as one object, and resolves with
 its reply, as `listRecords()` sends `list_records`. The args and the
@@ -100,44 +104,25 @@ Within the client, a board is the text of its JSON, as
 `createRecord()` and `addVersion()` take that text, and `readVersion()`
 gives it.
 
-### To a service
+### To the backend
 
 1.  The method splits the board, where its args hold one, from the other
     args.
-2.  The client POSTs the args as JSON to the service’s URL, with the
-    operation’s name appended to the URL’s path. It puts the board into
-    that JSON as the object that the board’s text holds, without reading
-    it.
+2.  The client POSTs the args as JSON to the backend’s URL, with the
+    operation’s name appended to the URL’s path. An operation that
+    carries a board, `create_record` or `add_version`, sends the board’s
+    text alone as the body instead, as `core.store.save()` wrote it, and
+    its other args in the URL’s query. So the backend can store the
+    board as it came.
 3.  The call carries the header `Content-Type: application/json`, and
     the browser’s own credentials, through `credentials: "include"`. The
     client adds no credential of its own.
-4.  The service replies with the status 200 and the reply, or with the
+4.  The backend replies with the status 200 and the reply, or with the
     status of a failure’s code and the failure,
     `{ "error": { "code", "message", "sign_in" } }`.
 5.  The method resolves with the reply, and with a board as the text of
     its JSON. It rejects with a `StorageError` of the failure’s code and
     message instead.
-
-### To R
-
-1.  The method splits the board, where its args hold one, from the other
-    args.
-2.  The client sends the plugin’s request of the operation’s name
-    through `core.request()`, with the other args as the request’s args.
-    It sends the board in the request’s body, as the text that
-    `core.store.save()` wrote. So no message on the websocket carries a
-    board.
-3.  R replies with the JSON that a service replies with, a failure
-    included, without a status. It gives the reply of `read_version`,
-    which holds a board, in the reply’s body.
-4.  The method resolves with the reply, or rejects with the failure, as
-    for a service.
-
-The client takes the notifications of R’s replies, so that core raises
-none of them, and the plugin alone tells the user why a call failed.
-Where R fails to answer, the message of its error goes into the message
-of the `StorageError`. The client logs the messages and warnings of a
-reply that R answered.
 
 ### Failures
 
@@ -148,15 +133,48 @@ message, which is for the user to read. A failure of the code
 
 The code `failed` stands for a failure that the backend did not report:
 
-- A service that could not be reached.
-- A service that replied with a status of no code, or with no JSON of
-  the API, such as a failure of another code than its status gives.
-- A request that R failed to answer or dropped.
-- A reply of R that is no JSON object, or no failure of the API.
+- A backend that could not be reached.
+- A backend that replied with a status of no code, or with no JSON of
+  the API, such as a failure of another code than its status gives. R
+  replies with the status 500 to an operation that fails for a fault of
+  its own, such as a folder that it cannot write.
 
 The client checks that a reply is a JSON object, and that a board in a
 reply is one too. It does not check each member of a reply against the
 description.
+
+## What R serves
+
+The method of `plugin_requests()` for the plugin’s class gives one
+request, `backend`, which the plugin sends once for each page. The
+constructor
+[`new_record_storage_plugin()`](https://bristolmyerssquibb.github.io/blockr.storage/dev/reference/new_record_storage_plugin.md)
+makes the plugin, of class
+`c("record_storage_plugin", "storage_plugin", "plugin")`, and the id of
+its class is `blockr.storage-record_storage_plugin`. The [R
+reference](https://bristolmyerssquibb.github.io/blockr.storage/dev/reference/new_record_storage_plugin.md)
+describes the request and the blockr options that choose the backend.
+
+R answers `backend` as core answers every request, with each value as an
+array of one, and names the backend:
+
+| Where | Reply |
+|----|----|
+| The blockr option `storage_backend` gives the URL of a service | `{ "backend": "service", "url": ... }`, with that URL |
+| R serves the storage API on a pins folder, as off Posit Connect, or on Connect where the blockr option `storage_folder` names a folder | `{ "backend": "folder", "url": ... }`, with the URL of R’s endpoint |
+
+To serve a pins folder, the request registers R’s endpoint on the page’s
+Shiny session, with `session$registerDataObj()`. Shiny hands the
+endpoint the whole HTTP request, inside the session, so that R answers
+each operation there as a service does. The URL is relative to the page,
+and holds a query of Shiny’s, which the client keeps as it appends the
+operation’s name to the path. The endpoint lives as long as the page’s
+Shiny session. On Connect without `storage_folder`, the request fails.
+
+R writes the body of `create_record` and `add_version`, the board’s
+text, to the pin as it came, without reading it. It writes the reply of
+`read_version` around that text, without reading the board either, so
+that R holds no board state.
 
 ## The modules
 
@@ -168,22 +186,21 @@ description.
   the storage API.
 - **Data:** none. A method sends its operation, and keeps nothing of its
   reply.
-- **Calls:** core, through `core.request()` and `core.log()`, for R, and
-  `fetch()`, for a service. It takes the types of the storage API from
-  `srcts/api`. Each method names its operation by the URL that the type
-  of the operation’s data gives, so `tsc` fails where a method names no
-  operation of the description, or takes other args than its operation
-  does.
+- **Calls:** `fetch()`, for every backend. It takes the types of the
+  storage API from `srcts/api`. Each method names its operation by the
+  URL that the type of the operation’s data gives, so `tsc` fails where
+  a method names no operation of the description, or takes other args
+  than its operation does.
 - **Tests:**
   [`description.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/description.test.ts)
   checks the description against the tables of the storage API: its
   operations, the capability that gives each, the failures of each, and
   examples that fit their schemas.
   [`client.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/client.test.ts)
-  sends each operation with the examples of the description, to a
-  service with `fetch()` stubbed, and to R on core’s stub of `CoreApi`.
-  It checks what the client sends, and that each method resolves with
-  the example of its reply and rejects with the example of each failure.
+  sends each operation with the examples of the description, with
+  `fetch()` stubbed, to a service and to R’s endpoint. It checks what
+  the client sends, and that each method resolves with the example of
+  its reply and rejects with the example of each failure.
 - **Reference:** [Storage
   client](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Storage-client.md),
   [Records and

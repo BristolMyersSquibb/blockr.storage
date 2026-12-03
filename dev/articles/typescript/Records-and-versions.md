@@ -79,4 +79,4 @@ operation that gives nothing back replies with.
 
 ### Index Signature
 
-\$\$\`key\`: \`string\`\$\$: `never`
+\[`key`: `string`\]: `never`

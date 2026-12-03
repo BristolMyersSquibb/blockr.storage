@@ -85,7 +85,7 @@
 
 
 
-    <p>The client of blockr.storage is the TypeScript in <code>srcts/</code>, which the package runs in the browser. It will hold the package’s storage plugin, Record storage, which reaches every backend through the storage API. So far it holds the client of that API, which the plugin’s controls and dialogs will call alone, so that they know no backend.</p>
+    <p>The client of blockr.storage is the TypeScript in <code>srcts/</code>, which the package runs in the browser. It will hold the package’s storage plugin, Record storage, which reaches every backend through the storage API. So far it holds the client of that API, which the plugin’s controls and dialogs will call alone, so that they know no backend. R serves the storage API at an endpoint of the page’s Shiny session, which the plugin’s one request, <code>backend</code>, names (<a href="#what-r-serves">What R serves</a>).</p>
 <p>This guide maps the source, and follows how an operation of the storage API reaches a backend. For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves. The <a href="typescript/index.html">TypeScript reference</a> holds the signatures.</p>
 <section class="level2"><h2 id="the-source">The source<a class="anchor" aria-label="anchor" href="#the-source"></a>
 </h2>
@@ -145,38 +145,55 @@
 <p>Another script, <code>npm run docs</code>, writes the TypeScript reference into <code>vignettes/articles/typescript</code>, which git ignores too. After TypeDoc, it runs <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/assets.ts" class="external-link"><code>srcts/build/assets.ts</code></a>, which copies the description and Scalar’s bundle into <code>pkgdown/assets</code> for the page of the storage API. It takes the bundle from Scalar’s package, which it fetches at the version that it pins, and installs none of the packages that Scalar’s package depends on, since the bundle holds their code. Git ignores those copies as well.</p>
 </section></section><section class="level2"><h2 id="how-an-operation-reaches-a-backend">How an operation reaches a backend<a class="anchor" aria-label="anchor" href="#how-an-operation-reaches-a-backend"></a>
 </h2>
-<p>The plugin makes the client with <code>createStorageClient()</code>, from R’s reply to its request <code>backend</code>, which names the backend. Where the reply names a service, with its URL, the client sends each operation to that service. Where it names <code>connect</code> or <code>folder</code>, the client sends each operation to R, which serves the storage API on Connect or on a pins folder. A reply of <code>none</code> makes no client.</p>
+<p>The plugin makes the client with <code>createStorageClient()</code>, from R’s reply to its request <code>backend</code>, which names the backend and the URL to send each operation to. Where the reply names a service, the URL is the service’s. Where it names <code>connect</code> or <code>folder</code>, the URL is that of R’s endpoint, at which R serves the storage API on Connect or on a pins folder. A reply of <code>none</code> makes no client. The client sends each operation to the URL in the same way, whoever serves the API there.</p>
 <p>Each method takes the operation’s args as one object, and resolves with its reply, as <code>listRecords()</code> sends <code>list_records</code>. The args and the replies keep the API’s snake_case.</p>
 <p>Within the client, a board is the text of its JSON, as <code>core.store.save()</code> writes it and <code>core.store.open()</code> opens it. So <code>createRecord()</code> and <code>addVersion()</code> take that text, and <code>readVersion()</code> gives it.</p>
-<section class="level3"><h3 id="to-a-service">To a service<a class="anchor" aria-label="anchor" href="#to-a-service"></a>
+<section class="level3"><h3 id="to-the-backend">To the backend<a class="anchor" aria-label="anchor" href="#to-the-backend"></a>
 </h3>
 <ol type="1">
 <li>The method splits the board, where its args hold one, from the other args.</li>
-<li>The client POSTs the args as JSON to the service’s URL, with the operation’s name appended to the URL’s path. It puts the board into that JSON as the object that the board’s text holds, without reading it.</li>
+<li>The client POSTs the args as JSON to the backend’s URL, with the operation’s name appended to the URL’s path. An operation that carries a board, <code>create_record</code> or <code>add_version</code>, sends the board’s text alone as the body instead, as <code>core.store.save()</code> wrote it, and its other args in the URL’s query. So the backend can store the board as it came.</li>
 <li>The call carries the header <code>Content-Type: application/json</code>, and the browser’s own credentials, through <code>credentials: "include"</code>. The client adds no credential of its own.</li>
-<li>The service replies with the status 200 and the reply, or with the status of a failure’s code and the failure, <code>{ "error": { "code", "message", "sign_in" } }</code>.</li>
+<li>The backend replies with the status 200 and the reply, or with the status of a failure’s code and the failure, <code>{ "error": { "code", "message", "sign_in" } }</code>.</li>
 <li>The method resolves with the reply, and with a board as the text of its JSON. It rejects with a <code>StorageError</code> of the failure’s code and message instead.</li>
-</ol></section><section class="level3"><h3 id="to-r">To R<a class="anchor" aria-label="anchor" href="#to-r"></a>
-</h3>
-<ol type="1">
-<li>The method splits the board, where its args hold one, from the other args.</li>
-<li>The client sends the plugin’s request of the operation’s name through <code>core.request()</code>, with the other args as the request’s args. It sends the board in the request’s body, as the text that <code>core.store.save()</code> wrote. So no message on the websocket carries a board.</li>
-<li>R replies with the JSON that a service replies with, a failure included, without a status. It gives the reply of <code>read_version</code>, which holds a board, in the reply’s body.</li>
-<li>The method resolves with the reply, or rejects with the failure, as for a service.</li>
-</ol>
-<p>The client takes the notifications of R’s replies, so that core raises none of them, and the plugin alone tells the user why a call failed. Where R fails to answer, the message of its error goes into the message of the <code>StorageError</code>. The client logs the messages and warnings of a reply that R answered.</p>
-</section><section class="level3"><h3 id="failures">Failures<a class="anchor" aria-label="anchor" href="#failures"></a>
+</ol></section><section class="level3"><h3 id="failures">Failures<a class="anchor" aria-label="anchor" href="#failures"></a>
 </h3>
 <p>A method rejects with a <code>StorageError</code>, whose <code>code</code> is the code of the backend’s failure, such as <code>not_found</code>. Its <code>message</code> is the failure’s message, which is for the user to read. A failure of the code <code>unauthorized</code> may carry the URL of the service’s sign-in, in <code>signIn</code>.</p>
 <p>The code <code>failed</code> stands for a failure that the backend did not report:</p>
 <ul>
-<li>A service that could not be reached.</li>
-<li>A service that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.</li>
-<li>A request that R failed to answer or dropped.</li>
-<li>A reply of R that is no JSON object, or no failure of the API.</li>
+<li>A backend that could not be reached.</li>
+<li>A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives. R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.</li>
 </ul>
 <p>The client checks that a reply is a JSON object, and that a board in a reply is one too. It does not check each member of a reply against the description.</p>
-</section></section><section class="level2"><h2 id="the-modules">The modules<a class="anchor" aria-label="anchor" href="#the-modules"></a>
+</section></section><section class="level2"><h2 id="what-r-serves">What R serves<a class="anchor" aria-label="anchor" href="#what-r-serves"></a>
+</h2>
+<p>The method of <code>plugin_requests()</code> for the plugin’s class gives one request, <code>backend</code>, which the plugin sends once for each page. The constructor <code><a href="../reference/new_record_storage_plugin.html">new_record_storage_plugin()</a></code> makes the plugin, of class <code>c("record_storage_plugin", "storage_plugin", "plugin")</code>, and the id of its class is <code>blockr.storage-record_storage_plugin</code>. The <a href="../reference/new_record_storage_plugin.html">R reference</a> describes the request and the blockr options that choose the backend.</p>
+<p>R answers <code>backend</code> as core answers every request, with each value as an array of one, and names the backend:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Where</th>
+<th>Reply</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>The blockr option <code>storage_backend</code> gives the URL of a service</td>
+<td>
+<code>{ "backend": "service", "url": ... }</code>, with that URL</td>
+</tr>
+<tr class="even">
+<td>R serves the storage API on a pins folder, as off Posit Connect, or on Connect where the blockr option <code>storage_folder</code> names a folder</td>
+<td>
+<code>{ "backend": "folder", "url": ... }</code>, with the URL of R’s endpoint</td>
+</tr>
+</tbody>
+</table>
+<p>To serve a pins folder, the request registers R’s endpoint on the page’s Shiny session, with <code>session$registerDataObj()</code>. Shiny hands the endpoint the whole HTTP request, inside the session, so that R answers each operation there as a service does. The URL is relative to the page, and holds a query of Shiny’s, which the client keeps as it appends the operation’s name to the path. The endpoint lives as long as the page’s Shiny session. On Connect without <code>storage_folder</code>, the request fails.</p>
+<p>R writes the body of <code>create_record</code> and <code>add_version</code>, the board’s text, to the pin as it came, without reading it. It writes the reply of <code>read_version</code> around that text, without reading the board either, so that R holds no board state.</p>
+</section><section class="level2"><h2 id="the-modules">The modules<a class="anchor" aria-label="anchor" href="#the-modules"></a>
 </h2>
 <section class="level3"><h3 id="the-client">The client<a class="anchor" aria-label="anchor" href="#the-client"></a>
 </h3>
@@ -186,9 +203,9 @@
 <li>
 <strong>Data:</strong> none. A method sends its operation, and keeps nothing of its reply.</li>
 <li>
-<strong>Calls:</strong> core, through <code>core.request()</code> and <code>core.log()</code>, for R, and <code>fetch()</code>, for a service. It takes the types of the storage API from <code>srcts/api</code>. Each method names its operation by the URL that the type of the operation’s data gives, so <code>tsc</code> fails where a method names no operation of the description, or takes other args than its operation does.</li>
+<strong>Calls:</strong> <code>fetch()</code>, for every backend. It takes the types of the storage API from <code>srcts/api</code>. Each method names its operation by the URL that the type of the operation’s data gives, so <code>tsc</code> fails where a method names no operation of the description, or takes other args than its operation does.</li>
 <li>
-<strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/description.test.ts" class="external-link"><code>description.test.ts</code></a> checks the description against the tables of the storage API: its operations, the capability that gives each, the failures of each, and examples that fit their schemas. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/client.test.ts" class="external-link"><code>client.test.ts</code></a> sends each operation with the examples of the description, to a service with <code>fetch()</code> stubbed, and to R on core’s stub of <code>CoreApi</code>. It checks what the client sends, and that each method resolves with the example of its reply and rejects with the example of each failure.</li>
+<strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/description.test.ts" class="external-link"><code>description.test.ts</code></a> checks the description against the tables of the storage API: its operations, the capability that gives each, the failures of each, and examples that fit their schemas. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/client.test.ts" class="external-link"><code>client.test.ts</code></a> sends each operation with the examples of the description, with <code>fetch()</code> stubbed, to a service and to R’s endpoint. It checks what the client sends, and that each method resolves with the example of its reply and rejects with the example of each failure.</li>
 <li>
 <strong>Reference:</strong> <a href="typescript/Storage-client.html">Storage client</a>, <a href="typescript/Records-and-versions.html">Records and versions</a>, <a href="typescript/The-backend-and-its-user.html">The backend and its user</a>, <a href="typescript/Listing-and-reading.html">Listing and reading</a>, <a href="typescript/Saving.html">Saving</a> and <a href="typescript/Sharing.html">Sharing</a>.</li>
 </ul></section><section class="level3"><h3 id="the-build">The build<a class="anchor" aria-label="anchor" href="#the-build"></a>

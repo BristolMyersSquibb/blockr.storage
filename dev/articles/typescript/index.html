@@ -89,9 +89,9 @@
 every backend, so that its controls and dialogs know no backend. The
 plugin makes the client from R’s reply to its request
 <code>backend</code>, with <a href="Storage-client.html#createstorageclient">createStorageClient</a>.
-The client sends each operation to a service of the deployment’s own,
-which speaks the API over HTTP, or to R, which serves it on Connect or
-on a pins folder.</p>
+The client sends each operation over HTTP, to a service of the
+deployment’s own or to R, which serves the API at an endpoint of the
+page’s Shiny session, on Connect or on a pins folder.</p>
 <p>Hey API writes the types of the operations’ args and replies from the
 API’s description, <code>inst/storage-api.json</code>, which a service
 is written against in any language. The args and the replies keep the
