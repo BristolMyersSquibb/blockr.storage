@@ -712,13 +712,13 @@ function recordStorage(options = {}) {
     }
   }
   async function newBoard() {
-    const at = core;
-    if (at === void 0 || busy !== void 0 || choosing) return;
+    if (core === void 0 || busy !== void 0 || choosing) return;
     busy = "opening";
     emit();
     try {
       notice("open");
-      if (await openBoard(at)) drop();
+      await asked;
+      if (await openBoard(current())) drop();
     } finally {
       busy = void 0;
       emit();

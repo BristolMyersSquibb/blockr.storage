@@ -436,14 +436,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // "New workflow" opens the board that R sent, and drops the record.
+  // Opening a board drops the requests that R still holds for the board
+  // before, so New waits for R's reply to the request backend first.
   async function newBoard(): Promise<void> {
-    const at = core;
-    if (at === undefined || busy !== undefined || choosing) return;
+    if (core === undefined || busy !== undefined || choosing) return;
     busy = "opening";
     emit();
     try {
       notice("open");
-      if (await openBoard(at)) drop();
+      await asked;
+      if (await openBoard(current())) drop();
     } finally {
       busy = undefined;
       emit();

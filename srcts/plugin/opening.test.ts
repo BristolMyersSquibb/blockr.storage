@@ -8,11 +8,11 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago.
 
-import type { Notification } from "@blockr/core";
+import type { Json, Notification } from "@blockr/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionReply } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, FOLDER, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -197,6 +197,26 @@ describe("New", () => {
     expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.has("save-menu", "save-as")).toBe(false);
+  });
+
+  test("New workflow waits for R's reply to the request backend, which the opening would drop", async () => {
+    const reply = deferred<Json>();
+    const s = await started({ records: seeded(), backend: () => reply.promise, wait: false });
+    const hellos = s.stub.sent.filter((request) => request.kind === "hello").length;
+
+    const opening = s.run("workflows", "new");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(hellos);
+    expect(s.control("workflows", "new")).toMatchObject({ disabled: true });
+
+    reply.resolve(FOLDER);
+    await opening;
+    await s.settle();
+
+    expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(hellos + 1);
+    expect(s.stub.sent.filter((request) => request.kind === "request")).toHaveLength(1);
+    expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
   });
 
   test("New in a new tab opens the app's URL without a record in a new tab, before it awaits anything", async () => {

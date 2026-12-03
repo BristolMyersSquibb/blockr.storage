@@ -215,6 +215,7 @@ Where the backend fails, the plugin tells the user why.
 Where the store refuses the board, core does.
 
 "New workflow" opens the board that R sent, through `core.store.open()` given no text, and drops the record.
+Opening a board drops the requests that R still holds, so New waits for R's reply to `backend` first.
 "New in a new tab" opens the page's URL in a new tab, without the query parameters `id`, `user` and `version`.
 It opens the tab before it awaits anything, since a browser opens a tab only within the user's click.
 A board that opens without the plugin's call, as where another plugin calls `core.store.open()`, holds no record, so the plugin drops the record then too.
