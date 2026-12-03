@@ -5,6 +5,7 @@ title: "The client of blockr.storage"
 The client of blockr.storage is the TypeScript in `srcts/`, which the package runs in the browser.
 It will hold the package's storage plugin, Record storage, which reaches every backend through the storage API.
 So far it holds the client of that API, which the plugin's controls and dialogs will call alone, so that they know no backend.
+The client reaches R through the plugin's requests, which R answers ([The requests that R answers](#the-requests-that-r-answers)).
 
 This guide maps the source, and follows how an operation of the storage API reaches a backend.
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
@@ -103,6 +104,25 @@ The code `failed` stands for a failure that the backend did not report:
 
 The client checks that a reply is a JSON object, and that a board in a reply is one too.
 It does not check each member of a reply against the description.
+
+## The requests that R answers
+
+R answers the plugin's requests, which the method of `plugin_requests()` for the plugin's class gives as `serve()` builds the app.
+The constructor `new_record_storage_plugin()` makes the plugin, of class `c("record_storage_plugin", "storage_plugin", "plugin")`, and the id of its class is `blockr.storage-record_storage_plugin`.
+The [R reference](../reference/new_record_storage_plugin.html) describes the requests and the blockr options that choose the backend.
+
+| Request | Args | Reply |
+|---|---|---|
+| `backend` | None | The backend: `{ "backend": "service", "url": ... }` where the blockr option `storage_backend` gives the URL of a service, and `{ "backend": "folder" }` where R serves the storage API on a pins folder |
+| One for each operation, named after the operation, such as `list_records` | The operation's args, but for the board of `create_record` and `add_version`, which comes in the request's body | The operation's reply or its failure, as a service gives it, with the reply of `read_version` in the reply's body |
+
+R gives the requests of the operations only where `storage_backend` is `"pins"`, its default, so that no request reaches pins where a service holds the records.
+Off Posit Connect, R serves the API on the pins folder that the blockr option `storage_folder` names, or else on a local pins board.
+On Connect, it serves the API only on the folder that `storage_folder` names, and without that option gives `backend` alone, which fails.
+
+R gives the JSON of each reply as text, and core writes the text as the one element of an array, as core writes the answer of every request.
+R gives the reply of `read_version` in the reply's body instead, as the JSON itself.
+It writes that JSON around the text of the board as the client sent it, since it stores the text without reading it, and so holds no board state.
 
 ## The modules
 

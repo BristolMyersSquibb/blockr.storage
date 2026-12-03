@@ -18,9 +18,14 @@ License: GPL (>= 3)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
-    blockr.core (>= 0.2.0)
+    blockr.core (>= 0.2.0),
+    pins (>= 1.4.0),
+    stringi,
+    yyjsonr (>= 0.1.22)
 Suggests:
-    testthat (>= 3.0.0)
+    jsonlite,
+    testthat (>= 3.0.0),
+    withr
 Remotes:
     BristolMyersSquibb/blockr.core@js-state
 Config/testthat/edition: 3
