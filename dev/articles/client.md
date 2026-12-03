@@ -33,7 +33,9 @@ their replies and their failures, the capability that gives each
 operation, and the status of each failure’s code over HTTP. It gives an
 example of the args and the reply of each operation, and of each
 failure. A service of a deployment’s own is written against it, in any
-language.
+language. The vignette [Write a storage
+service](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/storage-service.md)
+documents the API for whoever writes such a service.
 
 ### What the scripts write
 

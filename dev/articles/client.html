@@ -40,6 +40,12 @@
 <li><a class="dropdown-item" href="../articles/client.html">The client of blockr.storage</a></li>
   </ul>
 </li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
+<li><a class="dropdown-item" href="../articles/storage-service.html">Write a storage service</a></li>
+  </ul>
+</li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -103,7 +109,7 @@
 </tr>
 </tbody>
 </table>
-<p>The storage API is described in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, an OpenAPI 3.1 file. It gives the sixteen operations with their args, their replies and their failures, the capability that gives each operation, and the status of each failure’s code over HTTP. It gives an example of the args and the reply of each operation, and of each failure. A service of a deployment’s own is written against it, in any language.</p>
+<p>The storage API is described in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, an OpenAPI 3.1 file. It gives the sixteen operations with their args, their replies and their failures, the capability that gives each operation, and the status of each failure’s code over HTTP. It gives an example of the args and the reply of each operation, and of each failure. A service of a deployment’s own is written against it, in any language. The vignette <a href="storage-service.html">Write a storage service</a> documents the API for whoever writes such a service.</p>
 <section class="level3"><h3 id="what-the-scripts-write">What the scripts write<a class="anchor" aria-label="anchor" href="#what-the-scripts-write"></a>
 </h3>
 <p>Before each npm script that reads the client, <code>typecheck</code>, <code>lint</code>, <code>test</code>, <code>build</code> and <code>docs</code>, Hey API writes the types of the storage API from <code>inst/storage-api.json</code> into <code>srcts/api</code>, through its plugin <code>@hey-api/typescript</code>, as <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts" class="external-link"><code>openapi-ts.config.ts</code></a> has it. Git ignores <code>srcts/api</code>. So the types of the client always come from the description, and the two cannot drift.</p>
