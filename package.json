@@ -24,7 +24,6 @@
     "@cfworker/json-schema": "^4.1.4",
     "@eslint/js": "^10.0.1",
     "@hey-api/openapi-ts": "^0.99.0",
-    "@scalar/api-reference": "^1.84.0",
     "@types/node": "^24.19.2",
     "@vitest/coverage-istanbul": "^5.1.0",
     "esbuild": "^0.28.2",
