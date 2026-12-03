@@ -11,11 +11,10 @@ template:
 # The components hold the R reference, the TypeScript reference, the client
 # guides and the articles, with the labels and the paths that the other
 # packages give them.
-# The articles are the user guide and the migration notes.
+# The articles are the vignettes: the guide to writing a storage service,
+# the user guide and the migration notes.
 # The structure lists a component once the site has its first page, so
 # that no link of the navbar leads to a page that the site lacks.
-# The articles join the structure after the client guides, with the user
-# guide or the migration notes.
 # The TypeScript reference is the pages that npm run docs writes into
 # vignettes/articles/typescript, and the client guide is the Quarto file
 # directly in vignettes/articles.
@@ -23,7 +22,7 @@ template:
 # a component of its own, which no other package has.
 navbar:
   structure:
-    left: [intro, reference, typescript, api, guides, news]
+    left: [intro, reference, typescript, api, guides, articles, news]
   components:
     reference:
       text: R reference
@@ -41,7 +40,9 @@ navbar:
         href: articles/client.html
     articles:
       text: Articles
-      menu: []
+      menu:
+      - text: Write a storage service
+        href: articles/storage-service.html
 
 # Every article needs a place in the index.
 # The pages of the TypeScript reference are left out of it, since the navbar
@@ -51,6 +52,9 @@ articles:
 - title: Client guides
   contents:
   - articles/client
+- title: Articles
+  contents:
+  - storage-service
 - title: internal
   contents:
   - starts_with("articles/typescript/")
