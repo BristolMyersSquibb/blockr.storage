@@ -6,12 +6,12 @@
 //   as every other npm script that reads the client does, so that the client
 //   and the description cannot drift (openapi-ts.config.ts).
 // - A module, srcts/modules/<name>/index.ts, is bundled into <name>.js, as the
-//   module of the storage plugin's class will be. The package has no module
-//   yet, so the build writes no bundle, and leaves no inst/js.
-// - Each module takes the build preset that blockr.ui ships as
-//   `@blockr/ui/build`. It leaves the imports that the page's import map names,
-//   such as React and blockr.ui's components, imports, so that no bundle holds
-//   any of them.
+//   module of Record storage's plugin class is into record-storage.js.
+// - Each module takes the build preset that blockr.core ships as
+//   `@blockr/core/build`, which extends blockr.ui's, `@blockr/ui/build`, with
+//   core's own entry points. It leaves the imports that the page's import map
+//   names, such as React, blockr.ui's components and core's helpers in
+//   `@blockr/core/util`, imports, so that no bundle holds any of them.
 // - The build of the modules takes the vendor check that blockr.ui ships beside
 //   its preset. It fails the build where a bundle would hold code from
 //   node_modules, so that it holds only the package's own code, unminified, and
@@ -29,7 +29,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { preset, staticImports, vendorCheck } from "@blockr/ui/build";
+import { preset } from "@blockr/core/build";
+import { staticImports, vendorCheck } from "@blockr/ui/build";
 import * as esbuild from "esbuild";
 
 interface Entry {

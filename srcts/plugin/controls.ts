@@ -1,0 +1,195 @@
+// The storage controls of Record storage, which every frontend draws, as The
+// controls has them
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls):
+// those of today's piece of the navbar, in today's order, each one of core's
+// three kinds. They are the workflows menu, the save status, the Save menu and,
+// for a user who is signed in, the avatar.
+// A frontend may place each of them apart from the rest by its id, as a dock
+// app places the avatar with navbar_storage("avatar").
+//
+// The controls call a record a workflow, as today's do. Under the load lock,
+// which fixes the app to its opening board, they leave out what opens a board.
+
+import type { StorageControl } from "@blockr/core";
+import type { Key, ListRecordsReply, Owner, RecordVersionsReply, Time, UserReply, Version } from "../client/index.ts";
+import { ago, initials, recordLabel, savedAgo, savedAt } from "./labels.ts";
+
+/** A record of the listing, as `list_records` gives it. */
+export type Listed = ListRecordsReply["records"][number];
+
+/** A version of a record, as `record_versions` gives it. */
+export type ListedVersion = RecordVersionsReply["versions"][number];
+
+/** The record that the plugin opened or saved last, with the version that is open. */
+export interface OpenVersion {
+  /** The record's owner. */
+  readonly owner: Owner;
+  /** The record's key. */
+  readonly key: Key;
+  /** The version that is open. */
+  readonly version: Version;
+  /** When that version was saved. */
+  readonly saved: Time;
+}
+
+// What the controls show, as the plugin holds it as they are drawn.
+export interface View {
+  // Whether the load lock is on.
+  readonly lock: boolean;
+  // Whether the plugin has made the client of the storage API, which saving
+  // needs.
+  readonly ready: boolean;
+  // What the plugin does, where it saves or opens a board.
+  readonly busy: "saving" | "opening" | undefined;
+  // The user whom the backend knows, once its reply has come.
+  readonly user: UserReply | undefined;
+  // Whether the user signed in to the backend, on Connect or to a service,
+  // rather than being the account that R runs under.
+  readonly signedIn: boolean;
+  // The listing, once it has come, the latest save first, and undefined where
+  // it failed.
+  readonly records: readonly Listed[] | undefined;
+  // The open record, or undefined where no record holds the board.
+  readonly open: OpenVersion | undefined;
+  // The versions of the open record, the latest first, once they have come.
+  readonly versions: readonly ListedVersion[] | undefined;
+  // Whether the backend keeps versions, which it does unless its capabilities
+  // say otherwise.
+  readonly versioning: boolean;
+  // The time now.
+  readonly now: Date;
+}
+
+// What the controls run.
+export interface Actions {
+  // Save: it adds a version to the open record, or asks for a key where no
+  // record holds the board.
+  readonly save: () => Promise<void>;
+  // "Save as new workflow…": it asks for a key, and creates a record under it.
+  readonly saveAs: () => Promise<void>;
+  // Download: it downloads the open version.
+  readonly download: () => Promise<void>;
+  // Opens the record's version, or its latest where no version is given.
+  readonly open: (owner: Owner, key: Key, version?: Version) => Promise<void>;
+  // "New workflow": it opens the board that R sent.
+  readonly newBoard: () => Promise<void>;
+  // "New in a new tab": it opens the app's URL without a record in a new tab.
+  readonly newTab: () => Promise<void>;
+}
+
+// How many records the workflows menu holds, and how many versions the
+// version history holds.
+const RECORDS = 10;
+const VERSIONS = 3;
+
+// The storage controls, in the order in which a frontend draws them.
+export function controlsOf(view: View, actions: Actions): StorageControl[] {
+  const avatar = avatarOf(view);
+  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...(avatar === undefined ? [] : [avatar])];
+}
+
+// The workflows menu, named after the open record, or "Untitled workflow"
+// where no record holds the board. It holds the ten records of the latest
+// saves, each of which opens its record in place, then "New workflow" and "New
+// in a new tab". Until the listing comes, and where it fails, it holds those
+// two rows alone. Under the load lock, a status with the same text takes its
+// place, since all but its last row open a board, and that row leaves the
+// app's opening board.
+function workflows(view: View, actions: Actions): StorageControl {
+  const label = view.open === undefined ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
+  if (view.lock) return { kind: "status", id: "workflows", text: label };
+  const opens = view.busy !== undefined;
+  const records = (view.records ?? []).slice(0, RECORDS).map(
+    (record, i): StorageControl => ({
+      kind: "button",
+      id: `open-${String(i + 1)}`,
+      label: recordLabel(record, view.user?.owner),
+      ...tooltip(savedAgo(record.saved, view.now)),
+      disabled: opens,
+      run: () => actions.open(record.owner, record.key),
+    }),
+  );
+  return {
+    kind: "menu",
+    id: "workflows",
+    label,
+    items: [
+      ...records,
+      { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
+      { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab },
+    ],
+  };
+}
+
+// The save status: "Saving…" while a save runs, "Not saved" where no record
+// holds the board, and otherwise how long ago the open version was saved, with
+// the time of the save as its tooltip.
+function saveStatus(view: View): StorageControl {
+  if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
+  if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
+  return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
+}
+
+// The Save menu: "Save…" alone where no record holds the board, and otherwise
+// Save, "Save as new workflow…", Download and the version history. Save and
+// "Save as new workflow…" grey out while the plugin saves or opens a board,
+// and before it has the client that saving needs.
+function saveMenu(view: View, actions: Actions): StorageControl {
+  const blocked = !view.ready || view.busy !== undefined;
+  const { open } = view;
+  if (open === undefined) {
+    return {
+      kind: "menu",
+      id: "save-menu",
+      label: "Save",
+      items: [{ kind: "button", id: "save", label: "Save…", shortcut: "Mod+S", disabled: blocked, run: actions.save }],
+    };
+  }
+  const items: StorageControl[] = [
+    { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
+    { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
+    { kind: "button", id: "download", label: "Download", run: actions.download },
+  ];
+  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  return { kind: "menu", id: "save-menu", label: "Save", items };
+}
+
+// The version history: the last three versions of the open record, each
+// labeled with how long ago it was saved and with the time of the save as its
+// tooltip, each of which opens its version. The open version is marked
+// "(Current)" and greyed out, since it opens nothing. Until the versions come,
+// the menu holds the open version alone.
+function versionHistory(open: OpenVersion, view: View, actions: Actions): StorageControl {
+  const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
+  return {
+    kind: "menu",
+    id: "versions",
+    label: "Version history",
+    items: versions.slice(0, VERSIONS).map((version, i): StorageControl => {
+      const current = version.version === open.version;
+      const when = ago(version.saved, view.now);
+      return {
+        kind: "button",
+        id: `version-${String(i + 1)}`,
+        label: current ? `${when} (Current)` : when,
+        ...tooltip(savedAt(version.saved, view.now)),
+        disabled: current || view.busy !== undefined,
+        run: () => actions.open(open.owner, open.key, version.version),
+      };
+    }),
+  };
+}
+
+// The avatar, a status with the initials of the user whom the backend knows,
+// and the user's name as its tooltip, for a user who signed in. The folder
+// backend gives none, since its user is the account that R runs under.
+function avatarOf(view: View): StorageControl | undefined {
+  if (!view.signedIn || view.user === undefined) return undefined;
+  const text = initials(view.user.name);
+  return text === "" ? undefined : { kind: "status", id: "avatar", text, tooltip: view.user.name };
+}
+
+// The tooltip of a control, where it has one.
+function tooltip(text: string | undefined): { readonly tooltip?: string } {
+  return text === undefined ? {} : { tooltip: text };
+}
