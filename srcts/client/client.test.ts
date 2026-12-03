@@ -4,6 +4,8 @@
 // the example of its args, resolves with the example of its reply, and
 // rejects with the example of each of its failures. A board goes as the text
 // that core.store.save() writes, and comes back as the text of its JSON.
+// R's answer is the JSON of a reply as the one element of an array, as core
+// writes the answer of every request, or the JSON itself in a reply's body.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -180,7 +182,7 @@ describe.each(EXAMPLES)("the operation $name", (op) => {
 
   test("goes to R as the plugin's request, with a board in its body, and resolves with its reply", async () => {
     const received: Received[] = [];
-    const reply = (name: string) => (name === "read_version" ? new Blob([JSON.stringify(op.reply)]) : op.reply);
+    const reply = (name: string) => (name === "read_version" ? new Blob([JSON.stringify(op.reply)]) : [op.reply]);
     const { core } = await started(answering(reply, received));
     await expect(call(createStorageClient({ backend: "folder" }, core), op)).resolves.toEqual(expected(op.reply));
     const { board, ...args } = op.args;
@@ -189,7 +191,7 @@ describe.each(EXAMPLES)("the operation $name", (op) => {
   });
 
   test.each(op.failures)("rejects with the failure that R replies, as a service does with the status $status", async ({ failure }) => {
-    const { core } = await started(answering(() => failure, []));
+    const { core } = await started(answering(() => [failure], []));
     const error = await call(createStorageClient({ backend: "connect" }, core), op).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(StorageError);
     const { code, message, sign_in: signIn } = failure.error as JsonObject;
@@ -288,14 +290,16 @@ describe("R", () => {
   });
 
   test("fails with the code failed where the request goes nowhere", async () => {
-    const { core } = await started(() => ({ records: [] }), { refuse: ["request"] });
+    const { core } = await started(() => [{ records: [] }], { refuse: ["request"] });
     await expect(createStorageClient({ backend: "folder" }, core).listRecords()).rejects.toMatchObject({ code: "failed" });
   });
 
   test.each([
-    ["a reply that is no object", "records", "with no JSON object"],
+    ["a reply that is no object", ["records"], "with no JSON object"],
+    ["an object that is not the one element of an array", { records: [] }, "with no JSON object"],
+    ["an array of more than one object", [{ records: [] }, { records: [] }], "with no JSON object"],
     ["a body that is no JSON", new Blob(["<html></html>"]), "with no JSON object"],
-    ["an error that is no failure of the storage API", { error: { code: "gone", message: "Gone." } }, "with no failure of the storage API"],
+    ["an error that is no failure of the storage API", [{ error: { code: "gone", message: "Gone." } }], "with no failure of the storage API"],
   ])("fails with the code failed for %s", async (_, reply, said) => {
     const { core } = await started(() => reply);
     const error = await createStorageClient({ backend: "folder" }, core)
@@ -325,7 +329,7 @@ describe("R", () => {
 
   test("logs the messages and warnings of a reply, and raises no notification for them", async () => {
     const warned = expectedWarnings(/The board was saved by a newer version of pins/);
-    const { core, logged } = await started(() => ({ records: [] }), {
+    const { core, logged } = await started(() => [{ records: [] }], {
       conditions: () => [
         { severity: "message", class: ["simpleMessage", "message", "condition"], message: "Listing the folder." },
         { severity: "warning", class: ["simpleWarning", "warning", "condition"], message: "The board was saved by a newer version of pins." },

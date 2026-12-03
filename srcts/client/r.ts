@@ -6,8 +6,11 @@
 //    goes in the request's body instead, as the text that core.store.save()
 //    wrote, so that no message on the websocket carries a board.
 // 2. R replies with the JSON that a service replies with, a failure included.
-//    It gives the reply of read_version, which holds a board, in the reply's
-//    body.
+//    R gives it as JSON text, which core writes as the one element of an
+//    array, since core writes the answer of every request as an array
+//    (blockr.core's inst/protocol/README.md, Requests). R gives the reply of
+//    read_version, which holds a board, in the reply's body instead, as the
+//    JSON itself.
 // 3. The client resolves with the reply, or rejects with the failure. It
 //    rejects with the code `failed` where R failed to answer the request or
 //    dropped it, or replied with no such JSON.
@@ -55,11 +58,19 @@ export function rSender(core: CoreApi): Send {
       }
     }
 
-    const json = reply instanceof Blob ? parsed(await reply.text()) : reply;
+    const json = reply instanceof Blob ? parsed(await reply.text()) : answered(reply);
     if (!isJsonObject(json)) {
       throw new StorageError("failed", `R replied to the request ${operation} with no JSON object.`);
     }
     if (!Object.hasOwn(json, "error")) return json;
     throw failure(json) ?? new StorageError("failed", `R replied to the request ${operation} with no failure of the storage API.`);
   };
+}
+
+// The JSON that R gave as its answer, which core writes as the one element of
+// an array, or undefined for an answer of another shape.
+function answered(answer: Json): Json | undefined {
+  if (!Array.isArray(answer)) return undefined;
+  const elements: readonly Json[] = answer;
+  return elements.length === 1 ? elements[0] : undefined;
 }

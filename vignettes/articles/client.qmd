@@ -80,7 +80,8 @@ So `createRecord()` and `addVersion()` take that text, and `readVersion()` gives
    It sends the board in the request's body, as the text that `core.store.save()` wrote.
    So no message on the websocket carries a board.
 3. R replies with the JSON that a service replies with, a failure included, without a status.
-   It gives the reply of `read_version`, which holds a board, in the reply's body.
+   Core writes that JSON as the one element of an array, as it writes the answer of every request, and the client reads the element.
+   R gives the reply of `read_version`, which holds a board, in the reply's body instead, as the JSON itself.
 4. The method resolves with the reply, or rejects with the failure, as for a service.
 
 The client takes the notifications of R's replies, so that core raises none of them, and the plugin alone tells the user why a call failed.
@@ -98,7 +99,7 @@ The code `failed` stands for a failure that the backend did not report:
 - A service that could not be reached.
 - A service that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.
 - A request that R failed to answer or dropped.
-- A reply of R that is no JSON object, or no failure of the API.
+- A reply of R that holds no JSON object, as the one element of an array or in its body, or no failure of the API.
 
 The client checks that a reply is a JSON object, and that a board in a reply is one too.
 It does not check each member of a reply against the description.
