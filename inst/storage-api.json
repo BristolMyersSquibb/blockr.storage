@@ -1,0 +1,1674 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "The storage API of blockr.storage",
+    "version": "1",
+    "summary": "The operations through which Record storage, the storage plugin of blockr.storage, reaches every backend that keeps boards.",
+    "description": "Record storage, the storage plugin of blockr.storage, saves boards as records and opens them again. It reaches every backend through the operations that this file describes. A deployment's own service speaks them over HTTP, and R serves them on pins, on Posit Connect or in a pins folder.\n\nEach operation is a POST to the service's URL, with the operation's name appended to the URL's path. Its args go as a JSON body, `{}` for an operation that takes none, with the header `Content-Type: application/json`. A service refuses a call of any other content type with the failure `invalid`, so that a page of another site cannot send it an operation with the user's cookies.\n\nAn operation that succeeds replies with the status 200 and its reply. One that fails replies with the status of its failure's code and a `Failure`. The plugin takes any other status, and a reply that is no such JSON, for a failure of its own.\n\nEvery backend gives the first ten operations, five of them only where its capability `saving` says so: `suggest_key` and the four that change records. It gives the last six where its capabilities say so. The extension `x-capability` of an operation names the capability that gives it, and an operation without the extension is one that every backend gives. A backend replies `unsupported` to an operation that its capabilities do not give.\n\nA service learns who the user is from the sign-in that it shares with the app, through the browser's cookies, and on Connect from the header `RStudio-Connect-Credentials`. The plugin sends every call with the browser's own credentials and adds none of its own. A service refuses an operation that needs a user with `unauthorized` while nobody is signed in.\n\nA record is a board that the backend keeps under a key, with every version of it. Its owner and its key name a record. A version holds the JSON board that one save stored, and the time of the save. A board is the JSON board itself, a JSON object, rather than a string that holds its text.",
+    "license": {
+      "name": "GPL-3.0-or-later",
+      "identifier": "GPL-3.0-or-later"
+    }
+  },
+  "servers": [
+    {
+      "url": "{service}",
+      "description": "The service, at the URL that the blockr option `storage_backend` gives.",
+      "variables": {
+        "service": {
+          "default": "https://example.com/storage",
+          "description": "The URL of the service, to whose path each operation appends its name."
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/capabilities": {
+      "post": {
+        "operationId": "capabilities",
+        "summary": "Give the backend's capabilities",
+        "description": "The version of the storage API that the backend speaks, and the flags of its capabilities, which turn on the operations that not every backend gives.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesReply"
+                },
+                "example": {
+                  "api": 1,
+                  "saving": true,
+                  "versioning": true,
+                  "sharing": true,
+                  "visibility": true,
+                  "user_discovery": true,
+                  "group_discovery": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          }
+        }
+      }
+    },
+    "/user": {
+      "post": {
+        "operationId": "user",
+        "summary": "Give the user",
+        "description": "The user whom the backend knows. A service refuses it with `unauthorized` while nobody is signed in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserReply"
+                },
+                "example": {
+                  "owner": "jane",
+                  "name": "Jane Doe"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          }
+        }
+      }
+    },
+    "/list_records": {
+      "post": {
+        "operationId": "list_records",
+        "summary": "List the records that the user may open",
+        "description": "Every record that the user may open, the user's own and those shared with them, the latest save first. The plugin searches and pages the records itself, so a backend gives them all at once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRecordsReply"
+                },
+                "example": {
+                  "records": [
+                    {
+                      "owner": "jane",
+                      "key": "sales-review",
+                      "saved": "2026-12-01T09:30:15Z",
+                      "writable": true
+                    },
+                    {
+                      "owner": "omar",
+                      "key": "q3-cohorts",
+                      "saved": "2026-11-28T16:02:44Z",
+                      "writable": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          }
+        }
+      }
+    },
+    "/record_versions": {
+      "post": {
+        "operationId": "record_versions",
+        "summary": "List the versions of a record",
+        "description": "Every version of the record, the latest first.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordVersionsArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVersionsReply"
+                },
+                "example": {
+                  "versions": [
+                    {
+                      "version": "20261201T093015Z-4c1d2",
+                      "saved": "2026-12-01T09:30:15Z"
+                    },
+                    {
+                      "version": "20261130T171204Z-9e0a7",
+                      "saved": "2026-11-30T17:12:04Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        }
+      }
+    },
+    "/read_version": {
+      "post": {
+        "operationId": "read_version",
+        "summary": "Read a version of a record",
+        "description": "The version that the args name, or the record's latest version where they name none, with the JSON board that its save stored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadVersionArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "version": "20261201T093015Z-4c1d2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadVersionReply"
+                },
+                "example": {
+                  "version": "20261201T093015Z-4c1d2",
+                  "saved": "2026-12-01T09:30:15Z",
+                  "board": {
+                    "format": 1,
+                    "packages": {
+                      "blockr.core": "0.2.0"
+                    },
+                    "board": {
+                      "id": "curious_otter",
+                      "name": "Sales review",
+                      "blocks": {},
+                      "links": {},
+                      "stacks": {},
+                      "options": {},
+                      "plugins": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        }
+      }
+    },
+    "/suggest_key": {
+      "post": {
+        "operationId": "suggest_key",
+        "summary": "Suggest a free key for a name",
+        "description": "A key that the backend makes from a name, such as the board's or a file's, by its own rule. The backend takes the key, and it is free for the user, so that `create_record` takes it unless another page takes the key first. Where the key that the name gives is taken, the backend changes it until it is free, as R adds `-2`, `-3` and on.",
+        "x-capability": "saving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestKeyArgs"
+              },
+              "example": {
+                "name": "Sales review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestKeyReply"
+                },
+                "example": {
+                  "key": "sales-review"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/create_record": {
+      "post": {
+        "operationId": "create_record",
+        "summary": "Create a record",
+        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key.",
+        "x-capability": "saving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecordArgs"
+              },
+              "example": {
+                "key": "sales-review",
+                "board": {
+                  "format": 1,
+                  "packages": {
+                    "blockr.core": "0.2.0"
+                  },
+                  "board": {
+                    "id": "curious_otter",
+                    "name": "Sales review",
+                    "blocks": {},
+                    "links": {},
+                    "stacks": {},
+                    "options": {},
+                    "plugins": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRecordReply"
+                },
+                "example": {
+                  "owner": "jane",
+                  "key": "sales-review",
+                  "version": "20261201T093015Z-4c1d2",
+                  "saved": "2026-12-01T09:30:15Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/key_taken"
+          },
+          "422": {
+            "$ref": "#/components/responses/invalid_key"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/add_version": {
+      "post": {
+        "operationId": "add_version",
+        "summary": "Add a version to a record",
+        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record.",
+        "x-capability": "saving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddVersionArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "board": {
+                  "format": 1,
+                  "packages": {
+                    "blockr.core": "0.2.0"
+                  },
+                  "board": {
+                    "id": "curious_otter",
+                    "name": "Sales review",
+                    "blocks": {},
+                    "links": {},
+                    "stacks": {},
+                    "options": {},
+                    "plugins": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddVersionReply"
+                },
+                "example": {
+                  "version": "20261201T093015Z-4c1d2",
+                  "saved": "2026-12-01T09:30:15Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/delete_version": {
+      "post": {
+        "operationId": "delete_version",
+        "summary": "Delete a version of a record",
+        "description": "Deletes one version of the record. The operation refuses with `invalid` to delete the record's latest version, the one that `read_version` reads where its args name none, so that a record always has a latest version.",
+        "x-capability": "saving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteVersionArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "version": "20261130T171204Z-9e0a7"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                },
+                "example": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/delete_record": {
+      "post": {
+        "operationId": "delete_record",
+        "summary": "Delete a record",
+        "description": "Deletes the record with every version.",
+        "x-capability": "saving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRecordArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                },
+                "example": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/access": {
+      "post": {
+        "operationId": "access",
+        "summary": "Give who may open a record",
+        "description": "The record's access and the users and groups that it is shared with.",
+        "x-capability": "visibility",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReply"
+                },
+                "example": {
+                  "access": "acl",
+                  "shares": [
+                    {
+                      "principal": "f3b7c2a0-5d1e-4c8a-9b6f-2e7d4a1c8b90",
+                      "name": "Alice Martin",
+                      "group": false,
+                      "writable": true
+                    },
+                    {
+                      "principal": "6c0e9f12-8a4b-4d37-b2c5-91f0e3a7d684",
+                      "name": "Clinical analytics",
+                      "group": true,
+                      "writable": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/set_access": {
+      "post": {
+        "operationId": "set_access",
+        "summary": "Set who may open a record",
+        "description": "Sets the record's access, and leaves its shares as they are.",
+        "x-capability": "visibility",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccessArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "access": "logged_in"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                },
+                "example": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/share": {
+      "post": {
+        "operationId": "share",
+        "summary": "Share a record",
+        "description": "Lets a user or a group open the record, and also add versions to it where `writable` holds. Where the user or the group holds a share already, the operation sets whether the share is `writable`, and keeps the share.",
+        "x-capability": "sharing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "principal": "f3b7c2a0-5d1e-4c8a-9b6f-2e7d4a1c8b90",
+                "group": false,
+                "writable": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                },
+                "example": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/unshare": {
+      "post": {
+        "operationId": "unshare",
+        "summary": "Stop sharing a record",
+        "description": "Removes the share of a user or a group.",
+        "x-capability": "sharing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnshareArgs"
+              },
+              "example": {
+                "owner": "jane",
+                "key": "sales-review",
+                "principal": "6c0e9f12-8a4b-4d37-b2c5-91f0e3a7d684"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                },
+                "example": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/find_users": {
+      "post": {
+        "operationId": "find_users",
+        "summary": "Find users by name",
+        "description": "The users whose name starts with the query, whom the user may share a record with.",
+        "x-capability": "user_discovery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindUsersArgs"
+              },
+              "example": {
+                "query": "Ali"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindUsersReply"
+                },
+                "example": {
+                  "users": [
+                    {
+                      "principal": "f3b7c2a0-5d1e-4c8a-9b6f-2e7d4a1c8b90",
+                      "name": "Alice Martin",
+                      "email": "alice.martin@example.com",
+                      "username": "amartin"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    },
+    "/find_groups": {
+      "post": {
+        "operationId": "find_groups",
+        "summary": "Find groups by name",
+        "description": "The groups whose name starts with the query, which the user may share a record with.",
+        "x-capability": "group_discovery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindGroupsArgs"
+              },
+              "example": {
+                "query": "Clin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The operation succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindGroupsReply"
+                },
+                "example": {
+                  "groups": [
+                    {
+                      "principal": "6c0e9f12-8a4b-4d37-b2c5-91f0e3a7d684",
+                      "name": "Clinical analytics"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/unsupported"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Owner": {
+        "type": "string",
+        "description": "The owner of a record, a string that the backend gives, such as the account's name on Connect. Its owner and its key name a record, so two owners may each hold a record under the same key."
+      },
+      "Key": {
+        "type": "string",
+        "description": "The key under which the backend keeps a record, which the user picks at the record's first save and which never changes. The storage API fixes no form for a key: each backend takes the keys that it can keep, and refuses any other with `invalid_key`."
+      },
+      "Version": {
+        "type": "string",
+        "description": "A version of a record, by a string that the backend gives, such as the version of a pin."
+      },
+      "Time": {
+        "type": "string",
+        "format": "date-time",
+        "description": "A time, as a string in ISO 8601, with its time zone."
+      },
+      "Board": {
+        "type": "object",
+        "description": "A JSON board, the JSON object that blockr.core writes as a board's file. A backend gives back the JSON board that a save stored, with the members of each object in the order that they came. That order carries meaning: a board's cards follow the order of its blocks, and a variadic input takes its links in order. R stores the text that the client sent, and gives it back without reading it."
+      },
+      "Principal": {
+        "type": "string",
+        "description": "A user or a group, by a string that the backend gives, such as the GUID of a user or a group on Connect."
+      },
+      "Access": {
+        "type": "string",
+        "enum": [
+          "acl",
+          "logged_in",
+          "all"
+        ],
+        "description": "Who may open a record. An access of `acl` lets only the owner and the users and groups that the record's shares list open the record, `logged_in` every user who is signed in, and `all` everyone. A record whose access is `acl`, with no shares, is private."
+      },
+      "Empty": {
+        "type": "object",
+        "description": "An empty object, which an operation that takes no args takes, and an operation that gives nothing back replies with.",
+        "additionalProperties": false
+      },
+      "Code": {
+        "type": "string",
+        "enum": [
+          "not_found",
+          "key_taken",
+          "invalid_key",
+          "forbidden",
+          "unauthorized",
+          "unsupported",
+          "invalid"
+        ],
+        "description": "The code of a failure, which says why the operation failed. Over HTTP, each code has a status of its own: 404 for `not_found`, 409 for `key_taken`, 422 for `invalid_key`, 403 for `forbidden`, 401 for `unauthorized`, 501 for `unsupported` and 400 for `invalid`."
+      },
+      "Failure": {
+        "type": "object",
+        "description": "A failure, with which an operation that fails replies, under the status of its code.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "description": "Why the operation failed.",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/Code"
+              },
+              "message": {
+                "type": "string",
+                "description": "What the user reads about the failure."
+              },
+              "sign_in": {
+                "type": "string",
+                "format": "uri",
+                "description": "The URL of the service's sign-in, which the plugin links in place of the records. Only `unauthorized` carries it, and may leave it out."
+              }
+            }
+          }
+        }
+      },
+      "CapabilitiesReply": {
+        "type": "object",
+        "description": "The version of the storage API that the backend speaks, and the flags of its capabilities.",
+        "required": [
+          "api",
+          "saving",
+          "versioning",
+          "sharing",
+          "visibility",
+          "user_discovery",
+          "group_discovery"
+        ],
+        "properties": {
+          "api": {
+            "type": "integer",
+            "description": "The version of the storage API that the backend speaks, 1 for the API that this description gives. The plugin uses a backend only where it speaks the backend's version."
+          },
+          "saving": {
+            "type": "boolean",
+            "description": "Whether the backend gives the user `suggest_key`, `create_record`, `add_version`, `delete_version` and `delete_record`. A backend may withhold them from a user who may only open records, as Connect withholds them from a viewer."
+          },
+          "versioning": {
+            "type": "boolean",
+            "description": "Whether the backend keeps every version of a record. Where it keeps none, a record holds one version, which `add_version` replaces."
+          },
+          "sharing": {
+            "type": "boolean",
+            "description": "Whether the backend gives `share` and `unshare`."
+          },
+          "visibility": {
+            "type": "boolean",
+            "description": "Whether the backend gives `access` and `set_access`."
+          },
+          "user_discovery": {
+            "type": "boolean",
+            "description": "Whether the backend gives `find_users`."
+          },
+          "group_discovery": {
+            "type": "boolean",
+            "description": "Whether the backend gives `find_groups`."
+          }
+        }
+      },
+      "UserReply": {
+        "type": "object",
+        "description": "The user whom the backend knows.",
+        "required": [
+          "owner",
+          "name"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The user as an owner of records."
+          },
+          "name": {
+            "type": "string",
+            "description": "The user's name, from which the plugin takes the initials that it shows."
+          }
+        }
+      },
+      "ListRecordsReply": {
+        "type": "object",
+        "description": "Every record that the user may open, the user's own and those shared with them.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "description": "The records, the latest save first.",
+            "items": {
+              "type": "object",
+              "description": "A record that the user may open.",
+              "required": [
+                "owner",
+                "key",
+                "saved",
+                "writable"
+              ],
+              "properties": {
+                "owner": {
+                  "$ref": "#/components/schemas/Owner",
+                  "description": "The record's owner."
+                },
+                "key": {
+                  "$ref": "#/components/schemas/Key",
+                  "description": "The record's key."
+                },
+                "saved": {
+                  "$ref": "#/components/schemas/Time",
+                  "description": "The time of the record's latest save."
+                },
+                "writable": {
+                  "type": "boolean",
+                  "description": "Whether the user may add versions to the record. The user may add versions to each of their own records, and to a record that is shared with them `writable`, directly or through a group."
+                }
+              }
+            }
+          }
+        }
+      },
+      "RecordVersionsArgs": {
+        "type": "object",
+        "description": "The record whose versions to list.",
+        "required": [
+          "owner",
+          "key"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          }
+        }
+      },
+      "RecordVersionsReply": {
+        "type": "object",
+        "description": "Every version of the record.",
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "description": "The versions, the latest first.",
+            "items": {
+              "type": "object",
+              "description": "A version of the record.",
+              "required": [
+                "version",
+                "saved"
+              ],
+              "properties": {
+                "version": {
+                  "$ref": "#/components/schemas/Version",
+                  "description": "The version, by the string that the backend gives it."
+                },
+                "saved": {
+                  "$ref": "#/components/schemas/Time",
+                  "description": "The time of the save that added the version."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReadVersionArgs": {
+        "type": "object",
+        "description": "The version to read.",
+        "required": [
+          "owner",
+          "key"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The version to read. Without it, the operation reads the record's latest version."
+          }
+        }
+      },
+      "ReadVersionReply": {
+        "type": "object",
+        "description": "The version, with the JSON board that its save stored.",
+        "required": [
+          "version",
+          "saved",
+          "board"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The version that the operation read."
+          },
+          "saved": {
+            "$ref": "#/components/schemas/Time",
+            "description": "The time of the save that added the version."
+          },
+          "board": {
+            "$ref": "#/components/schemas/Board",
+            "description": "The JSON board that the save stored."
+          }
+        }
+      },
+      "SuggestKeyArgs": {
+        "type": "object",
+        "description": "The name to make a key from.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name, such as the board's name or the name of an uploaded file."
+          }
+        }
+      },
+      "SuggestKeyReply": {
+        "type": "object",
+        "description": "The key that the backend makes from the name.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "A key that the backend takes, and which is free for the user."
+          }
+        }
+      },
+      "CreateRecordArgs": {
+        "type": "object",
+        "description": "The record to create.",
+        "required": [
+          "key",
+          "board"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The key to create the record under."
+          },
+          "board": {
+            "$ref": "#/components/schemas/Board",
+            "description": "The JSON board of the record's first version."
+          }
+        }
+      },
+      "CreateRecordReply": {
+        "type": "object",
+        "description": "The record that the operation created, with its first version.",
+        "required": [
+          "owner",
+          "key",
+          "version",
+          "saved"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner, the user whom the backend knows."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The record's first version."
+          },
+          "saved": {
+            "$ref": "#/components/schemas/Time",
+            "description": "The time of the save."
+          }
+        }
+      },
+      "AddVersionArgs": {
+        "type": "object",
+        "description": "The record, and the board of its new version.",
+        "required": [
+          "owner",
+          "key",
+          "board"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "board": {
+            "$ref": "#/components/schemas/Board",
+            "description": "The JSON board of the new version."
+          }
+        }
+      },
+      "AddVersionReply": {
+        "type": "object",
+        "description": "The version that the operation added.",
+        "required": [
+          "version",
+          "saved"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The version that the save added."
+          },
+          "saved": {
+            "$ref": "#/components/schemas/Time",
+            "description": "The time of the save."
+          }
+        }
+      },
+      "DeleteVersionArgs": {
+        "type": "object",
+        "description": "The version to delete.",
+        "required": [
+          "owner",
+          "key",
+          "version"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The version to delete."
+          }
+        }
+      },
+      "DeleteRecordArgs": {
+        "type": "object",
+        "description": "The record to delete.",
+        "required": [
+          "owner",
+          "key"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          }
+        }
+      },
+      "AccessArgs": {
+        "type": "object",
+        "description": "The record whose access and shares to give.",
+        "required": [
+          "owner",
+          "key"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          }
+        }
+      },
+      "AccessReply": {
+        "type": "object",
+        "description": "Who may open the record.",
+        "required": [
+          "access",
+          "shares"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access",
+            "description": "Who may open the record."
+          },
+          "shares": {
+            "type": "array",
+            "description": "The users and groups that the record is shared with. On Connect, they are every user and group of the content item's permissions, its collaborators included.",
+            "items": {
+              "type": "object",
+              "description": "A user or a group that may open the record.",
+              "required": [
+                "principal",
+                "name",
+                "group",
+                "writable"
+              ],
+              "properties": {
+                "principal": {
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The user or the group."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of the user or the group."
+                },
+                "group": {
+                  "type": "boolean",
+                  "description": "Whether the principal is a group rather than a user. The members of a group open a record that is shared with the group."
+                },
+                "writable": {
+                  "type": "boolean",
+                  "description": "Whether the user or the group's members may also add versions to the record."
+                }
+              }
+            }
+          }
+        }
+      },
+      "SetAccessArgs": {
+        "type": "object",
+        "description": "The record, and the access to give it.",
+        "required": [
+          "owner",
+          "key",
+          "access"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "access": {
+            "$ref": "#/components/schemas/Access",
+            "description": "The access to give the record."
+          }
+        }
+      },
+      "ShareArgs": {
+        "type": "object",
+        "description": "The record, and the user or the group to share it with.",
+        "required": [
+          "owner",
+          "key",
+          "principal",
+          "group",
+          "writable"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Principal",
+            "description": "The user that `find_users` gives, or the group that `find_groups` gives."
+          },
+          "group": {
+            "type": "boolean",
+            "description": "Whether the principal is a group rather than a user."
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the user or the group's members may also add versions to the record."
+          }
+        }
+      },
+      "UnshareArgs": {
+        "type": "object",
+        "description": "The record, and the user or the group whose share to remove.",
+        "required": [
+          "owner",
+          "key",
+          "principal"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Owner",
+            "description": "The record's owner."
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key",
+            "description": "The record's key."
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Principal",
+            "description": "A user or a group from the shares that `access` gives."
+          }
+        }
+      },
+      "FindUsersArgs": {
+        "type": "object",
+        "description": "What the names of the users start with.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The start of a user's name."
+          }
+        }
+      },
+      "FindUsersReply": {
+        "type": "object",
+        "description": "The users whose name starts with the query.",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "description": "The users.",
+            "items": {
+              "type": "object",
+              "description": "A user, whom a record can be shared with.",
+              "required": [
+                "principal",
+                "name"
+              ],
+              "properties": {
+                "principal": {
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The user."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The user's name."
+                },
+                "email": {
+                  "type": "string",
+                  "description": "The user's email address, where the backend has one, which tells two users of one name apart."
+                },
+                "username": {
+                  "type": "string",
+                  "description": "The user's username, where the backend has one, which tells two users of one name apart where the backend has no email address."
+                }
+              }
+            }
+          }
+        }
+      },
+      "FindGroupsArgs": {
+        "type": "object",
+        "description": "What the names of the groups start with.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The start of a group's name."
+          }
+        }
+      },
+      "FindGroupsReply": {
+        "type": "object",
+        "description": "The groups whose name starts with the query.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "description": "The groups.",
+            "items": {
+              "type": "object",
+              "description": "A group, which a record can be shared with.",
+              "required": [
+                "principal",
+                "name"
+              ],
+              "properties": {
+                "principal": {
+                  "$ref": "#/components/schemas/Principal",
+                  "description": "The group."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The group's name."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "not_found": {
+        "description": "The record or the version does not exist, or the user may not open it.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "not_found",
+                "message": "The workflow sales-review of jane does not exist."
+              }
+            }
+          }
+        }
+      },
+      "key_taken": {
+        "description": "A record of the user holds the key already.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "key_taken",
+                "message": "You have a workflow under the key sales-review already."
+              }
+            }
+          }
+        }
+      },
+      "invalid_key": {
+        "description": "The backend does not take the key. The message says which keys it takes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "invalid_key",
+                "message": "A key holds only letters, digits, hyphens and underscores."
+              }
+            }
+          }
+        }
+      },
+      "forbidden": {
+        "description": "The user may not change the record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "forbidden",
+                "message": "You may open jane/sales-review, but not save to it."
+              }
+            }
+          }
+        }
+      },
+      "unauthorized": {
+        "description": "Nobody is signed in, and the operation needs a user. The failure may carry the URL of the service's sign-in in `sign_in`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "unauthorized",
+                "message": "Sign in to open and save workflows.",
+                "sign_in": "https://example.com/sign-in"
+              }
+            }
+          }
+        }
+      },
+      "unsupported": {
+        "description": "The backend's capabilities do not give the operation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "unsupported",
+                "message": "This backend does not share workflows."
+              }
+            }
+          }
+        }
+      },
+      "invalid": {
+        "description": "The args do not fit the operation, or the call is no JSON.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "invalid",
+                "message": "The args of record_versions lack the key."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

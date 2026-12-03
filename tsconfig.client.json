@@ -1,0 +1,27 @@
+{
+  // The client of blockr.storage is the TypeScript in srcts/ that runs in the
+  // browser. It is written against the types that blockr.core ships, which
+  // each npm script installs first, as @blockr/core, and against the types of
+  // the storage API, which each npm script has Hey API write first, into
+  // srcts/api.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleDetection": "force",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "node_modules/.tmp/tsconfig.client.tsbuildinfo"
+  },
+  "include": ["srcts"],
+  "exclude": ["srcts/build", "srcts/**/*.test.ts"]
+}
