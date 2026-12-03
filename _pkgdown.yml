@@ -18,9 +18,11 @@ template:
 # The TypeScript reference is the pages that npm run docs writes into
 # vignettes/articles/typescript, and the client guide is the Quarto file
 # directly in vignettes/articles.
+# The page of the storage API, which renders its description with Scalar, has
+# a component of its own, which no other package has.
 navbar:
   structure:
-    left: [intro, reference, typescript, guides, articles, news]
+    left: [intro, reference, typescript, api, guides, articles, news]
   components:
     reference:
       text: R reference
@@ -28,6 +30,9 @@ navbar:
     typescript:
       text: TypeScript reference
       href: articles/typescript/index.html
+    api:
+      text: Storage API
+      href: articles/storage-api.html
     guides:
       text: Client guides
       menu:
@@ -42,6 +47,7 @@ navbar:
 # Every article needs a place in the index.
 # The pages of the TypeScript reference are left out of it, since the navbar
 # links their index, and a build without them matches nothing here.
+# The page of the storage API is left out too, since the navbar links it.
 articles:
 - title: Client guides
   contents:
@@ -52,3 +58,4 @@ articles:
 - title: internal
   contents:
   - starts_with("articles/typescript/")
+  - articles/storage-api
