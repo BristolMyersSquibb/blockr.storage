@@ -70,7 +70,7 @@ export function serviceSender(url: string): Send {
     // without a sign-in to an API that only signed-in users may open. A proxy
     // that signs users in does the same.
     if (code === "unauthorized" && failed === undefined) {
-      throw new StorageError("unauthorized", `Nobody is signed in to the storage service, which replied to ${operation} with the status ${String(response.status)}.`);
+      throw new StorageError("unauthorized", "Sign in to open and save workflows (401: unauthorized).");
     }
     throw new StorageError(
       "failed",

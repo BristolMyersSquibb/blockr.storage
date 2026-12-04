@@ -223,7 +223,7 @@ describe("a service", () => {
     expect(error).toBeInstanceOf(StorageError);
     expect(error).toMatchObject({
       code: "unauthorized",
-      message: "Nobody is signed in to the storage service, which replied to user with the status 401.",
+      message: "Sign in to open and save workflows (401: unauthorized).",
       signIn: undefined,
     });
   });
