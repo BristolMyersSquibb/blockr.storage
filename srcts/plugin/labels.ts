@@ -1,9 +1,8 @@
 // The text that the controls show: how long ago a version was saved, the time
 // of the save, the label of a record, and the initials of the user
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls).
-// Also the name of the file that Save downloads if the plugin does not save a
-// record, and what the plugin says if the backend speaks another version of
-// the storage API
+// Also what the plugin says if the backend speaks another version of the
+// storage API
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
 
 import { API_VERSION } from "../client/index.ts";
@@ -80,16 +79,6 @@ export function initials(name: string): string {
   const [first, second] = words;
   const letters = first !== undefined && second !== undefined ? [firstLetter(first), firstLetter(second)] : Array.from(name).slice(0, 2);
   return letters.join("").toUpperCase();
-}
-
-// The name of the board's file that Save downloads if the plugin does not
-// save a record, as core's Save names it: the board's id and the local time
-// of the save, as "brisk_otter_2026-11-06_14-03-09.json". Core keeps its
-// fileName() to itself, so the plugin names the file the same way here.
-export function fileName(board: { readonly id: string }, now: Date): string {
-  const date = `${String(now.getFullYear())}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const time = `${two(now.getHours())}-${two(now.getMinutes())}-${two(now.getSeconds())}`;
-  return `${board.id}_${date}_${time}.json`;
 }
 
 // What the plugin says if the backend speaks another version of the storage

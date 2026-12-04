@@ -43,7 +43,7 @@
 // Core withdraws them all as the next board opens.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
-import { asError, download, errorMessage, pickFile } from "@blockr/core/util";
+import { asError, download, errorMessage, fileName, pickFile } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
@@ -52,7 +52,7 @@ import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, Missing, OpenVersion } from "./controls.ts";
 import { withoutRecord } from "./url.ts";
-import { fileName, otherApi, recordLabel } from "./labels.ts";
+import { otherApi, recordLabel } from "./labels.ts";
 
 /**
  * What `recordStorage()` takes, so that a test puts stand-ins in the place of
