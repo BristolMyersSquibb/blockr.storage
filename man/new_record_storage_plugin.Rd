@@ -231,14 +231,12 @@ Any other failure of Connect is an error of R, which the endpoint logs with
 Connect's message and answers with the status 500, which the client shows
 as \code{failed}.
 
-The capabilities follow the permissions of the visitor's key.
-Since Connect 2026.09.0, R reads them from Connect's roles API.
-On an older Connect, R takes Connect's default permissions for the lesser
-of two roles: the visitor's own, and the role that the app's Visitor API
-Key integration caps keys at.
-By those defaults, the Publisher and Administrator roles may save, share
-and find users, while the Viewer role only opens what others share.
-The capability \code{group_discovery} also needs Connect's groups turned on.
+The backend gives every capability, and R asks Connect nothing about what
+the visitor's key may do.
+Connect refuses an operation that the key may not make, and the operation
+then fails with \code{forbidden} and Connect's message.
+The key holds the lesser of the visitor's role and the role that the app's
+Visitor API Key integration caps keys at.
 
 A share makes a user or a group a viewer of the record, or a collaborator
 if the share is \code{writable}, who may then add versions on a key that may

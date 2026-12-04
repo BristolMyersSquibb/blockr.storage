@@ -11,27 +11,6 @@ empty_json <- function() {
   set_names(list(), character())
 }
 
-capabilities_of <- function(saving, sharing, visibility, user_discovery,
-                            group_discovery) {
-  list(
-    api = 1L,
-    saving = saving,
-    versioning = TRUE,
-    sharing = sharing,
-    visibility = visibility,
-    user_discovery = user_discovery,
-    group_discovery = group_discovery
-  )
-}
-
-every_capability <- function() {
-  capabilities_of(TRUE, TRUE, TRUE, TRUE, TRUE)
-}
-
-viewer_capabilities <- function() {
-  capabilities_of(FALSE, FALSE, FALSE, FALSE, TRUE)
-}
-
 test_that("user gives the visitor's username and name", {
 
   reply <- with_connect_calls("user", function(ctx) storage_reply(ctx, "user"))
@@ -87,138 +66,26 @@ test_that("an operation fails if Connect fails", {
   )
 })
 
-test_that("capabilities follow the visitor's role without a roles API", {
-
-  capabilities <- function(ctx) storage_reply(ctx, "capabilities")
-
-  reply <- with_connect_calls("capabilities", capabilities)
-
-  expect_fits(reply, api_reply("capabilities"))
-  expect_identical(reply, every_capability())
-
-  expect_identical(
-    call_paths(connect_calls("capabilities")),
-    c(
-      "GET /__api__/v1/roles",
-      "GET /__api__/v1/user",
-      "GET /__api__/v1/oauth/integrations/{guid}",
-      "GET /__api__/v1/groups?page_size=1"
-    )
-  )
-})
-
-# Connect's replies with another cap of the app's integration, or another
-# role of the visitor's account, which recording on one account cannot make.
-test_that("capabilities follow the cap of the app's integration", {
-
-  capabilities <- function(ctx) storage_reply(ctx, "capabilities")
-
-  calls <- connect_calls("capabilities")
-
-  capped <- function(role) {
-    change_reply(calls, 3L, function(x) {
-      x$config$max_role <- role
-      x
-    })
-  }
-
-  expect_identical(
-    replay_connect_calls(capped("Viewer"), capabilities),
-    viewer_capabilities()
-  )
-  expect_identical(
-    replay_connect_calls(capped("Publisher"), capabilities),
-    every_capability()
-  )
-  expect_identical(
-    replay_connect_calls(capped(NULL), capabilities),
-    viewer_capabilities()
-  )
-
-  viewer <- change_reply(calls, 2L, function(x) {
-    x$user_role <- "viewer"
-    x
-  })
-
-  expect_identical(
-    replay_connect_calls(viewer, capabilities),
-    viewer_capabilities()
-  )
-
-  unknown <- change_reply(calls[1:3], 2L, function(x) {
-    x$user_role <- "auditor"
-    x
-  })
-
-  expect_identical(
-    replay_connect_calls(unknown, capabilities),
-    capabilities_of(FALSE, FALSE, FALSE, FALSE, FALSE)
-  )
-})
-
-test_that("capabilities follow the permissions of the key's role", {
-
-  capabilities <- function(ctx) storage_reply(ctx, "capabilities")
-
-  every <- c(
-    "content:publish", "content:update", "bundles:upload", "bundles:deploy",
-    "users:read", "groups:read"
-  )
-
-  expect_identical(
-    replay_connect_calls(
-      c(role_calls("publisher", every), list(groups_call())),
-      capabilities
-    ),
-    every_capability()
-  )
-
-  expect_identical(
-    replay_connect_calls(
-      c(role_calls("viewer", "groups:read"), list(groups_call())),
-      capabilities
-    ),
-    viewer_capabilities()
-  )
-
-  expect_identical(
-    replay_connect_calls(
-      c(
-        role_calls("publisher", setdiff(every, "users:read")),
-        list(groups_call())
-      ),
-      capabilities
-    ),
-    capabilities_of(TRUE, FALSE, TRUE, FALSE, TRUE)
-  )
-
-  expect_identical(
-    replay_connect_calls(
-      c(role_calls("administrator", every, TRUE), list(groups_call())),
-      capabilities
-    ),
-    every_capability()
-  )
-
-  expect_identical(
-    replay_connect_calls(
-      list(built_call("GET", "/__api__/v1/roles", list(roles = list()))),
-      capabilities
-    ),
-    capabilities_of(FALSE, FALSE, FALSE, FALSE, FALSE)
-  )
-})
-
-test_that("group_discovery needs Connect's groups turned on", {
-
-  capabilities <- function(ctx) storage_reply(ctx, "capabilities")
+test_that("capabilities gives every capability, without a call to Connect", {
 
   reply <- replay_connect_calls(
-    c(role_calls("viewer", "groups:read"), list(groups_call(400L))),
-    capabilities
+    list(),
+    function(ctx) storage_reply(ctx, "capabilities")
   )
 
-  expect_identical(reply, capabilities_of(FALSE, FALSE, FALSE, FALSE, FALSE))
+  expect_fits(reply, api_reply("capabilities"))
+  expect_identical(
+    reply,
+    list(
+      api = 1L,
+      saving = TRUE,
+      versioning = TRUE,
+      sharing = TRUE,
+      visibility = TRUE,
+      user_discovery = TRUE,
+      group_discovery = TRUE
+    )
+  )
 })
 
 test_that("list_records gives the visitor's records, the latest save first", {

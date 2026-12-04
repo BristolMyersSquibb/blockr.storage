@@ -2,9 +2,9 @@
 # `CONNECT_API_KEY_A` name a Connect server and the key of an account on it
 # (see helper-connect.R).
 # The recording deploys an API to the server, and deletes it as the run ends.
-# It replaces the server's address, the GUID of the server's Visitor API Key
-# integration, and the account's username, GUID, email, first and last names
-# and its id at the sign-in provider with those of the fixtures.
+# It replaces the server's address, and the account's username, GUID, email,
+# first and last names and its id at the sign-in provider with those of the
+# fixtures.
 connect_vars <- Sys.getenv(c("CONNECT_SERVER", "CONNECT_API_KEY_A"))
 
 if (all(nzchar(connect_vars))) {
@@ -14,8 +14,6 @@ if (all(nzchar(connect_vars))) {
     200L,
     "read the account of CONNECT_API_KEY_A"
   )$body
-
-  integration <- recording_key_integration()
 
   # The flags go to the environment of the helpers, which pkgload sources into
   # another environment than the one that this file runs in.
@@ -44,13 +42,11 @@ if (all(nzchar(connect_vars))) {
         sub("^https?://([^/]+).*$", "\\1", connect_vars[["CONNECT_SERVER"]])
       ),
       account,
-      set_names("00000000-0000-4000-a000-000000000001", me$guid),
-      set_names("00000000-0000-4000-c000-000000000002", integration)
+      set_names("00000000-0000-4000-a000-000000000001", me$guid)
     ),
     envir = helpers
   )
 
   assign("connect_test_me", me, envir = helpers)
-  assign("connect_test_integration", integration, envir = helpers)
   assign("connect_test_recording", TRUE, envir = helpers)
 }

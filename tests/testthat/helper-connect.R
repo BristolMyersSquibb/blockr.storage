@@ -5,13 +5,11 @@
 # The file setup.R sets the flag `connect_test_recording` where the
 # environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a server
 # and a key on it, the names that recording replaces in
-# `connect_test_substitutions`, the account of that key in `connect_test_me`,
-# and the GUID of the server's Visitor API Key integration in
-# `connect_test_integration`.
+# `connect_test_substitutions`, and the account of that key in
+# `connect_test_me`.
 connect_test_recording <- FALSE
 connect_test_substitutions <- character()
 connect_test_me <- NULL
-connect_test_integration <- NULL
 
 # The fixture `name`, which the function `record` records where
 # `connect_test_recording` is set, and which the test skips where it is not
@@ -741,21 +739,13 @@ endpoint_url <- function() {
 # Each test runs against a fixture of the calls that R makes to Connect and of
 # Connect's replies, which a run of the tests against a Connect server records
 # if `connect_test_recording` is set (see `connect_fixture()`).
-# Recording calls Connect on the key `CONNECT_API_KEY_A` as the visitor's, and
-# on `CONNECT_API_KEY` as the app's own.
-
-# The GUID of the app's Visitor API Key integration in the tests, which
-# recording puts in place of the server's (see setup.R).
-integration_guid <- function() {
-  "00000000-0000-4000-c000-000000000002"
-}
+# Recording calls Connect on the key `CONNECT_API_KEY_A` as the visitor's.
 
 # The context of a test's operations, for the duration of the frame `env`:
 # the function of the Connect backend's endpoint in `endpoint`, and the
 # visitor's username in `owner`.
 # Against the server, if `live` is set, the visitor is the account of
-# `CONNECT_API_KEY_A`, on that key, and the app's integration is the server's
-# Visitor API Key integration.
+# `CONNECT_API_KEY_A`, on that key.
 # Against a fixture, the visitor is user_a, on the key `visitor-key`, and
 # Connect runs at `https://connect.example.com`, as in `local_connect()`.
 local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
@@ -765,7 +755,6 @@ local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
   if (live) {
     key <- Sys.getenv("CONNECT_API_KEY_A")
     owner <- connect_test_me[["username"]]
-    integration <- connect_test_integration
   } else {
     withr::local_envvar(
       CONNECT_SERVER = "https://connect.example.com",
@@ -775,7 +764,6 @@ local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
     )
     key <- "visitor-key"
     owner <- "user_a"
-    integration <- integration_guid()
   }
 
   assign("session-token", key, envir = visitor_keys)
@@ -784,7 +772,7 @@ local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
     user = owner,
     token = "session-token"
   )
-  operations <- connect_operations(session, tag, integration)
+  operations <- connect_operations(session, tag)
 
   list(
     endpoint = function(req) serve_operation(operations, req),
@@ -877,9 +865,7 @@ record_connect_calls <- function(ctx, run, keys) {
 # Runs `run` against the calls `calls`, as a fixture holds them, and gives
 # what `run` gives.
 # R's calls have to be those of `calls`, in order, each with the same method,
-# URL and body, and each on the key that the process keeps for the visitor,
-# but for the read of the app's integration, which R makes on the app's own
-# key.
+# URL and body, and each on the key that the process keeps for the visitor.
 # Each call gets the reply of its counterpart in `calls`.
 replay_connect_calls <- function(calls, run, tag = NULL) {
 
@@ -945,15 +931,9 @@ call_problem <- function(calls, n, req) {
     return(paste0("R's call ", n, ", ", sent, ", sends another body"))
   }
 
-  key <- if (startsWith(call$url, "/__api__/v1/oauth/integrations/")) {
-    Sys.getenv("CONNECT_API_KEY")
-  } else {
-    visitor_keys[["session-token"]]
-  }
-
   auth <- httr2::req_get_headers(req, "reveal")[["Authorization"]]
 
-  if (!identical(auth, paste("Key", key))) {
+  if (!identical(auth, paste("Key", visitor_keys[["session-token"]]))) {
     return(paste0("R's call ", n, ", ", sent, ", carries another key"))
   }
 
@@ -1168,73 +1148,6 @@ recording_pin_write <- function(name) {
   )
 
   pins::pin_write(board, list(answer = 42L), name, type = "json")
-}
-
-# Connect's replies if it has a roles API, since Connect 2026.09.0, as its
-# API description gives them, since the server that recording runs on has
-# none.
-role_calls <- function(role, granted, can_view_all = FALSE) {
-
-  permissions <- c(
-    "content:publish",
-    "content:update",
-    "bundles:upload",
-    "bundles:deploy",
-    "users:read",
-    "groups:read"
-  )
-
-  roles <- built_call(
-    "GET", "/__api__/v1/roles",
-    list(
-      roles = list(
-        list(
-          guid = "00000000-0000-4000-e000-000000000001",
-          name = role,
-          description = "A role of Connect",
-          permissions_editable = FALSE
-        )
-      ),
-      can_view_all = can_view_all
-    )
-  )
-
-  if (can_view_all) {
-    return(list(roles))
-  }
-
-  list(
-    roles,
-    built_call(
-      "GET", paste0("/__api__/v1/roles/", role, "/permissions"),
-      list(
-        role_guid = "00000000-0000-4000-e000-000000000001",
-        permissions = lapply(
-          permissions,
-          function(permission) {
-            list(
-              permission = permission,
-              description = "A permission of Connect",
-              granted = permission %in% granted,
-              editable = FALSE
-            )
-          }
-        )
-      )
-    )
-  )
-}
-
-groups_call <- function(status = 200L) {
-  built_call(
-    "GET", "/__api__/v1/groups?page_size=1",
-    if (status == 200L) {
-      list(results = list(), current_page = 1L, total = 0L)
-    } else {
-      list(code = 1L, error = "Groups are not enabled.", payload = NULL)
-    },
-    status = status
-  )
 }
 
 # Shares with a user and a group, built from Connect's API description on the

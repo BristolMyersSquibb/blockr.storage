@@ -171,7 +171,7 @@ Then R makes these calls, at paths under `/__api__` but for the files of a versi
 
 | Operation | What R calls |
 |---|---|
-| `capabilities` | `GET /v1/roles` for the role of the visitor's key, then `GET /v1/roles/{name}/permissions`. Connect has no roles API before its release 2026.09.0, and answers 404. R then takes Connect's default permissions for the lesser of two roles: the visitor's, from `GET /v1/user`, and the one that the app's Visitor API Key integration caps keys at, from `GET /v1/oauth/integrations/{guid}` on the app's own key. If the role holds `groups:read`, R also calls `GET /v1/groups?page_size=1`, which fails if Connect has groups turned off, for `group_discovery` |
+| `capabilities` | None. R gives every capability, and Connect refuses an operation that the visitor's key may not make |
 | `user` | `GET /v1/user` |
 | `list_records` | `GET /v1/content?include=owner`, or `GET /v1/search/content?q=tag:"<tag>"&include=owner` page by page if the Connect tag is set. R keeps the pins whose `app_role` is not `none` |
 | `record_versions` | `GET /v1/content/{guid}/bundles`, page by page |
@@ -204,15 +204,15 @@ The endpoint logs it with Connect's message, and answers with the status 500, wh
 
 The tests of the operations, in [`test-connect-backend.R`][connect-backend-test], call them through R's endpoint, as the client does, against fixtures of the calls that R makes to Connect.
 A fixture holds the calls of one test in order: each call's method, URL and body, and Connect's reply.
-A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the call needs: the visitor's, or the app's own for the read of its integration.
+A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the visitor's.
 A run of the tests records the fixtures if `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it, as it records those of the exchange.
 That run calls Connect from the R that runs the tests, with `CONNECT_API_KEY_A` as the visitor's key.
 It creates the records that each test needs, and deletes them as the test ends.
 A fixture keeps only the test's own records and the account of that key.
 The run puts made-up values in place of the server's address and of the account's names, email and GUID.
 
-Some cases need what a key with the Publisher role cannot make, or what a server before Connect 2026.09.0 lacks: a Connect tag, a group, a share with another user, an integration with another cap, a deploy that fails, and the roles API.
-Their tests build Connect's replies from the description of Connect's API instead, as `role_calls()`, `groups_call()` and `share_calls()` in [`helper-connect.R`][helper-connect] do.
+Some cases need what the run cannot make with a key of the Publisher role: a Connect tag, a group, a share with another user, a refusal with 403, and a deploy that fails.
+Their tests build Connect's replies from the description of Connect's API instead, with `built_call()` and `share_calls()` in [`helper-connect.R`][helper-connect].
 
 ## Record storage
 

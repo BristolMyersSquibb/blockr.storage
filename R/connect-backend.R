@@ -13,18 +13,17 @@
 
 # The operations on Connect for the visitor of the page's Shiny session
 # `session`, by name, with the Connect tag `tag`, which the blockr option
-# `storage_tag` gives, or `NULL`, and the GUID `integration` of the app's
-# Visitor API Key integration.
+# `storage_tag` gives, or `NULL`.
 # Each takes the key that the process keeps under the session's token, or
 # exchanges the token itself if the process keeps none.
-connect_operations <- function(session, tag, integration) {
+connect_operations <- function(session, tag) {
 
   visitor <- function() visitor_key(session)
 
   list(
     capabilities = function(args) {
       take_args(args, "capabilities")
-      connect_capabilities(visitor(), integration)
+      connect_capabilities()
     },
     user = function(args) {
       take_args(args, "user")
@@ -101,146 +100,22 @@ connect_operations <- function(session, tag, integration) {
   )
 }
 
-# The capabilities follow the permissions that Connect reports for the
-# visitor's key, and `group_discovery` also needs Connect's groups, which
-# Connect has only if they are turned on.
-connect_capabilities <- function(api_key, integration) {
-
-  permissions <- connect_permissions(api_key, integration)
-
-  holds <- function(...) all(c(...) %in% permissions)
-
+# R gives every capability on Connect, and asks Connect nothing about what
+# the visitor's key may do.
+# Connect refuses an operation that the key may not make, and the operation
+# then fails with Connect's answer (see `connect_fail()`).
+connect_capabilities <- function() {
   json_text(
     list(
       api = 1L,
-      saving = holds(
-        "content:publish",
-        "content:update",
-        "bundles:upload",
-        "bundles:deploy"
-      ),
+      saving = TRUE,
       versioning = TRUE,
-      sharing = holds("content:update", "users:read"),
-      visibility = holds("content:update"),
-      user_discovery = holds("users:read"),
-      group_discovery = holds("groups:read") && connect_groups_on(api_key)
+      sharing = TRUE,
+      visibility = TRUE,
+      user_discovery = TRUE,
+      group_discovery = TRUE
     )
   )
-}
-
-# The permissions of the visitor's key, which holds the lesser of the
-# visitor's role and the role that the app's Visitor API Key integration
-# `integration` caps it at:
-# 1. The call `GET /v1/roles` gives the key's own role alone, unless the key
-#    holds `roles:read`, which only the Administrator role holds, and which
-#    gives every role instead.
-# 2. The call `GET /v1/roles/{name}/permissions` gives what that role may do.
-# Connect has no roles API before its release 2026.09.0, and answers
-# `GET /v1/roles` with 404, so R takes Connect's default permissions there,
-# for the lesser of the visitor's role and the integration's cap.
-# The `user_role` of `GET /v1/user` is the role of the visitor's account, not
-# that of the key, so it cannot stand for the key's role alone.
-connect_permissions <- function(api_key, integration) {
-
-  what <- "read the role of your key"
-  resp <- httr2::req_perform(connect_request("v1", "roles", key = api_key))
-
-  if (httr2::resp_status(resp) == 404L) {
-    role <- lesser_role(
-      connect_me(api_key)[["user_role"]],
-      connect_key_cap(integration)
-    )
-    return(default_permissions(role))
-  }
-
-  if (httr2::resp_status(resp) >= 300L) {
-    connect_fail(resp, what)
-  }
-
-  roles <- connect_json(resp)
-
-  if (isTRUE(roles[["can_view_all"]])) {
-    return(default_permissions("administrator"))
-  }
-
-  if (!length(roles[["roles"]])) {
-    return(character())
-  }
-
-  role <- roles[["roles"]][[1L]][["name"]]
-
-  permissions <- connect_json(
-    connect_perform(
-      connect_request("v1", "roles", role, "permissions", key = api_key),
-      what
-    )
-  )[["permissions"]]
-
-  granted <- lgl_ply(lst_xtr(permissions, "granted"), isTRUE)
-
-  chr_xtr(permissions[granted], "permission")
-}
-
-# The role that the Visitor API Key integration `integration` caps each key
-# at, which R reads on the app's own key, and names as `GET /v1/user` names a
-# role.
-# An integration without a cap caps keys at Viewer, the default of its
-# template, and a cap that R does not know gives `NA`.
-connect_key_cap <- function(integration) {
-
-  config <- connect_json(
-    connect_perform(
-      connect_request("v1", "oauth", "integrations", integration),
-      "read the role that the app's integration gives your key"
-    )
-  )[["config"]]
-
-  switch(
-    coal(config[["max_role"]], "Viewer", fail_all = FALSE),
-    Viewer = "viewer",
-    Publisher = "publisher",
-    Admin = "administrator",
-    NA_character_
-  )
-}
-
-# The lesser of the roles `...`, or `NA` if one of them is unknown.
-lesser_role <- function(...) {
-  roles <- c("viewer", "publisher", "administrator")
-  roles[min(match(c(...), roles))]
-}
-
-# Connect's default permissions for the role `role`, of those that the
-# capabilities read: the Publisher and the Administrator roles hold all of
-# them, and the Viewer role `groups:read` alone.
-default_permissions <- function(role) {
-
-  every <- c(
-    "content:publish",
-    "content:update",
-    "bundles:upload",
-    "bundles:deploy",
-    "users:read",
-    "groups:read"
-  )
-
-  if (identical(role, "administrator") || identical(role, "publisher")) {
-    return(every)
-  }
-
-  if (identical(role, "viewer")) "groups:read" else character()
-}
-
-# Whether Connect has groups turned on, which no setting that a key may read
-# says, while its groups API fails if they are off.
-connect_groups_on <- function(api_key) {
-
-  req <- httr2::req_url_query(
-    connect_request("v1", "groups", key = api_key),
-    page_size = 1L
-  )
-
-  httr2::resp_status(httr2::req_perform(req)) == 200L
 }
 
 connect_user <- function(api_key) {

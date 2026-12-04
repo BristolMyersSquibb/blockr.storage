@@ -36,9 +36,8 @@ connect_backend <- function(tag = NULL) {
 
   session <- request_session()
   integrations <- app_integrations()
-  integration <- visitor_key_integration(integrations)
 
-  if (is.null(integration)) {
+  if (is.null(visitor_key_integration(integrations))) {
     blockr_abort(
       "R serves records on Posit Connect with each visitor's own key, which ",
       "a Visitor API Key integration gives, but Connect associates none with ",
@@ -59,11 +58,7 @@ connect_backend <- function(tag = NULL) {
 
   visitor_key(session, exchange_audience(integrations))
 
-  operations <- connect_operations(
-    session,
-    tag,
-    integration[["oauth_integration_guid"]]
-  )
+  operations <- connect_operations(session, tag)
 
   list(backend = "connect", url = register_endpoint(operations))
 }
