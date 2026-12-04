@@ -1,5 +1,6 @@
-// The text that the controls show: how long ago a version was saved, the time
-// of the save, the label of a record, and the initials of the user
+// The text that the controls and the dialog of records show: how long ago a
+// version was saved, the time of the save, the label of a record, and the
+// initials of the user
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls).
 
 import type { Key, Owner, Time } from "../client/index.ts";

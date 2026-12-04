@@ -271,25 +271,7 @@ function boardText(operation, reply) {
   return { ...reply, board: JSON.stringify(reply.board) };
 }
 
-// srcts/plugin/backend.ts
-import { isObject } from "@blockr/core/util";
-var KINDS = ["service", "connect", "folder"];
-function backendOf(reply) {
-  if (!(reply instanceof Blob) && isObject(reply)) {
-    const kind = only(reply.backend);
-    const url = only(reply.url);
-    if (kind !== void 0 && url !== void 0 && KINDS.includes(kind)) {
-      return { backend: kind, url };
-    }
-  }
-  const said = reply instanceof Blob ? "a file" : JSON.stringify(reply);
-  throw new TypeError(`R's reply to the request backend, ${said}, names no backend that the plugin reaches.`);
-}
-function only(value) {
-  return Array.isArray(value) && value.length === 1 && typeof value[0] === "string" ? value[0] : void 0;
-}
-
-// srcts/plugin/labels.ts
+// srcts/labels/labels.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var UNITS = [
   ["min", 60, 3600],
@@ -341,6 +323,438 @@ function two(n) {
   return String(n).padStart(2, "0");
 }
 
+// srcts/records/records.tsx
+import { useCallback, useEffect as useEffect2, useMemo, useRef as useRef2, useState as useState2, useSyncExternalStore } from "react";
+import { flushSync as flushSync2 } from "react-dom";
+import { createRoot as createRoot2 } from "react-dom/client";
+import {
+  AlertDialog,
+  Button as Button2,
+  Cell,
+  Column,
+  Dialog as Dialog2,
+  FileTrigger,
+  Heading as Heading2,
+  Icon,
+  Link,
+  Modal as Modal2,
+  Row,
+  SearchField,
+  Table,
+  TableBody,
+  TableHeader,
+  Tooltip,
+  TooltipTrigger
+} from "@blockr/ui";
+import { ChevronDown, ChevronRight, Download, SquareArrowUpRightExit, Trash, Upload } from "./vendor-3b73ef15.js";
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+function openRecords(source, options = {}, signal, doc = document) {
+  return new Promise((resolve) => {
+    if (signal?.aborted === true) {
+      resolve();
+      return;
+    }
+    const el = doc.createElement("div");
+    doc.body.append(el);
+    const root = createRoot2(el);
+    let open = true;
+    const close = () => {
+      if (!open) return;
+      open = false;
+      signal?.removeEventListener("abort", close);
+      root.unmount();
+      el.remove();
+      resolve();
+    };
+    signal?.addEventListener("abort", close);
+    flushSync2(() => {
+      root.render(/* @__PURE__ */ jsx2(Records, { source, versionsOf: options.versionsOf, onClose: close }));
+    });
+  });
+}
+var PAGE = 10;
+function search(records, query) {
+  const q = query.trim().toLowerCase();
+  if (q === "") return [...records];
+  return records.filter((record) => record.key.toLowerCase().includes(q) || record.owner.toLowerCase().includes(q));
+}
+function sameRecord(a, b) {
+  return a?.owner === b.owner && a.key === b.key;
+}
+function recordId(record) {
+  return JSON.stringify([record.owner, record.key]);
+}
+function versionId(record, version) {
+  return JSON.stringify([record.owner, record.key, version]);
+}
+function Records({
+  source,
+  versionsOf,
+  onClose
+}) {
+  const state = useSyncExternalStore(source.subscribe, source.state);
+  const [query, setQuery] = useState2("");
+  const [shown, setShown] = useState2(PAGE);
+  const [selected, setSelected] = useState2(/* @__PURE__ */ new Set());
+  const [first, setFirst] = useState2(versionsOf);
+  const [expanded, setExpanded] = useState2(() => new Set(versionsOf === void 0 ? [] : [recordId(versionsOf)]));
+  const [versions, setVersions] = useState2(/* @__PURE__ */ new Map());
+  const asked = useRef2(/* @__PURE__ */ new Set());
+  const [deleting, setDeleting] = useState2(void 0);
+  const [uploading, setUploading] = useState2(false);
+  const { records, user, open, lock } = state;
+  const matches = useMemo(() => {
+    const left = search(records ?? [], query);
+    const top = left.find((record) => sameRecord(first, record));
+    return top === void 0 ? left : [top, ...left.filter((record) => record !== top)];
+  }, [records, query, first]);
+  const rows = matches.slice(0, shown);
+  const owned = (record) => record.owner === user;
+  const saves = state.saving;
+  const ask = useCallback(
+    (record) => {
+      const id = recordId(record);
+      asked.current.add(id);
+      source.versions(record).then(
+        (got) => {
+          setVersions((was) => new Map(was).set(id, got));
+        },
+        () => {
+          setVersions((was) => new Map(was).set(id, "failed"));
+        }
+      );
+    },
+    [source]
+  );
+  useEffect2(() => {
+    for (const record of records ?? []) {
+      const id = recordId(record);
+      if (expanded.has(id) && !asked.current.has(id)) ask(record);
+    }
+  }, [records, expanded, ask]);
+  const chosen = selected === "all" ? matches : matches.filter((record) => selected.has(recordId(record)));
+  const lines = rows.flatMap((record) => {
+    const id = recordId(record);
+    const line = { kind: "record", id, record };
+    if (!state.versioning || !expanded.has(id)) return [line];
+    const got = versions.get(id);
+    if (got === void 0) return [line, { kind: "note", id: `${id}\u2026`, text: "Listing the versions\u2026" }];
+    if (got === "failed") return [line, { kind: "note", id: `${id}\u2026`, text: "The versions did not load." }];
+    return [line, ...got.map((version, i) => ({ kind: "version", id: versionId(record, version.version), record, version, latest: i === 0 }))];
+  });
+  const box = useRef2(null);
+  const end = useRef2(null);
+  const more = shown < matches.length;
+  useEffect2(() => {
+    const root = box.current;
+    const target = end.current;
+    if (!more || root === null || target === null) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setShown((was) => was + PAGE);
+      },
+      { root, rootMargin: "0px 0px 48px 0px" }
+    );
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [more, shown]);
+  function changeSearch(value) {
+    setQuery(value);
+    setShown(PAGE);
+    setSelected(/* @__PURE__ */ new Set());
+    setFirst(void 0);
+  }
+  function changeSelection(keys) {
+    if (keys !== "all" && selected === "all") {
+      const kept = new Set(keys);
+      const unchecked = rows.map(recordId).filter((id) => !kept.has(id));
+      setSelected(new Set(matches.map(recordId).filter((id) => !unchecked.includes(id))));
+      return;
+    }
+    setSelected(keys);
+  }
+  function toggle(record) {
+    const id = recordId(record);
+    setExpanded((was) => {
+      const next = new Set(was);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function load(record, version) {
+    onClose();
+    source.load(record, version);
+  }
+  async function confirmDelete(asked2) {
+    if (asked2.kind === "version") {
+      if (await source.deleteVersion(asked2.record, asked2.version.version)) ask(asked2.record);
+      return;
+    }
+    const gone = asked2.kind === "record" ? [asked2.record] : asked2.records;
+    await source.deleteRecords(gone);
+    const ids = new Set(gone.map(recordId));
+    setSelected((was) => was === "all" ? was : new Set([...was].filter((id) => !ids.has(String(id)))));
+  }
+  async function upload(files) {
+    setUploading(true);
+    try {
+      await source.upload(files);
+    } finally {
+      setUploading(false);
+    }
+  }
+  const deletable = chosen.filter(owned);
+  return /* @__PURE__ */ jsx2(
+    Modal2,
+    {
+      isOpen: true,
+      isDismissable: true,
+      style: MODAL,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: /* @__PURE__ */ jsxs2(Dialog2, { children: [
+        /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: "All workflows" }),
+        /* @__PURE__ */ jsxs2("div", { style: BAR, children: [
+          /* @__PURE__ */ jsx2(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
+          saves ? /* @__PURE__ */ jsx2(
+            FileTrigger,
+            {
+              allowsMultiple: true,
+              acceptedFileTypes: [".json", "application/json"],
+              onSelect: (files) => {
+                if (files !== null && files.length > 0) void upload(Array.from(files));
+              },
+              children: /* @__PURE__ */ jsxs2(Button2, { variant: "secondary", isDisabled: uploading, children: [
+                /* @__PURE__ */ jsx2(Icon, { icon: Upload, size: 14 }),
+                " Upload"
+              ] })
+            }
+          ) : null
+        ] }),
+        chosen.length === 0 ? null : /* @__PURE__ */ jsxs2("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
+          /* @__PURE__ */ jsx2("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
+          /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
+          saves && deletable.length > 0 ? /* @__PURE__ */ jsx2(
+            Button2,
+            {
+              variant: "destructive",
+              onPress: () => {
+                setDeleting({ kind: "selection", records: deletable, selected: chosen.length });
+              },
+              children: "Delete"
+            }
+          ) : null
+        ] }),
+        /* @__PURE__ */ jsxs2("div", { ref: box, style: BOX, children: [
+          /* @__PURE__ */ jsxs2(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, disabledKeys: lines.filter((line) => line.kind !== "record").map((line) => line.id), disabledBehavior: "selection", children: [
+            /* @__PURE__ */ jsxs2(TableHeader, { children: [
+              /* @__PURE__ */ jsx2(Column, { isRowHeader: true, children: "Workflow" }),
+              /* @__PURE__ */ jsx2(Column, { children: "Saved" }),
+              /* @__PURE__ */ jsx2(Column, { "aria-label": "Actions" })
+            ] }),
+            /* @__PURE__ */ jsx2(TableBody, { renderEmptyState: () => empty(state, query), children: lines.map((line) => {
+              if (line.kind === "note") {
+                return /* @__PURE__ */ jsxs2(Row, { id: line.id, children: [
+                  /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsx2("span", { style: NESTED, children: line.text }) }),
+                  /* @__PURE__ */ jsx2(Cell, {}),
+                  /* @__PURE__ */ jsx2(Cell, {})
+                ] }, line.id);
+              }
+              if (line.kind === "record") {
+                const { record: record2 } = line;
+                const label2 = recordLabel(record2, user);
+                const shows = expanded.has(line.id);
+                return /* @__PURE__ */ jsxs2(Row, { id: line.id, textValue: label2, children: [
+                  /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsxs2("span", { style: NAME, children: [
+                    state.versioning ? /* @__PURE__ */ jsx2(
+                      Button2,
+                      {
+                        variant: "quiet",
+                        "aria-label": `${shows ? "Hide" : "Show"} the versions of ${label2}`,
+                        "aria-expanded": shows,
+                        style: ICON_BUTTON,
+                        onPress: () => {
+                          toggle(record2);
+                        },
+                        children: /* @__PURE__ */ jsx2(Icon, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
+                      }
+                    ) : null,
+                    label2
+                  ] }) }),
+                  /* @__PURE__ */ jsx2(Cell, { children: ago(record2.saved, state.now) }),
+                  /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsx2(
+                    Actions,
+                    {
+                      what: label2,
+                      load: lock ? void 0 : () => {
+                        load(record2);
+                      },
+                      busy: state.busy,
+                      link: lock ? void 0 : source.link(record2),
+                      download: () => source.downloadRecords([record2]),
+                      remove: saves && owned(record2) ? () => {
+                        setDeleting({ kind: "record", record: record2 });
+                      } : void 0
+                    }
+                  ) })
+                ] }, line.id);
+              }
+              const { record, version, latest } = line;
+              const current = sameRecord(open, record) && open?.version === version.version;
+              const label = `Version ${version.version}`;
+              return /* @__PURE__ */ jsxs2(Row, { id: line.id, textValue: label, children: [
+                /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsx2("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
+                /* @__PURE__ */ jsx2(Cell, { children: ago(version.saved, state.now) }),
+                /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsx2(
+                  Actions,
+                  {
+                    what: `version ${version.version} of ${recordLabel(record, user)}`,
+                    load: lock || current ? void 0 : () => {
+                      load(record, version.version);
+                    },
+                    busy: state.busy,
+                    link: lock ? void 0 : source.link(record, version.version),
+                    download: () => source.downloadVersion(record, version.version),
+                    remove: saves && owned(record) && !current && !latest ? () => {
+                      setDeleting({ kind: "version", record, version });
+                    } : void 0
+                  }
+                ) })
+              ] }, line.id);
+            }) })
+          ] }),
+          /* @__PURE__ */ jsx2("div", { ref: end, style: END })
+        ] }),
+        /* @__PURE__ */ jsx2("div", { style: FOOT, children: /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: onClose, children: "Close" }) }),
+        /* @__PURE__ */ jsx2(
+          Modal2,
+          {
+            isOpen: deleting !== void 0,
+            onOpenChange: (isOpen) => {
+              if (!isOpen) setDeleting(void 0);
+            },
+            children: deleting === void 0 ? null : /* @__PURE__ */ jsx2(
+              AlertDialog,
+              {
+                title: deleteTitle(deleting),
+                variant: "destructive",
+                actionLabel: "Delete",
+                onAction: () => {
+                  void confirmDelete(deleting);
+                },
+                children: deleteText(deleting, user)
+              }
+            )
+          }
+        )
+      ] })
+    }
+  );
+}
+function Actions({
+  what,
+  load,
+  busy,
+  link,
+  download: download2,
+  remove
+}) {
+  return /* @__PURE__ */ jsxs2("span", { style: ACTIONS, children: [
+    load === void 0 ? null : /* @__PURE__ */ jsx2(Button2, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
+    link === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx2(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx2(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
+    /* @__PURE__ */ jsx2(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx2(Icon, { icon: Download, size: 14 }) }) }),
+    remove === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx2(Icon, { icon: Trash, size: 14 }) }) })
+  ] });
+}
+function Tipped({ tip, children }) {
+  return /* @__PURE__ */ jsxs2(TooltipTrigger, { children: [
+    children,
+    /* @__PURE__ */ jsx2(Tooltip, { children: tip })
+  ] });
+}
+function empty(state, query) {
+  if (state.records === void 0) return state.listing ? "Listing the workflows\u2026" : "The workflows could not be listed.";
+  if (state.records.length === 0) return "No workflows saved yet.";
+  return `No workflow matches \u201C${query.trim()}\u201D.`;
+}
+function deleteTitle(deleting) {
+  if (deleting.kind === "record") return "Delete workflow";
+  if (deleting.kind === "version") return "Delete version";
+  return deleting.records.length === 1 ? "Delete workflow" : "Delete workflows";
+}
+function deleteText(deleting, user) {
+  const after = "This cannot be undone.";
+  if (deleting.kind === "record") return `Delete the workflow ${recordLabel(deleting.record, user)} and all its versions? ${after}`;
+  if (deleting.kind === "version") return `Delete version ${deleting.version.version} of ${recordLabel(deleting.record, user)}? ${after}`;
+  const n = deleting.records.length;
+  const these = n === 1 ? "1 workflow and all its versions" : `${String(n)} workflows and all their versions`;
+  if (n === deleting.selected) return `Delete ${these}? ${after}`;
+  const others = deleting.selected - n;
+  const stay = others === 1 ? "The other selected workflow belongs to another user and stays." : `The other ${String(others)} selected workflows belong to other users and stay.`;
+  return `Delete ${these}? ${stay} ${after}`;
+}
+var MODAL = { maxWidth: "48rem" };
+var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var BAR = { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" };
+var GROW = { flex: 1 };
+var BOX = { position: "relative", maxHeight: "min(60vh, 28rem)", overflowY: "auto", marginTop: "0.75rem" };
+var END = { height: "1px" };
+var NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var NESTED = { paddingLeft: "1.75rem" };
+var ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" };
+var ICON_BUTTON = { padding: "0.25rem" };
+var ICON_LINK = { display: "inline-flex", padding: "0.25rem" };
+var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
+
+// srcts/zip/zip.ts
+import { strToU8, zipSync } from "./vendor-3b73ef15.js";
+function zip(entries) {
+  const files = Object.fromEntries(
+    entries.map((entry) => {
+      const year = entry.modified.getFullYear();
+      const time = year >= 1980 && year <= 2099 ? { mtime: entry.modified } : {};
+      return [entry.name, [strToU8(entry.text), time]];
+    })
+  );
+  return new Blob([zipSync(files)], { type: "application/zip" });
+}
+function downloadZip(entries, name, doc = document) {
+  const url = URL.createObjectURL(zip(entries));
+  const link = doc.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  doc.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 0);
+}
+
+// srcts/plugin/backend.ts
+import { isObject } from "@blockr/core/util";
+var KINDS = ["service", "connect", "folder"];
+function backendOf(reply) {
+  if (!(reply instanceof Blob) && isObject(reply)) {
+    const kind = only(reply.backend);
+    const url = only(reply.url);
+    if (kind !== void 0 && url !== void 0 && KINDS.includes(kind)) {
+      return { backend: kind, url };
+    }
+  }
+  const said = reply instanceof Blob ? "a file" : JSON.stringify(reply);
+  throw new TypeError(`R's reply to the request backend, ${said}, names no backend that the plugin reaches.`);
+}
+function only(value) {
+  return Array.isArray(value) && value.length === 1 && typeof value[0] === "string" ? value[0] : void 0;
+}
+
 // srcts/plugin/controls.ts
 var RECORDS = 10;
 var VERSIONS = 3;
@@ -368,6 +782,7 @@ function workflows(view, actions) {
     label,
     items: [
       ...records,
+      { kind: "button", id: "all", label: "All workflows\u2026", run: actions.all },
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab }
     ]
@@ -394,27 +809,30 @@ function saveMenu(view, actions) {
     { kind: "button", id: "save-as", label: "Save as new workflow\u2026", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
     { kind: "button", id: "download", label: "Download", run: actions.download }
   ];
-  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if (view.versioning) items.push(versionHistory(open, view, actions));
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 function versionHistory(open, view, actions) {
-  const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
+  const versions = view.lock ? [] : view.versions ?? [{ version: open.version, saved: open.saved }];
   return {
     kind: "menu",
     id: "versions",
     label: "Version history",
-    items: versions.slice(0, VERSIONS).map((version, i) => {
-      const current = version.version === open.version;
-      const when = ago(version.saved, view.now);
-      return {
-        kind: "button",
-        id: `version-${String(i + 1)}`,
-        label: current ? `${when} (Current)` : when,
-        ...tooltip(savedAt(version.saved, view.now)),
-        disabled: current || view.busy !== void 0,
-        run: () => actions.open(open.owner, open.key, version.version)
-      };
-    })
+    items: [
+      ...versions.slice(0, VERSIONS).map((version, i) => {
+        const current = version.version === open.version;
+        const when = ago(version.saved, view.now);
+        return {
+          kind: "button",
+          id: `version-${String(i + 1)}`,
+          label: current ? `${when} (Current)` : when,
+          ...tooltip(savedAt(version.saved, view.now)),
+          disabled: current || view.busy !== void 0,
+          run: () => actions.open(open.owner, open.key, version.version)
+        };
+      }),
+      { kind: "button", id: "all-versions", label: "All versions\u2026", run: actions.allVersions }
+    ]
   };
 }
 function avatarOf(view) {
@@ -431,6 +849,13 @@ var RECORD_PARAMS = ["id", "user", "version"];
 function withoutRecord(href) {
   const url = new URL(href);
   for (const name of RECORD_PARAMS) url.searchParams.delete(name);
+  return url.href;
+}
+function withRecord(href, record, user, version) {
+  const url = new URL(withoutRecord(href));
+  url.searchParams.set("id", record.key);
+  if (record.owner !== user) url.searchParams.set("user", record.owner);
+  if (version !== void 0) url.searchParams.set("version", version);
   return url.href;
 }
 
@@ -454,23 +879,43 @@ function recordStorage(options = {}) {
   let user;
   let records;
   let listings = 0;
+  let listing = false;
   let versions;
   let versionings = 0;
   let open;
   let last;
   let busy;
   let choosing = false;
+  let browsing = false;
+  let shown;
   const listeners = /* @__PURE__ */ new Set();
   let ticker;
   const held = /* @__PURE__ */ new Map();
   function emit() {
+    shown = void 0;
     for (const listener of [...listeners]) listener();
   }
-  function notice(doing, raised) {
-    held.get(doing)?.();
+  function listen(listener) {
+    listeners.add(listener);
+    ticker ??= setInterval(emit, 6e4);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0 && ticker !== void 0) {
+        clearInterval(ticker);
+        ticker = void 0;
+      }
+    };
+  }
+  function notice(doing, ...raised) {
+    for (const withdraw of held.get(doing) ?? []) withdraw();
     held.delete(doing);
-    if (raised === void 0 || core === void 0 || plugin === void 0) return;
-    held.set(doing, core.notifications.notify(plugin, raised));
+    const at = core;
+    const id = plugin;
+    if (raised.length === 0 || at === void 0 || id === void 0) return;
+    held.set(
+      doing,
+      raised.map((one) => at.notifications.notify(id, one))
+    );
   }
   function ask(at, id, board) {
     if (asked !== void 0 || askedFor === board) return;
@@ -515,15 +960,19 @@ function recordStorage(options = {}) {
   }
   function listRecords(made) {
     const call = ++listings;
+    listing = true;
+    emit();
     made.listRecords().then(
       (reply) => {
         if (call !== listings) return;
+        listing = false;
         records = reply.records;
         notice("list");
         emit();
       },
       (error) => {
         if (call !== listings) return;
+        listing = false;
         records = void 0;
         notice("list", failure2(error));
         emit();
@@ -746,13 +1195,164 @@ function recordStorage(options = {}) {
     if (core === void 0) throw new Error("No board is open.");
     return core;
   }
+  async function browse(shownFirst) {
+    if (signal === void 0 || browsing) return;
+    browsing = true;
+    if (client !== void 0) listRecords(client);
+    try {
+      await openRecords(dialog, { versionsOf: shownFirst }, signal, page().document);
+    } finally {
+      browsing = false;
+    }
+  }
+  async function recordVersions(record) {
+    const made = client;
+    if (made === void 0) throw new Error("The plugin reaches no backend.");
+    try {
+      const reply = await made.recordVersions({ owner: record.owner, key: record.key });
+      notice("versions");
+      return reply.versions;
+    } catch (error) {
+      notice("versions", failure2(error));
+      throw error;
+    }
+  }
+  async function downloadRecords(listed) {
+    const made = client;
+    if (made === void 0 || listed.length === 0) return;
+    const failed = [];
+    const files = [];
+    for (const record of listed) {
+      try {
+        const reply = await made.readVersion({ owner: record.owner, key: record.key });
+        files.push({ key: record.key, name: `${labelOf(record)}.json`, text: reply.board, modified: new Date(reply.saved) });
+      } catch (error) {
+        failed.push(failure2(error, `The workflow ${labelOf(record)} did not download.`));
+      }
+    }
+    notice("download", ...failed);
+    const [only2] = files;
+    if (listed.length === 1 && only2 !== void 0) {
+      download(only2.text, `${only2.key}.json`, page().document);
+    } else if (files.length > 0) {
+      downloadZip(files, "workflows.zip", page().document);
+    }
+  }
+  async function downloadVersion(record, version) {
+    const made = client;
+    if (made === void 0) return;
+    try {
+      const reply = await made.readVersion({ owner: record.owner, key: record.key, version });
+      download(reply.board, `${record.key}_v${version}.json`, page().document);
+      notice("download");
+    } catch (error) {
+      notice("download", failure2(error, `Version ${version} of ${labelOf(record)} did not download.`));
+    }
+  }
+  async function deleteRecords(listed) {
+    const made = client;
+    if (made === void 0 || listed.length === 0) return;
+    const raised = [];
+    const deleted = [];
+    for (const record of listed) {
+      try {
+        await made.deleteRecord({ owner: record.owner, key: record.key });
+        deleted.push(record);
+        if (sameRecord(open, record)) drop();
+      } catch (error) {
+        raised.push(failure2(error, `The workflow ${labelOf(record)} was not deleted.`));
+      }
+    }
+    const [one] = deleted;
+    if (one !== void 0) {
+      const said = deleted.length === 1 ? `Deleted workflow ${labelOf(one)}` : `Deleted ${String(deleted.length)} workflows`;
+      raised.unshift({ severity: "message", code: "deleted", message: said });
+    }
+    notice("delete", ...raised);
+    listRecords(made);
+  }
+  async function deleteVersion(record, version) {
+    const made = client;
+    if (made === void 0) return false;
+    try {
+      await made.deleteVersion({ owner: record.owner, key: record.key, version });
+    } catch (error) {
+      notice("delete", failure2(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
+      return false;
+    }
+    notice("delete", { severity: "message", code: "deleted", message: `Deleted version ${version} of ${labelOf(record)}` });
+    if (sameRecord(open, record)) listVersions();
+    return true;
+  }
+  async function upload(files) {
+    const made = client;
+    if (made === void 0 || files.length === 0) return;
+    const raised = [];
+    const uploaded = [];
+    for (const file of files) {
+      const skipped = `The file ${file.name} was not uploaded.`;
+      let text;
+      try {
+        text = await file.text();
+      } catch (error) {
+        raised.push(failure2(error, skipped));
+        continue;
+      }
+      try {
+        await current().store.read(text, { notifier: () => void 0 });
+      } catch (error) {
+        raised.push({ severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage2(error)}` });
+        continue;
+      }
+      try {
+        const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
+        const reply = await made.createRecord({ key, board: text });
+        uploaded.push({ file: file.name, key: reply.key });
+      } catch (error) {
+        raised.push(failure2(error, skipped));
+      }
+    }
+    const [one] = uploaded;
+    if (one !== void 0) {
+      const said = uploaded.length === 1 ? `Uploaded ${one.file} as ${one.key}` : `Uploaded ${String(uploaded.length)} workflows`;
+      raised.unshift({ severity: "message", code: "uploaded", message: said });
+      listRecords(made);
+    }
+    notice("upload", ...raised);
+  }
+  const dialog = {
+    state: () => shown ??= {
+      records,
+      listing: listing || client === void 0 && asked !== void 0,
+      user: user?.owner,
+      open,
+      busy: busy !== void 0,
+      saving: capabilities?.saving !== false,
+      versioning: capabilities?.versioning !== false,
+      lock: core?.lock.load ?? false,
+      now: now()
+    },
+    subscribe: listen,
+    versions: recordVersions,
+    load: (record, version) => {
+      void openRecord(record.owner, record.key, version);
+    },
+    link: (record, version) => withRecord(page().location.href, record, user?.owner, version),
+    downloadRecords,
+    downloadVersion,
+    deleteRecords,
+    deleteVersion,
+    upload
+  };
   const actions = {
     save,
     saveAs,
     download: downloadOpen,
     open: openRecord,
     newBoard,
-    newTab
+    newTab,
+    all: () => browse(),
+    allVersions: () => browse(open)
   };
   return {
     storage: {
@@ -771,17 +1371,7 @@ function recordStorage(options = {}) {
         },
         actions
       ),
-      subscribe(listener) {
-        listeners.add(listener);
-        ticker ??= setInterval(emit, 6e4);
-        return () => {
-          listeners.delete(listener);
-          if (listeners.size === 0 && ticker !== void 0) {
-            clearInterval(ticker);
-            ticker = void 0;
-          }
-        };
-      },
+      subscribe: listen,
       load({ core: at, plugin: id }) {
         core = at;
         plugin = id;
@@ -800,8 +1390,13 @@ function recordStorage(options = {}) {
     }
   };
 }
-function failure2(error) {
-  return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage2(error) };
+function failure2(error, said) {
+  const message = errorMessage2(error);
+  return {
+    severity: "error",
+    code: error instanceof StorageError ? error.code : "failed",
+    message: said === void 0 ? message : `${said} ${message}`
+  };
 }
 
 // srcts/modules/record-storage/index.ts

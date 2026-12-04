@@ -6,7 +6,7 @@
 // A test replaces one of its methods to make an operation fail.
 
 import { StorageError } from "../client/index.ts";
-import type { Owner, StorageClient, Time, UserReply } from "../client/index.ts";
+import type { CapabilitiesReply, Owner, StorageClient, Time, UserReply } from "../client/index.ts";
 
 /** A version that the backend keeps, with the text of its board. */
 export interface StoredVersion {
@@ -40,22 +40,39 @@ export interface MemoryBackend {
 
 /**
  * A backend in memory for the user given, whose capabilities give saving and
- * versioning, and which stamps each version that it adds with the time given.
- * The operations that delete and share fail with `unsupported`, since the
- * plugin's controls call none of them yet.
+ * versioning unless `capabilities` says otherwise, and which stamps each
+ * version that it adds with the time given.
+ * It deletes only the user's own records and their versions, and no record's
+ * latest version, as the storage API has it.
+ * The operations that share fail with `unsupported`, since the plugin calls
+ * none of them yet.
  */
-export function memoryBackend(user: UserReply, saved: Time, records: StoredRecord[] = []): MemoryBackend {
+export function memoryBackend(
+  user: UserReply,
+  saved: Time,
+  records: StoredRecord[] = [],
+  capabilities: Partial<CapabilitiesReply> = {},
+): MemoryBackend {
   let count = 100;
 
   const find = (owner: Owner, key: string): StoredRecord | undefined => records.find((record) => record.owner === owner && record.key === key);
   const fail = <T>(code: StorageError["code"], message: string): Promise<T> => Promise.reject(new StorageError(code, message));
   const missing = <T>(owner: Owner, key: string): Promise<T> => fail("not_found", `No workflow ${owner}/${key} exists.`);
-  const unsupported = <T>(): Promise<T> => fail("unsupported", "The tests of the plugin delete and share nothing.");
+  const unsupported = <T>(): Promise<T> => fail("unsupported", "The tests of the plugin share nothing.");
   const added = (board: string): StoredVersion => ({ version: String(++count), saved, board });
 
   const client: StorageClient = {
     capabilities: () =>
-      Promise.resolve({ api: 1, saving: true, versioning: true, sharing: false, visibility: false, user_discovery: false, group_discovery: false }),
+      Promise.resolve({
+        api: 1,
+        saving: true,
+        versioning: true,
+        sharing: false,
+        visibility: false,
+        user_discovery: false,
+        group_discovery: false,
+        ...capabilities,
+      }),
     user: () => Promise.resolve(user),
     listRecords: () =>
       Promise.resolve({
@@ -94,8 +111,23 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
       record.versions.unshift(version);
       return Promise.resolve({ version: version.version, saved: version.saved });
     },
-    deleteVersion: unsupported,
-    deleteRecord: unsupported,
+    deleteVersion: ({ owner, key, version }) => {
+      const record = find(owner, key);
+      if (record === undefined) return missing(owner, key);
+      if (owner !== user.owner) return fail("forbidden", `You may not delete ${owner}/${key}.`);
+      const at = record.versions.findIndex((stored) => stored.version === version);
+      if (at === -1) return fail("not_found", `No version ${version} of ${owner}/${key} exists.`);
+      if (at === 0) return fail("invalid", `The latest version of ${owner}/${key} cannot be deleted.`);
+      record.versions.splice(at, 1);
+      return Promise.resolve({});
+    },
+    deleteRecord: ({ owner, key }) => {
+      const record = find(owner, key);
+      if (record === undefined) return missing(owner, key);
+      if (owner !== user.owner) return fail("forbidden", `You may not delete ${owner}/${key}.`);
+      records.splice(records.indexOf(record), 1);
+      return Promise.resolve({});
+    },
     access: unsupported,
     setAccess: unsupported,
     share: unsupported,

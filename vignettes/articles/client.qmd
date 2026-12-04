@@ -4,10 +4,10 @@ title: "The client of blockr.storage"
 
 The client of blockr.storage is the TypeScript in `srcts/`, which the package runs in the browser.
 It holds the package's storage plugin, Record storage, and the client of the storage API, through which the plugin reaches every backend.
-The plugin's controls and its key chooser call that client alone, so that they know no backend.
+The plugin's controls, its key chooser and its dialog of records call that client alone, so that they know no backend.
 R serves the storage API at an endpoint of the page's Shiny session, which the plugin's one request, `backend`, names ([What R serves](#what-r-serves)).
 
-This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards ([Record storage](#record-storage)).
+This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialog of records ([Record storage](#record-storage)).
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
 The [TypeScript reference](typescript/index.html) holds the signatures.
 
@@ -19,8 +19,12 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | Directory | What it holds |
 |---|---|
 | [`modules/`][modules] | The module of the plugin's class, which the build bundles into `inst/js/record-storage.js`. |
-| [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, and what outlives the opening of a board. |
+| [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, what the dialog of records does, and what outlives the opening of a board. |
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
+| [`records/`][records] | The dialog of records, which "All workflows…" and "All versions…" open. |
+| [`labels/`][labels] | The text that the controls and the dialog of records show, such as how long ago a version was saved. |
+| [`zip/`][zip] | The zip file in which the dialog of records downloads several records. |
+| [`icons/`][icons] | The icons of Lucide that the plugin draws, which the build bundles into the package's vendor file. |
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | [`testing/`][testing] | What the tests of the plugin share: a backend in memory, and the plugin started on core's `CoreApi` for tests. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
@@ -48,9 +52,13 @@ The build, `npm run build`, runs [`srcts/build/build.ts`][build-ts]:
 | File | What the build writes it from | Who reads it |
 |---|---|---|
 | `inst/js/<name>.js` | Each module in `srcts/modules/`, unminified, through blockr.core's build preset, `@blockr/core/build`, which extends blockr.ui's, as `inst/js/record-storage.js` from `srcts/modules/record-storage/index.ts` | The page |
-| `inst/js/preload.json` | What each module imports up front | Core's R code, which names those files in the head of the page |
+| `inst/js/vendor-<hash>.js` | The packages that `package.json` lists in `dependencies`, fflate alone, and the icons that `srcts/icons/index.ts` lists, minified, with a hash of the file's content in its name | The modules, which import them from it |
+| `inst/js/LICENSES` | The licenses of what the vendor file holds, through blockr.ui's `licenses()` | Whoever reads the package's code, as the field `Copyright` of `DESCRIPTION` says |
+| `inst/js/preload.json` | What each file imports up front | Core's R code, which names those files in the head of the page |
 
 The module imports React, blockr.ui's components and core's helpers in `@blockr/core/util`, which the page's import map names, so the bundle holds none of them.
+It imports fflate and its icons from the vendor file, as blockr.dock's modules do.
+The vendor check of blockr.ui fails a build that puts code from `node_modules` into the module itself.
 Git keeps what the build writes into `inst/js`, since `R CMD check` and CRAN run no Node, and CI checks that a rebuild changes nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into `vignettes/articles/typescript`, which git ignores too.
@@ -195,9 +203,9 @@ They call a record a workflow, as today's do.
 
 | Id | Kind | What it holds |
 |---|---|---|
-| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then "New workflow" and "New in a new tab". The menu is named after the open record's key, or "Untitled workflow" while no record is open. |
+| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then "All workflows…", "New workflow" and "New in a new tab". Until the listing comes, and where it fails, the menu holds those three alone. The menu is named after the open record's key, or "Untitled workflow" while no record is open. |
 | `status` | Status | The save status: "Not saved" while no record is open, "Saving…" while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
-| `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download and the menu "Version history", which holds the last three versions. |
+| `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download and the menu "Version history", which holds the last three versions and "All versions…". |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user's name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as `jane/q3-cohorts`.
@@ -206,7 +214,7 @@ Save and "Save as new workflow…" carry the shortcuts `Mod+S` and `Mod+Shift+S`
 The plugin's `subscribe()` calls back each minute, so that the save status says how long ago anew.
 
 Under the load lock, the controls leave out what opens a board.
-A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.
+A status in the place of the workflows menu names the record, under the same id, and the version history holds "All versions…" alone.
 
 ### Saving
 
@@ -259,6 +267,56 @@ A board that opens without the plugin's call, as where another plugin calls `cor
 
 Download gives the open version as the backend stores it, in a file named after the key, as `sales-review.json`.
 
+### The dialog of records
+
+"All workflows…" opens the dialog of records, a modal dialog of blockr.ui's components, with a search field, Upload, a table of the records, and Close.
+"All versions…" opens it with the open record first, and its versions shown.
+The record stays first until the user searches.
+The plugin lists the records again as the dialog opens, and the table shows the listing that the plugin holds until the new one comes.
+The dialog closes as the next board opens.
+
+The dialog asks the plugin for all that it shows and does, through the `RecordsSource` that the plugin passes to `openRecords()`.
+So it knows no backend, and the plugin holds what the controls and the dialog share, such as the listing and the open record.
+
+- The search field filters the records by their key and their owner, ignoring case.
+  The table shows ten rows, and ten more as it scrolls to its end.
+  The backend neither searches nor pages.
+- Each row shows the record's key, with its owner before it where another user owns it, and how long ago it was saved.
+  It has Load, which closes the dialog and opens the record in place, a link that opens the record in a new tab, Download and Delete.
+- A row expands to the record's versions, which the plugin asks `record_versions` for.
+  Each version has the same four, but the open version has no Load and no Delete, and the latest version has no Delete, since `delete_version` refuses it.
+  Where the backend keeps no versions, as its capability `versioning` says, no row expands.
+- A row's checkbox selects its record, and the header's checkbox selects every record that the search leaves, the rows that the table does not show yet included.
+  The selection downloads the records that it holds, and deletes those of them that the user owns.
+- The link names the record's key in the URL's `id`, its owner in `user` where another user owns it, and a version in `version`.
+  It keeps every other query parameter, such as the dock's `view`.
+
+Download gives the JSON board that a version stores.
+A record's latest version comes in a file named after its key, as `sales-review.json`, and a version in a file named after the key and the version, as `sales-review_v6.json`.
+Several records come as one zip file, `workflows.zip`, which the browser builds itself.
+The zip file holds another user's record in a folder named after its owner, as `john/q3-cohorts.json`, and compresses each file.
+
+Delete shows only on the user's own records and their versions.
+A user whose share is `writable` may add versions to another user's record, but deletes nothing of it.
+Delete asks first, in a dialog of blockr.ui's that names the record, the version or how many records the selection holds.
+After a delete, the plugin lists the records again.
+Deleting the open record leaves its board on the page, and the plugin drops the record, so that the next save asks for a key.
+
+Upload takes one or several files, and stores each in turn as a new record:
+
+1. Upload opens the browser's file picker within the user's click, since a browser opens a file picker only there.
+2. For each file, the plugin reads the board through `core.store.read()`, which runs the checks of `core.store.check()`.
+   It skips a file that the store refuses, a file of today's stack among them.
+   It does not call `core.store.check()`, which refuses every board under the load lock.
+3. It asks `suggest_key` for a key from the file's name without `.json`, such as `sales-review-1` for `sales-review (1).json`.
+   So an upload never adds a version to another record.
+4. It creates the record through `create_record`.
+   Where the backend refuses the key, as where another page took it in the meantime, it skips the file.
+5. Once every file is done, the plugin lists the records again, and tells the user what it uploaded and why it skipped each file it skipped.
+
+Where the backend's capability `saving` is false, the dialog leaves out Upload and Delete.
+Under the load lock, it leaves out Load and the links, since a page under that lock opens its opening board whatever its URL names.
+
 ### Notifications
 
 The plugin raises its notifications through `core.notifications.notify()`, and the frontend shows them as toasts:
@@ -267,8 +325,10 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 |---|---|---|
 | `saved` | Message | "Saved workflow" with the record, after a save that worked. |
 | `no_changes` | Message | "No changes to save". |
-| `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message. |
-| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. |
+| `deleted` | Message | "Deleted workflow" with the record, "Deleted version" with the version, or how many records a delete of the selection deleted. |
+| `uploaded` | Message | "Uploaded" with the file and its key, or how many files an upload stored. |
+| `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message, or a file that Upload skipped since the store refused it, with the store's message. |
+| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. Where a download, a delete or an upload in the dialog of records fails, a sentence that names what failed comes first, as "The workflow sales-review was not deleted." |
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
@@ -288,13 +348,14 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()` and `notifications.notify()`.
+- **Calls:** the client of the storage API, the key chooser, the dialog of records, the labels, the zip file, core's `download()`, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `store.read()` and `notifications.notify()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
-  [`labels.test.ts`][labels-test] and [`backend.test.ts`][backend-test] cover the text of the controls, R's reply to `backend`, and the URL of "New in a new tab".
+  [`backend.test.ts`][backend-test] covers R's reply to `backend`, the URL of "New in a new tab" and the URLs of the dialog's links.
+  The tests of the dialog of records cover what the plugin does for the dialog.
 
 ### The key chooser
 
@@ -302,6 +363,38 @@ A failure that the key chooser shows raises no notification.
 - **Data:** while it is open, the key in its field and the failure that it shows.
 - **Calls:** React, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
 - **Tests:** [`chooser.test.tsx`][chooser-test] draws the chooser on happy-dom through blockr.ui's stubs, and drives it as the user would.
+
+### The dialog of records
+
+- **Entry point:** [`srcts/records/index.ts`][records-index], which offers `openRecords()` and `search()`.
+- **Data:** while it is open, the search, how many rows the table shows, the selection, the rows that are expanded and the versions that came for them.
+  It takes the rest from the plugin, through the `RecordsSource`.
+- **Calls:** React, the labels, and blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button` and `Tooltip`.
+- **Tests:** [`records.test.tsx`][records-test] starts the plugin as the plugin's tests do, opens the dialog through "All workflows…" and "All versions…", and drives it as the user would, through blockr.ui's stubs.
+  It plays the browser's `IntersectionObserver`, which happy-dom leaves out, its downloads and its file picker.
+
+### The labels
+
+- **Entry point:** [`srcts/labels/index.ts`][labels-index], which offers `ago()`, `savedAgo()`, `savedAt()`, `recordLabel()` and `initials()`.
+- **Data:** none.
+- **Calls:** nothing beyond JavaScript's `Date`.
+- **Tests:** [`labels.test.ts`][labels-test] covers how long ago a version was saved, the time of a save, the label of a record and the initials of a user.
+
+### The zip file
+
+- **Entry point:** [`srcts/zip/index.ts`][zip-index], which offers `zip()` and `downloadZip()`.
+- **Data:** none.
+- **Calls:** fflate's `zipSync()`, from the vendor file, and the browser's `URL.createObjectURL()`.
+- **Tests:** [`zip.test.ts`][zip-test] reads the zip file back with fflate, and reads each file's time from its header.
+
+### The icons
+
+- **Entry point:** [`srcts/icons/index.ts`][icons-index], which lists the icons of Lucide that the plugin draws, from `@blockr/ui/icons`.
+  It is the one module of the package that imports them.
+- **Data:** none.
+- **Calls:** nothing.
+  The build bundles what it exports into the vendor file, and leaves each import of it an import of the vendor file.
+- **Tests:** none of their own.
 
 ### The client
 
@@ -319,7 +412,7 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/build/build.ts`][build-ts], which `npm run build` runs.
 - **Data:** none.
-- **Calls:** esbuild, with blockr.core's build preset and blockr.ui's vendor check, for the modules.
+- **Calls:** esbuild, with blockr.core's build preset and blockr.ui's vendor check, for the modules and the vendor file, and blockr.ui's `bundledPackages()` and `licenses()`, for `LICENSES`.
 - **Tests:** none of its own.
   The typescript job of blockr.ci runs the build, and fails where the build leaves `inst/` other than committed.
 
@@ -332,11 +425,21 @@ A failure that the key chooser shows raises no notification.
 [plugin-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts
 [saving-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts
 [opening-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts
-[labels-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts
+[labels]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels
+[labels-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/index.ts
+[labels-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/labels.test.ts
 [backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts
 [chooser]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser
 [chooser-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/index.ts
 [chooser-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/chooser.test.tsx
+[records]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records
+[records-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/index.ts
+[records-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/records.test.tsx
+[zip]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip
+[zip-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/index.ts
+[zip-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/zip.test.ts
+[icons]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons
+[icons-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/icons/index.ts
 [testing]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing
 [client]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client
 [client-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/index.ts

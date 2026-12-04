@@ -6,19 +6,16 @@
 // for a user who is signed in, the avatar.
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
+// "All workflows…" and "All versions…" open the dialog of records, which holds
+// what a menu cannot, such as the search.
 //
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
 
 import type { StorageControl } from "@blockr/core";
-import type { Key, ListRecordsReply, Owner, RecordVersionsReply, Time, UserReply, Version } from "../client/index.ts";
-import { ago, initials, recordLabel, savedAgo, savedAt } from "./labels.ts";
-
-/** A record of the listing, as `list_records` gives it. */
-export type Listed = ListRecordsReply["records"][number];
-
-/** A version of a record, as `record_versions` gives it. */
-export type ListedVersion = RecordVersionsReply["versions"][number];
+import type { Key, Owner, Time, UserReply, Version } from "../client/index.ts";
+import { ago, initials, recordLabel, savedAgo, savedAt } from "../labels/index.ts";
+import type { Listed, ListedVersion } from "../records/index.ts";
 
 /** The record that the plugin opened or saved last, with the version that is open. */
 export interface OpenVersion {
@@ -75,6 +72,11 @@ export interface Actions {
   readonly newBoard: () => Promise<void>;
   // "New in a new tab": it opens the app's URL without a record in a new tab.
   readonly newTab: () => Promise<void>;
+  // "All workflows…": it opens the dialog of records.
+  readonly all: () => Promise<void>;
+  // "All versions…": it opens the dialog of records with the open record's
+  // versions shown.
+  readonly allVersions: () => Promise<void>;
 }
 
 // How many records the workflows menu holds, and how many versions the
@@ -90,11 +92,11 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 
 // The workflows menu, named after the open record, or "Untitled workflow"
 // where no record holds the board. It holds the ten records of the latest
-// saves, each of which opens its record in place, then "New workflow" and "New
-// in a new tab". Until the listing comes, and where it fails, it holds those
-// two rows alone. Under the load lock, a status with the same text takes its
-// place, since all but its last row open a board, and that row leaves the
-// app's opening board.
+// saves, each of which opens its record in place, then "All workflows…", "New
+// workflow" and "New in a new tab". Until the listing comes, and where it
+// fails, it holds those three rows alone. Under the load lock, a status with
+// the same text takes its place, since its rows open a board or the dialog's
+// Load, or leave the app's opening board.
 function workflows(view: View, actions: Actions): StorageControl {
   const label = view.open === undefined ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
   if (view.lock) return { kind: "status", id: "workflows", text: label };
@@ -115,6 +117,7 @@ function workflows(view: View, actions: Actions): StorageControl {
     label,
     items: [
       ...records,
+      { kind: "button", id: "all", label: "All workflows…", run: actions.all },
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab },
     ],
@@ -150,33 +153,37 @@ function saveMenu(view: View, actions: Actions): StorageControl {
     { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
     { kind: "button", id: "download", label: "Download", run: actions.download },
   ];
-  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if (view.versioning) items.push(versionHistory(open, view, actions));
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 
 // The version history: the last three versions of the open record, each
 // labeled with how long ago it was saved and with the time of the save as its
-// tooltip, each of which opens its version. The open version is marked
-// "(Current)" and greyed out, since it opens nothing. Until the versions come,
-// the menu holds the open version alone.
+// tooltip, each of which opens its version, then "All versions…". The open
+// version is marked "(Current)" and greyed out, since it opens nothing. Until
+// the versions come, the menu holds the open version alone before "All
+// versions…". Under the load lock, the menu holds "All versions…" alone.
 function versionHistory(open: OpenVersion, view: View, actions: Actions): StorageControl {
-  const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
+  const versions = view.lock ? [] : (view.versions ?? [{ version: open.version, saved: open.saved }]);
   return {
     kind: "menu",
     id: "versions",
     label: "Version history",
-    items: versions.slice(0, VERSIONS).map((version, i): StorageControl => {
-      const current = version.version === open.version;
-      const when = ago(version.saved, view.now);
-      return {
-        kind: "button",
-        id: `version-${String(i + 1)}`,
-        label: current ? `${when} (Current)` : when,
-        ...tooltip(savedAt(version.saved, view.now)),
-        disabled: current || view.busy !== undefined,
-        run: () => actions.open(open.owner, open.key, version.version),
-      };
-    }),
+    items: [
+      ...versions.slice(0, VERSIONS).map((version, i): StorageControl => {
+        const current = version.version === open.version;
+        const when = ago(version.saved, view.now);
+        return {
+          kind: "button",
+          id: `version-${String(i + 1)}`,
+          label: current ? `${when} (Current)` : when,
+          ...tooltip(savedAt(version.saved, view.now)),
+          disabled: current || view.busy !== undefined,
+          run: () => actions.open(open.owner, open.key, version.version),
+        };
+      }),
+      { kind: "button", id: "all-versions", label: "All versions…", run: actions.allVersions },
+    ],
   };
 }
 
