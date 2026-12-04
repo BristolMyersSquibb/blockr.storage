@@ -306,7 +306,8 @@ find_record <- function(board, owner, key) {
 
   versions <- latest_first(board, key)
 
-  if (!nrow(versions) || !holds_record(board, key, versions$version[1L])) {
+  if (!nrow(versions) ||
+        is.null(record_meta(board, key, versions$version[1L]))) {
     storage_fail(
       "not_found",
       "The pin ", key, " holds no workflow that blockr.storage can open."
@@ -345,11 +346,6 @@ latest_first <- function(board, key) {
   changed <- file.mtime(file.path(board$path, key, versions$version))
 
   versions[order(versions$created, changed, decreasing = TRUE), ]
-}
-
-# Whether the version of the pin `key` carries the record tag.
-holds_record <- function(board, key, version) {
-  not_null(record_meta(board, key, version))
 }
 
 # The metadata of the version of the pin `key`, or `NULL` if the version does
