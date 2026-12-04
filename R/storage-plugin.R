@@ -99,6 +99,9 @@
 #' So a pin whose latest version lacks that tag is no record, and reading it
 #' fails with `not_found`, with a message that says that the pin holds no
 #' workflow that blockr.storage can open.
+#' Reading an earlier version that lacks the tag fails in the same way.
+#' Such a version is one that blockr.session saved before a deployment
+#' converted the record, since the conversion adds a version.
 #'
 #' The user under whom R runs, as [Sys.info()] gives it, owns every record in
 #' the folder, and may add versions to each.
