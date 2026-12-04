@@ -209,7 +209,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       reached = true;
       if (asked.status === "fulfilled" && asked.value.api !== API_VERSION) {
         reachNone({ missing: "api", api: asked.value.api });
-        notice("capabilities", { severity: "error", code: "unsupported_api", message: otherApi(asked.value.api) });
+        notice("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(asked.value.api) });
         notice("user");
         return;
       }

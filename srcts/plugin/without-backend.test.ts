@@ -336,7 +336,7 @@ describe("a backend that speaks another version of the storage API", () => {
     });
 
     const message = "The storage service speaks version 2 of the storage API, but this app speaks version 1.";
-    expect(notices(s)).toEqual([{ code: "unsupported_api", message, severity: "error" }]);
+    expect(notices(s)).toEqual([{ code: "api_mismatch", message, severity: "error" }]);
     expect(shape(s.controls())).toEqual([
       { kind: "button", id: "new", label: "New workflow", disabled: false },
       { kind: "button", id: "open", label: "Open", tooltip: "Open a workflow from a file", disabled: false },

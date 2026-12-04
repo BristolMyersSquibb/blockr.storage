@@ -544,7 +544,7 @@ function recordStorage(options = {}) {
       reached = true;
       if (asked2.status === "fulfilled" && asked2.value.api !== API_VERSION) {
         reachNone({ missing: "api", api: asked2.value.api });
-        notice("capabilities", { severity: "error", code: "unsupported_api", message: otherApi(asked2.value.api) });
+        notice("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(asked2.value.api) });
         notice("user");
         return;
       }

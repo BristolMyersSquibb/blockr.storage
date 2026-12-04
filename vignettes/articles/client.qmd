@@ -314,7 +314,7 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 | `no_changes` | Message | "No changes to save". |
 | `board_open_failed` | Error | A record whose version the backend could not read, or a file that Open could not read, with the failure's message. |
 | `board_save_failed` | Error | A Save that could not download a file, since the store could not write the board's text or the browser could not start the download, with the failure's message. |
-| `unsupported_api` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
+| `api_mismatch` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
 | The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. |
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
