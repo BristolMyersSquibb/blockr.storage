@@ -345,9 +345,10 @@
 <ol type="1">
 <li>The plugin’s <code>storage.load()</code> sends the request <code>backend</code>, which core lets through before any board is open, and resolves at once. Core then opens the board that R sent.</li>
 <li>Once R replies, the plugin makes the client of the storage API from the reply.</li>
-<li>The plugin asks the backend’s <code>capabilities</code> and <code>user</code>, and lists the records. As each reply comes, the plugin calls back through <code>subscribe()</code>, and the frontend draws the controls again.</li>
+<li>The plugin asks the backend’s <code>capabilities</code> and <code>user</code>.</li>
+<li>Once both replies have come, the plugin lists the records. As each reply comes, the plugin calls back through <code>subscribe()</code>, and the frontend draws the controls again.</li>
 </ol>
-<p>Under the load lock, core calls no <code>storage.load()</code>, so the plugin sends <code>backend</code> as its <code>start</code> first runs. Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens. Until a client exists, Save is greyed out.</p>
+<p>Under the load lock, core calls no <code>storage.load()</code>, so the plugin sends <code>backend</code> as its <code>start</code> first runs. Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens. Until the backend has answered <code>capabilities</code> and <code>user</code>, Save is greyed out, since the capabilities say whether the backend saves records.</p>
 </section><section class="level3"><h3 id="the-controls">The controls<a class="anchor" aria-label="anchor" href="#the-controls"></a>
 </h3>
 <p>The controls are those of today’s piece of the navbar, in today’s order, each one of core’s three kinds. They call a record a workflow, as today’s do.</p>
@@ -387,6 +388,7 @@
 </table>
 <p>A record of another user shows the owner before the key, as <code>jane/q3-cohorts</code>. The rows of the version history mark the open version “(Current)”, and grey it out. Save and “Save as new workflow…” carry the shortcuts <code>Mod+S</code> and <code>Mod+Shift+S</code>, which every frontend binds. The plugin’s <code>subscribe()</code> calls back each minute, so that the save status says how long ago anew.</p>
 <p>Under the load lock, the controls leave out what opens a board. A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.</p>
+<p>If the plugin does not use the backend, the workflows menu lists no records, and Save is greyed out (<a href="#a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use</a>). If the backend saves nothing, Save and “Save as new workflow…” are greyed out (<a href="#a-backend-that-saves-nothing">A backend that saves nothing</a>).</p>
 </section><section class="level3"><h3 id="saving">Saving<a class="anchor" aria-label="anchor" href="#saving"></a>
 </h3>
 <p>Save takes these steps:</p>
@@ -418,6 +420,18 @@
 <p>A record that does not open leaves the board as it was. Where the backend fails, the plugin tells the user why. Where the store refuses the board, core does.</p>
 <p>“New workflow” opens the board that R sent, through <code>core.store.open()</code> given no text, and drops the record. Opening a board drops the requests that R still holds, so New waits for R’s reply to <code>backend</code> first. “New in a new tab” opens the page’s URL in a new tab, without the query parameters <code>id</code>, <code>user</code> and <code>version</code>. It opens the tab before it awaits anything, since a browser opens a tab only within the user’s click. A board that opens without the plugin’s call, as where another plugin calls <code>core.store.open()</code>, holds no record, so the plugin drops the record then too.</p>
 <p>Download gives the open version as the backend stores it, in a file named after the key, as <code>sales-review.json</code>.</p>
+</section><section class="level3"><h3 id="a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use<a class="anchor" aria-label="anchor" href="#a-backend-that-the-plugin-does-not-use"></a>
+</h3>
+<p>The plugin does not use the backend that R’s reply names in two cases:</p>
+<ul>
+<li>The backend’s <code>capabilities</code> give in <code>api</code> another version of the storage API than the one that the client speaks, <code>API_VERSION</code>. An error of the code <code>api_mismatch</code> names both versions.</li>
+<li>A service refuses <code>user</code> with <code>unauthorized</code> as the plugin starts. An error with the service’s code and message says so.</li>
+</ul>
+<p>Both are faults of the deployment: the service and the app are out of step, or the sign-in that guards the app does not reach the service. So the plugin does not save and open files in the backend’s place, as core’s own Save and Open do. It lists no records, and Save is greyed out, as if the request <code>backend</code> had failed. As the next board opens, the plugin sends the request again, and so tells the user again after core has withdrawn the error.</p>
+<p>R never replies that there is no backend. If R cannot reach Connect’s pins with the visitor’s key, the request <code>backend</code> fails instead (<a href="#the-visitors-key">The visitor’s key</a>).</p>
+</section><section class="level3"><h3 id="a-backend-that-saves-nothing">A backend that saves nothing<a class="anchor" aria-label="anchor" href="#a-backend-that-saves-nothing"></a>
+</h3>
+<p>If the backend’s capability <code>saving</code> is false, as on Connect for a visitor with the Viewer role, the controls list and open records as with a backend. Save and “Save as new workflow…” are greyed out, and the save status reads “Read-only”. Its tooltip says that the user may open workflows here but not save them.</p>
 </section><section class="level3"><h3 id="notifications">Notifications<a class="anchor" aria-label="anchor" href="#notifications"></a>
 </h3>
 <p>The plugin raises its notifications through <code>core.notifications.notify()</code>, and the frontend shows them as toasts:</p>
@@ -449,6 +463,11 @@
 <td>A record whose version the backend could not read, with the failure’s message.</td>
 </tr>
 <tr class="even">
+<td><code>api_mismatch</code></td>
+<td>Error</td>
+<td>A backend that speaks another version of the storage API than the client, naming both versions.</td>
+</tr>
+<tr class="odd">
 <td>The failure’s code, such as <code>forbidden</code> or <code>failed</code>
 </td>
 <td>Error</td>
@@ -478,9 +497,9 @@
 <li>
 <strong>Data:</strong> what outlives the opening of a board (<a href="#record-storage">Record storage</a>).</li>
 <li>
-<strong>Calls:</strong> the client of the storage API, the key chooser, and <code>CoreApi</code>: <code>request()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.open()</code> and <code>notifications.notify()</code>.</li>
+<strong>Calls:</strong> the client of the storage API, the key chooser, <code>CoreApi</code>, and <code>download()</code> of <code>@blockr/core/util</code>. It calls these members of <code>CoreApi</code>: <code>request()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.open()</code>, <code>notifications.notify()</code> and <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">log()</a></code>.</li>
 <li>
-<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts" class="external-link"><code>labels.test.ts</code></a> and <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> cover the text of the controls, R’s reply to <code>backend</code>, and the URL of “New in a new tab”.</li>
+<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts" class="external-link"><code>without-backend.test.ts</code></a> covers a backend that the plugin does not use, in each case, and one that saves nothing. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts" class="external-link"><code>labels.test.ts</code></a> and <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> cover the text of the controls, R’s reply to <code>backend</code>, and the URL of “New in a new tab”.</li>
 </ul></section><section class="level3"><h3 id="the-key-chooser">The key chooser<a class="anchor" aria-label="anchor" href="#the-key-chooser"></a>
 </h3>
 <ul>

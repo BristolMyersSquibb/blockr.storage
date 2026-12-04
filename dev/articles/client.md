@@ -372,14 +372,17 @@ module calls it once.
     Core then opens the board that R sent.
 2.  Once R replies, the plugin makes the client of the storage API from
     the reply.
-3.  The plugin asks the backend’s `capabilities` and `user`, and lists
-    the records. As each reply comes, the plugin calls back through
-    `subscribe()`, and the frontend draws the controls again.
+3.  The plugin asks the backend’s `capabilities` and `user`.
+4.  Once both replies have come, the plugin lists the records. As each
+    reply comes, the plugin calls back through `subscribe()`, and the
+    frontend draws the controls again.
 
 Under the load lock, core calls no `storage.load()`, so the plugin sends
 `backend` as its `start` first runs. Where the request fails, core tells
 the user why, and the plugin sends the request again as the next board
-opens. Until a client exists, Save is greyed out.
+opens. Until the backend has answered `capabilities` and `user`, Save is
+greyed out, since the capabilities say whether the backend saves
+records.
 
 ### The controls
 
@@ -404,6 +407,12 @@ says how long ago anew.
 Under the load lock, the controls leave out what opens a board. A status
 in the place of the workflows menu names the record, under the same id,
 and the Save menu holds no version history.
+
+If the plugin does not use the backend, the workflows menu lists no
+records, and Save is greyed out ([A backend that the plugin does not
+use](#a-backend-that-the-plugin-does-not-use)). If the backend saves
+nothing, Save and “Save as new workflow…” are greyed out ([A backend
+that saves nothing](#a-backend-that-saves-nothing)).
 
 ### Saving
 
@@ -478,6 +487,36 @@ record then too.
 Download gives the open version as the backend stores it, in a file
 named after the key, as `sales-review.json`.
 
+### A backend that the plugin does not use
+
+The plugin does not use the backend that R’s reply names in two cases:
+
+- The backend’s `capabilities` give in `api` another version of the
+  storage API than the one that the client speaks, `API_VERSION`. An
+  error of the code `api_mismatch` names both versions.
+- A service refuses `user` with `unauthorized` as the plugin starts. An
+  error with the service’s code and message says so.
+
+Both are faults of the deployment: the service and the app are out of
+step, or the sign-in that guards the app does not reach the service. So
+the plugin does not save and open files in the backend’s place, as
+core’s own Save and Open do. It lists no records, and Save is greyed
+out, as if the request `backend` had failed. As the next board opens,
+the plugin sends the request again, and so tells the user again after
+core has withdrawn the error.
+
+R never replies that there is no backend. If R cannot reach Connect’s
+pins with the visitor’s key, the request `backend` fails instead ([The
+visitor’s key](#the-visitors-key)).
+
+### A backend that saves nothing
+
+If the backend’s capability `saving` is false, as on Connect for a
+visitor with the Viewer role, the controls list and open records as with
+a backend. Save and “Save as new workflow…” are greyed out, and the save
+status reads “Read-only”. Its tooltip says that the user may open
+workflows here but not save them.
+
 ### Notifications
 
 The plugin raises its notifications through
@@ -488,6 +527,7 @@ The plugin raises its notifications through
 | `saved` | Message | “Saved workflow” with the record, after a save that worked. |
 | `no_changes` | Message | “No changes to save”. |
 | `board_open_failed` | Error | A record whose version the backend could not read, with the failure’s message. |
+| `api_mismatch` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
 | The failure’s code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure’s message. |
 
 Each notification holds until the plugin next does the same, such as the
@@ -513,9 +553,11 @@ opens. A failure that the key chooser shows raises no notification.
   which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record
   storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, and
+- **Calls:** the client of the storage API, the key chooser, `CoreApi`,
+  and `download()` of `@blockr/core/util`. It calls these members of
   `CoreApi`: `request()`, `store.board()`, `store.save()`,
-  `store.open()` and `notifications.notify()`.
+  `store.open()`, `notifications.notify()` and
+  [`log()`](https://rdrr.io/r/base/Log.html).
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in
   memory in the place of the client’s. A stand-in for the key chooser
@@ -526,6 +568,9 @@ opens. A failure that the key chooser shows raises no notification.
   covers Save, the key chooser’s part in it and “Save as new workflow…”.
   [`opening.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts)
   covers opening, New and Download.
+  [`without-backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts)
+  covers a backend that the plugin does not use, in each case, and one
+  that saves nothing.
   [`labels.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts)
   and
   [`backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts)

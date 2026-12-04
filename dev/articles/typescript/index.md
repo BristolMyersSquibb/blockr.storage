@@ -19,7 +19,7 @@ snake_case.
 
 | Page | Description |
 |----|----|
-| [Storage client](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Storage-client.md) | The client of the storage API, which the plugin makes from R’s reply to its request `backend`, and the error with which its methods reject. |
+| [Storage client](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Storage-client.md) | The client of the storage API, which the plugin makes from R’s reply to its request `backend`, the version of the storage API that it speaks, and the error with which its methods reject. |
 
 ### Args and replies
 
