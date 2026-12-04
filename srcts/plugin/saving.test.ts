@@ -78,6 +78,7 @@ function latest(s: Started, owner: string, key: string): string | undefined {
 describe("a first save", () => {
   test("asks for a key, starting from the key that suggest_key makes from the board's name, and creates the record", async () => {
     const s = await started({ records: seeded() });
+    const name = s.stub.core.store.board().name;
 
     const saving = s.run("save-menu", "save");
     const { choice } = s.chooser.last();
@@ -88,7 +89,7 @@ describe("a first save", () => {
     await saving;
     await s.settle();
 
-    expect(latestVersion(s, "jane", "iris-review")).toMatchObject({ name: "Iris review", board: s.stub.core.store.save() });
+    expect(latestVersion(s, "jane", "iris-review")).toMatchObject({ name, board: s.stub.core.store.save() });
     expect(s.control("workflows")).toMatchObject({ label: "iris-review" });
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Just now", tooltip: "Saved at 09:24" });
     expect(s.control("save-menu", "versions", "version-1")).toMatchObject({ label: "Just now (Current)", disabled: true });
@@ -98,7 +99,7 @@ describe("a first save", () => {
     await s.settle();
 
     expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Iris review", tooltip: "iris-review · Saved just now" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: name, tooltip: "iris-review · Saved just now" });
   });
 
   test("says where the user holds a record of the key, as the listing gives it", async () => {
