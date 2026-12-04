@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "happy-dom",
-    include: ["srcts/**/*.test.ts"],
+    include: ["srcts/**/*.test.{ts,tsx}"],
     // A test fails where it prints an error or a warning that it does not set
     // off on purpose, through blockr.ui's setup.
     setupFiles: ["@blockr/ui/stubs/setup"],
@@ -28,7 +28,7 @@ export default defineConfig({
       enabled: true,
       provider: "istanbul",
       reporter: ["text", "lcov"],
-      include: ["srcts/**/*.ts"],
+      include: ["srcts/**/*.{ts,tsx}"],
       exclude: ["srcts/build/**", "srcts/api/**"],
     },
   },

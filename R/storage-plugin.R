@@ -13,6 +13,20 @@
 #' The plugin keeps no state in the board, so the constructor takes no
 #' arguments.
 #'
+#' The package lists the class in the `._BLOCKR_MODULES_` that it exports,
+#' with its name, "Record storage", and its module, `js/record-storage.js` (see
+#' [blockr.core::read_blocks_yml()]).
+#' So [blockr.core::available_plugins()] gives the class wherever blockr.storage
+#' is installed, and every app there saves through it, in place of core's
+#' storage plugin.
+#' A script that keeps core's storage plugin leaves blockr.storage's out of the
+#' rows that it passes to [blockr.core::serve()] in `plugins`, as in
+#' `subset(available_plugins(), package != "blockr.storage")`.
+#' The module gives the plugin's storage controls, which every frontend draws:
+#' the workflows menu, which opens records and starts a new board, the save
+#' status, the Save menu and, for a user who signed in to the backend, an
+#' avatar.
+#'
 #' The plugin reaches every backend through the storage API, whose description
 #' ships with the package as `storage-api.json`.
 #' A deployment's own service speaks the API over HTTP, and so does R, which
@@ -182,6 +196,20 @@ new_record_storage_plugin <- function() {
     c("record_storage_plugin", "storage_plugin")
   )
 }
+
+#' @rdname new_record_storage_plugin
+#' @format NULL
+#' @usage NULL
+#' @export
+._BLOCKR_MODULES_ <- list(
+  plugins = list(
+    new_record_storage_plugin = list(
+      id = "record_storage_plugin",
+      name = "Record storage",
+      module = "js/record-storage.js"
+    )
+  )
+)
 
 #' @rdname new_record_storage_plugin
 #' @export

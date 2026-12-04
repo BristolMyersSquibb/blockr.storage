@@ -3,7 +3,8 @@
   // browser. It is written against the types that blockr.core ships, which
   // each npm script installs first, as @blockr/core, and against the types of
   // the storage API, which each npm script has Hey API write first, into
-  // srcts/api.
+  // srcts/api. The key chooser draws with React, whose JSX goes to
+  // react/jsx-runtime, which the page's import map names.
   "compilerOptions": {
     "target": "es2022",
     "lib": ["es2022", "dom", "dom.iterable"],
@@ -20,8 +21,9 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "jsx": "react-jsx",
     "tsBuildInfoFile": "node_modules/.tmp/tsconfig.client.tsbuildinfo"
   },
   "include": ["srcts"],
-  "exclude": ["srcts/build", "srcts/**/*.test.ts"]
+  "exclude": ["srcts/build", "srcts/**/*.test.ts", "srcts/**/*.test.tsx"]
 }

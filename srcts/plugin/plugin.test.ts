@@ -1,0 +1,373 @@
+// Record storage on blockr.core's CoreApi for tests, as it starts and as it
+// draws its controls: it sends the request backend once, makes the client from
+// R's reply, asks the backend's capabilities and user, lists the records, and
+// gives the controls of today's piece of the navbar, in today's order
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls).
+// The backend is one in memory, whose user is jane. It keeps jane's
+// sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
+// saved an hour ago, which jane may open but not save to.
+
+import type { Json, StorageControl } from "@blockr/core";
+import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { before, boardText, ENDPOINT, started, stopAll } from "../testing/index.ts";
+import type { StoredRecord } from "../testing/index.ts";
+import { StorageError } from "../client/index.ts";
+import type { ListRecordsReply } from "../client/index.ts";
+import { recordStorage } from "./index.ts";
+
+afterEach(() => {
+  stopAll();
+});
+
+// The records that the backend keeps as each test starts.
+function seeded(): StoredRecord[] {
+  return [
+    {
+      owner: "jane",
+      key: "sales-review",
+      writable: true,
+      versions: [
+        { version: "7", saved: before(300), board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+      ],
+    },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+  ];
+}
+
+// The controls as plain data, with each run() left out, for an overview.
+function shape(controls: readonly StorageControl[]): unknown[] {
+  return controls.map((control) => {
+    if (control.kind === "menu") return { ...control, items: shape(control.items) };
+    if (control.kind === "button") return Object.fromEntries(Object.entries(control).filter(([name]) => name !== "run"));
+    return control;
+  });
+}
+
+// A promise and what resolves it.
+function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("starting", () => {
+  test("sends the request backend once, as its load() runs, and has core open the board that R sent", async () => {
+    const { stub } = await started({ records: seeded() });
+
+    const requests = stub.sent.filter((request) => request.kind === "request");
+    expect(requests).toEqual([expect.objectContaining({ type: "plugin", name: "backend", args: {} })]);
+    expect(stub.core.store.board().name).toBe("Iris review");
+  });
+
+  test("makes the client from R's reply, and asks the backend's capabilities and user and the listing", async () => {
+    const made: unknown[] = [];
+    const calls: string[] = [];
+    await started({
+      records: seeded(),
+      client: (backend) => {
+        made.push("client");
+        return new Proxy(backend.client, {
+          get(target, name, receiver) {
+            const method: unknown = Reflect.get(target, name, receiver);
+            if (typeof method !== "function") return method;
+            return (...args: unknown[]): unknown => {
+              calls.push(String(name));
+              return Reflect.apply(method, target, args);
+            };
+          },
+        });
+      },
+    });
+
+    expect(made).toEqual(["client"]);
+    expect(calls).toEqual(["capabilities", "user", "listRecords"]);
+  });
+
+  test("gives the controls of no record, with Save greyed out, until R replies", async () => {
+    const reply = deferred<Json>();
+    const { control, settle } = await started({ records: seeded(), backend: () => reply.promise, wait: false });
+
+    expect(shape([control("workflows")])).toEqual([
+      {
+        kind: "menu",
+        id: "workflows",
+        label: "Untitled workflow",
+        items: [
+          { kind: "button", id: "new", label: "New workflow", disabled: false },
+          { kind: "button", id: "new-tab", label: "New in a new tab" },
+        ],
+      },
+    ]);
+    expect(control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: true });
+
+    reply.resolve({ backend: ["folder"], url: [ENDPOINT] });
+    await settle();
+
+    expect(control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: false });
+    expect(control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+  });
+
+  test("under the load lock, sends the request as its start runs, since core calls no load()", async () => {
+    const { stub, control } = await started({ records: seeded(), load: true });
+
+    const requests = stub.sent.filter((request) => request.kind === "request");
+    expect(requests).toEqual([expect.objectContaining({ type: "plugin", name: "backend" })]);
+    expect(control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: false });
+  });
+
+  test("sends the request again as the next board opens, where it failed, and saves nothing meanwhile", async () => {
+    const warned = expectedWarnings(/The request backend failed/);
+    let replies = 0;
+    const { stub, control, run, settle } = await started({
+      records: seeded(),
+      backend: () => {
+        replies += 1;
+        if (replies === 1) throw new Error("R could not reach the folder.");
+        return { backend: ["folder"], url: [ENDPOINT] };
+      },
+    });
+
+    expect(replies).toBe(1);
+    expect(warned).toEqual([expect.stringContaining("R could not reach the folder.")]);
+    expect(stub.core.notifications.get().map((n) => n.message)).toEqual([expect.stringContaining("R could not reach the folder.")]);
+    expect(control("save-menu", "save")).toMatchObject({ disabled: true });
+
+    await run("workflows", "new");
+    await settle();
+
+    expect(replies).toBe(2);
+    expect(control("save-menu", "save")).toMatchObject({ disabled: false });
+  });
+
+  test("logs a reply that names no backend that it reaches, and makes no client", async () => {
+    const errors = expectedErrors(/names no backend that the plugin reaches/);
+    const { stub, control } = await started({ records: seeded(), backend: { backend: ["none"], missing: ["sign_in"] } });
+
+    expect(errors).toHaveLength(1);
+
+    expect(stub.logged).toContainEqual(expect.objectContaining({ level: "error", package: "blockr.storage", message: expect.stringContaining('names no backend that the plugin reaches') as unknown }));
+    expect(control("save-menu", "save")).toMatchObject({ disabled: true });
+  });
+});
+
+describe("the controls", () => {
+  test("are the workflows menu, the save status and the Save menu, for a board that no record holds", async () => {
+    const { controls } = await started({ records: seeded() });
+
+    expect(shape(controls())).toEqual([
+      {
+        kind: "menu",
+        id: "workflows",
+        label: "Untitled workflow",
+        items: [
+          { kind: "button", id: "open-1", label: "sales-review", tooltip: "Saved 5 mins ago", disabled: false },
+          { kind: "button", id: "open-2", label: "john/q3-cohorts", tooltip: "Saved 1 hour ago", disabled: false },
+          { kind: "button", id: "new", label: "New workflow", disabled: false },
+          { kind: "button", id: "new-tab", label: "New in a new tab" },
+        ],
+      },
+      { kind: "status", id: "status", text: "Not saved" },
+      {
+        kind: "menu",
+        id: "save-menu",
+        label: "Save",
+        items: [{ kind: "button", id: "save", label: "Save…", shortcut: "Mod+S", disabled: false }],
+      },
+    ]);
+  });
+
+  test("name the open record, and give Save, Save as, Download and the version history once it opened", async () => {
+    const { control, controls, run, settle } = await started({ records: seeded() });
+
+    await run("workflows", "open-1");
+    await settle();
+
+    expect(control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(shape(controls().slice(1))).toEqual([
+      { kind: "status", id: "status", text: "5 mins ago", tooltip: "Saved at 09:19" },
+      {
+        kind: "menu",
+        id: "save-menu",
+        label: "Save",
+        items: [
+          { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: false },
+          { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: false },
+          { kind: "button", id: "download", label: "Download" },
+          {
+            kind: "menu",
+            id: "versions",
+            label: "Version history",
+            items: [
+              { kind: "button", id: "version-1", label: "5 mins ago (Current)", tooltip: "Saved at 09:19", disabled: true },
+              { kind: "button", id: "version-2", label: "2 days ago", tooltip: "Saved at 09:24 on Nov 04, 2026", disabled: false },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("put the owner before the key of a record that another user owns, in the menu's name too", async () => {
+    const { control, run, settle } = await started({ records: seeded() });
+
+    await run("workflows", "open-2");
+    await settle();
+
+    expect(control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+  });
+
+  test("hold the ten records of the latest saves", async () => {
+    const records: StoredRecord[] = Array.from({ length: 12 }, (_, i) => ({
+      owner: "jane",
+      key: `board-${String(i + 1)}`,
+      writable: true,
+      versions: [{ version: "1", saved: before((i + 1) * 60), board: boardText(`Board ${String(i + 1)}`) }],
+    }));
+    const { control } = await started({ records });
+
+    const menu = control("workflows");
+    if (menu.kind !== "menu") throw new Error("The workflows menu is no menu.");
+    expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "new", "new-tab"]);
+    expect(menu.items.slice(0, 10).map((item) => ("label" in item ? item.label : ""))).toEqual(Array.from({ length: 10 }, (_, i) => `board-${String(i + 1)}`));
+  });
+
+  test("hold New and New in a new tab alone where the listing fails, with a notification of why", async () => {
+    const { control, stub } = await started({
+      records: seeded(),
+      client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new Error("The folder could not be read.")) }),
+    });
+
+    const menu = control("workflows");
+    expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["new", "new-tab"]);
+    expect(stub.core.notifications.get()).toEqual([
+      expect.objectContaining({ severity: "error", message: "The folder could not be read.", source: expect.objectContaining({ code: "failed" }) as unknown }),
+    ]);
+  });
+
+  test("tell the user why the backend's capabilities and user failed, and put the owner before every key while no user is known", async () => {
+    const s = await started({
+      records: seeded(),
+      client: (backend) => ({
+        ...backend.client,
+        capabilities: () => Promise.reject(new StorageError("failed", "The capabilities could not be read.")),
+        user: () => Promise.reject(new StorageError("unauthorized", "Nobody is signed in.")),
+      }),
+    });
+
+    expect(s.stub.core.notifications.get().map((n) => [n.source.kind === "module" ? n.source.code : "", n.message])).toEqual([
+      ["failed", "The capabilities could not be read."],
+      ["unauthorized", "Nobody is signed in."],
+    ]);
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "jane/sales-review" });
+
+    void s.run("save-menu", "save");
+    expect(s.chooser.last().choice.taken("sales-review")).toBe(false);
+  });
+
+  test("keep the listing of the latest call, whatever order the replies come in", async () => {
+    const first = deferred<ListRecordsReply>();
+    let calls = 0;
+    const s = await started({
+      records: seeded(),
+      client: (backend) => ({
+        ...backend.client,
+        listRecords: () => {
+          calls += 1;
+          return calls === 1 ? first.promise : backend.client.listRecords();
+        },
+      }),
+    });
+
+    const saving = s.run("save-menu", "save");
+    await s.chooser.pick("iris-review");
+    await saving;
+    await s.settle();
+    first.resolve({ records: [] });
+    await s.settle();
+
+    expect(calls).toBe(2);
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "iris-review" });
+  });
+
+  test("leave out the version history where the backend keeps no versions", async () => {
+    const { has, run, settle } = await started({
+      records: seeded(),
+      client: (backend) => ({
+        ...backend.client,
+        capabilities: () => Promise.resolve({ api: 1, saving: true, versioning: false, sharing: false, visibility: false, user_discovery: false, group_discovery: false }),
+      }),
+    });
+
+    await run("workflows", "open-1");
+    await settle();
+
+    expect(has("save-menu", "download")).toBe(true);
+    expect(has("save-menu", "versions")).toBe(false);
+  });
+
+  test("follow the avatar with the initials of a user who signed in to a service, with the user's name as its tooltip", async () => {
+    const { controls } = await started({ records: seeded(), backend: { backend: ["service"], url: ["https://example.com/storage"] } });
+
+    expect(controls().at(-1)).toEqual({ kind: "status", id: "avatar", text: "JD", tooltip: "Jane Doe" });
+  });
+
+  test("give an avatar on Connect, and none in the folder backend or for a user without a name", async () => {
+    const connect = await started({ records: seeded(), backend: { backend: ["connect"], url: [ENDPOINT] } });
+    expect(connect.has("avatar")).toBe(true);
+    stopAll();
+
+    const folder = await started({ records: seeded() });
+    expect(folder.has("avatar")).toBe(false);
+    stopAll();
+
+    const nameless = await started({ records: seeded(), backend: { backend: ["service"], url: ["https://example.com/storage"] }, user: { owner: "jane", name: "" } });
+    expect(nameless.has("avatar")).toBe(false);
+  });
+
+  test("leave out under the load lock what opens a board: a status names the record, and no version history shows", async () => {
+    const { chooser, control, controls, has, run, settle } = await started({ records: seeded(), load: true });
+
+    expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "Untitled workflow" });
+
+    const saving = run("save-menu", "save");
+    await chooser.pick("fixed-board");
+    await saving;
+    await settle();
+
+    expect(controls().map((item) => item.id)).toEqual(["workflows", "status", "save-menu"]);
+    expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "fixed-board" });
+    expect(has("save-menu", "download")).toBe(true);
+    expect(has("save-menu", "versions")).toBe(false);
+  });
+
+  test("call back each minute while a frontend listens, so that the save status says how long ago anew", () => {
+    vi.useFakeTimers();
+    try {
+      const { storage } = recordStorage();
+      const listener = vi.fn();
+      const stop = storage.subscribe?.(listener);
+
+      vi.advanceTimersByTime(60_000);
+      expect(listener).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(120_000);
+      expect(listener).toHaveBeenCalledTimes(3);
+
+      const other = vi.fn();
+      const stopOther = storage.subscribe?.(other);
+      stop?.();
+      vi.advanceTimersByTime(60_000);
+      expect(listener).toHaveBeenCalledTimes(3);
+      expect(other).toHaveBeenCalledTimes(1);
+
+      stopOther?.();
+      vi.advanceTimersByTime(60_000);
+      expect(other).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

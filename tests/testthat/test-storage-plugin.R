@@ -14,6 +14,34 @@ test_that("the plugin is a storage plugin of its own class, without state", {
   expect_length(plugin_state(plugin), 0L)
 })
 
+test_that("the package lists the class with its name and module", {
+
+  expect_identical(
+    ._BLOCKR_MODULES_[["plugins"]],
+    list(
+      new_record_storage_plugin = list(
+        id = "record_storage_plugin",
+        name = "Record storage",
+        module = "js/record-storage.js"
+      )
+    )
+  )
+
+  expect_true(
+    nzchar(system.file("js/record-storage.js", package = "blockr.storage"))
+  )
+})
+
+test_that("core finds the plugin's class in the package's listing", {
+
+  plugins <- available_plugins()
+
+  expect_identical(
+    plugins[plugins[["package"]] == "blockr.storage", "id"],
+    "record_storage_plugin"
+  )
+})
+
 test_that("backend registers the endpoint of a folder board, and names it", {
 
   local_storage_options(pins = pins::board_folder(withr::local_tempdir()))
