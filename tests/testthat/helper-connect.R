@@ -377,9 +377,10 @@ recording_check <- function(reply, status, what) {
   reply
 }
 
-# The content item to which recording deploys the API of connect-api/, which
-# makes the calls that R makes on Connect from inside Connect, since only
-# content that runs there can exchange a visitor's session token for a key.
+# The content item to which recording deploys the plumber API of
+# connect-api/, which makes the calls that R makes on Connect from inside
+# Connect, since only content that runs there can exchange a visitor's session
+# token for a key.
 # Recording deploys it once for each run of the tests, and deletes it as the
 # run ends.
 recording_api <- local({
@@ -405,8 +406,8 @@ recording_api <- local({
   }
 })
 
-# Deploys the Python API of the folder `dir` as a new content item, which only
-# its owner may open, and gives the item's GUID once the API runs.
+# Deploys the plumber API of the folder `dir` as a new content item, which
+# only its owner may open, and gives the item's GUID once the API runs.
 recording_deploy <- function(dir) {
 
   content <- recording_check(
@@ -476,48 +477,21 @@ recording_deploy <- function(dir) {
   guid
 }
 
-# The bundle of the Python API of the folder `dir`, a gzipped tar archive of
-# its files and the manifest that Connect deploys it by, for the newest Python
-# 3 that the server offers.
+# The bundle of the plumber API of the folder `dir`, a gzipped tar archive of
+# its file and the manifest that Connect deploys it by, which rsconnect writes
+# from the packages that the API loads, as the library of the recording R
+# holds them.
 recording_bundle <- function(dir) {
 
-  files <- c("app.py", "requirements.txt")
-
-  pythons <- recording_check(
-    recording_call("GET", "v1", "server_settings", "python"),
-    200L,
-    "list the server's versions of Python"
-  )
-
-  versions <- chr_xtr(pythons$body$installations, "version")
-  versions <- versions[startsWith(versions, "3.")]
-
-  if (!length(versions)) {
-    stop("Recording deploys a Python API, but the server offers no Python 3.",
-         call. = FALSE)
-  }
-
-  manifest <- list(
-    version = 1L,
-    locale = "en_US.UTF-8",
-    metadata = list(appmode = "python-api", entrypoint = "app:app"),
-    python = list(
-      version = as.character(max(numeric_version(versions))),
-      package_manager = list(name = "pip", package_file = "requirements.txt")
-    ),
-    files = set_names(
-      lapply(
-        unname(tools::md5sum(file.path(dir, files))),
-        function(sum) list(checksum = sum)
-      ),
-      files
-    )
-  )
-
   tmp <- withr::local_tempdir()
-  file.copy(file.path(dir, files), tmp)
-  jsonlite::write_json(manifest, file.path(tmp, "manifest.json"),
-                       auto_unbox = TRUE, pretty = TRUE)
+  file.copy(file.path(dir, "plumber.R"), tmp)
+
+  rsconnect::writeManifest(
+    tmp,
+    appPrimaryDoc = "plumber.R",
+    appMode = "api",
+    quiet = TRUE
+  )
 
   tarball <- withr::local_tempfile(
     fileext = ".tar.gz",
@@ -526,7 +500,7 @@ recording_bundle <- function(dir) {
 
   withr::with_dir(
     tmp,
-    utils::tar(tarball, c(files, "manifest.json"), compression = "gzip",
+    utils::tar(tarball, c("plumber.R", "manifest.json"), compression = "gzip",
                tar = "internal")
   )
 
@@ -551,6 +525,8 @@ recording_associate <- function(integrations) {
 
 # Calls the route `route` of the API, on the key `CONNECT_API_KEY_A`, with the
 # query `...`, and gives its JSON.
+# The API gives each of Connect's replies with its status and the text of its
+# JSON, which `recording_text_reply()` reads.
 recording_api_call <- function(route, ...) {
 
   req <- httr2::request(Sys.getenv("CONNECT_SERVER"))
@@ -571,6 +547,16 @@ recording_api_call <- function(route, ...) {
   )
 
   httr2::resp_body_json(httr2::req_perform(req))
+}
+
+# Connect's reply as the API gives it, its status and the text of its JSON, as
+# the fixtures hold it: its status, and its JSON in `body`, or `NULL` where
+# Connect sent none.
+recording_text_reply <- function(reply) {
+  list(
+    status = reply$status,
+    body = if (nzchar(reply$body)) jsonlite::parse_json(reply$body)
+  )
 }
 
 # The GUID of the server's Visitor API Key integration, of the template
@@ -626,15 +612,15 @@ recording_other_integration <- function() {
 
 # The fixtures of Connect's replies to the calls that R makes for the visitor's
 # key, each with its `status` and its JSON in `body`.
-# Where `connect_test_recording` is set, the API of connect-api/ makes each
-# call from inside Connect, on its own key, as R makes it on the app's.
+# Where `connect_test_recording` is set, the plumber API of connect-api/ makes
+# each call from inside Connect, on its own key, as R makes it on the app's.
 
 # Connect's reply to the listing of the app's integrations, where the app has
 # those that `integrations` gives.
 associations_fixture <- function(name, integrations) {
   connect_fixture(name, function() {
     recording_associate(integrations())
-    recording_api_call("associations")
+    recording_text_reply(recording_api_call("associations"))
   })
 }
 
@@ -663,7 +649,7 @@ exchange_fixture <- function(name, integrations, audience = FALSE,
       stop("The key that Connect gave names another user than the visitor.")
     }
 
-    res$exchange
+    recording_text_reply(res$exchange)
   })
 }
 

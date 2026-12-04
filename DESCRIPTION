@@ -27,8 +27,10 @@ Imports:
 Suggests:
     jsonlite,
     knitr,
+    plumber,
     quarto,
     rmarkdown,
+    rsconnect,
     testthat (>= 3.0.0),
     withr
 Remotes:
