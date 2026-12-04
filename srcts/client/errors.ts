@@ -11,6 +11,9 @@ import type { Code } from "../api/index.ts";
  * backend that could not be reached, or that replied with another status or
  * with no JSON of the API, as R does with the status 500 for a fault of its
  * own.
+ * Where the backend replied with the status 401 but with no failure of the
+ * API, the error carries `unauthorized` instead, with a message of the
+ * client's own and no sign-in, since a 401 says that nobody is signed in.
  */
 export class StorageError extends Error {
   /** The name of the error's class, `StorageError`. */

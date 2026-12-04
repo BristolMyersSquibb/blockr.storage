@@ -201,6 +201,7 @@ describe("a service", () => {
     ["the status of one code with the failure of another", 404, JSON.stringify({ error: { code: "forbidden", message: "No." } }), "no failure of the code not_found"],
     ["the status of a code with a failure of a code that the API lacks", 404, JSON.stringify({ error: { code: "gone", message: "Gone." } }), "no failure of the code not_found"],
     ["a failure that gives a sign-in with another code", 403, JSON.stringify({ error: { code: "forbidden", message: "No.", sign_in: "https://example.com" } }), "no failure of the code forbidden"],
+    ["the status 401 with the failure of another code", 401, JSON.stringify({ error: { code: "forbidden", message: "No." } }), "no failure of the code unauthorized"],
     ["a reply that is no JSON", 200, "<html></html>", "with no JSON object"],
     ["a reply that is no object", 200, "[]", "with no JSON object"],
   ])("fails with the code failed for %s", async (_, status, body, said) => {
@@ -209,6 +210,22 @@ describe("a service", () => {
     expect(error).toBeInstanceOf(StorageError);
     expect(error).toMatchObject({ code: "failed", signIn: undefined });
     expect((error as StorageError).message).toContain(said);
+  });
+
+  test.each([
+    ["a page of HTML, as Posit Connect gives it", "<!DOCTYPE html>\n<html><head><title>Unauthorized</title></head><body></body></html>"],
+    ["a failure of a code that the API lacks", JSON.stringify({ error: { code: "expired", message: "The session expired." } })],
+  ])("fails with the code unauthorized, and no sign-in, for the status 401 with %s", async (_, body) => {
+    stubFetch(401, body);
+    const error = await service()
+      .user()
+      .catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(StorageError);
+    expect(error).toMatchObject({
+      code: "unauthorized",
+      message: "Sign in to open and save workflows (401: unauthorized).",
+      signIn: undefined,
+    });
   });
 
   test("fails with the code failed for a board that is no JSON object", async () => {
