@@ -95,7 +95,7 @@ methods reject.</p>
 <blockquote>
 <p><strong>createStorageClient</strong>(<code>backend</code>): <a href="#storageclient"><code>StorageClient</code></a></p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L268" class="external-link">srcts/client/client.ts:268</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L268" class="external-link">srcts/client/client.ts:268</a></p>
 <p>The client of the storage API for the backend that R’s reply to the
 plugin’s request <code>backend</code> names.</p>
 <p>The client sends each operation with <code>fetch()</code>, as a POST
@@ -136,7 +136,7 @@ that is no URL.</p>
 <div class="section level3">
 <h3 id="storageclient">StorageClient<a class="anchor" aria-label="anchor" href="#storageclient"></a>
 </h3>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L153" class="external-link">srcts/client/client.ts:153</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L153" class="external-link">srcts/client/client.ts:153</a></p>
 <p>The client of the storage API, with a method for each operation of
 its description, <code>inst/storage-api.json</code>, named in camelCase,
 as <a href="#storageclientlistrecords"><code>listRecords()</code></a>
@@ -158,7 +158,7 @@ own.</p>
 <blockquote>
 <p><strong>capabilities</strong>(): <code>Promise</code>&lt;<a href="The-backend-and-its-user.html#capabilitiesreply"><code>CapabilitiesReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L158" class="external-link">srcts/client/client.ts:158</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L158" class="external-link">srcts/client/client.ts:158</a></p>
 <p>Sends <code>capabilities</code>, which every backend gives: the
 version of the storage API that the backend speaks, and the flags of its
 capabilities.</p>
@@ -174,7 +174,7 @@ capabilities.</p>
 <blockquote>
 <p><strong>user</strong>(): <code>Promise</code>&lt;<a href="The-backend-and-its-user.html#userreply"><code>UserReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L163" class="external-link">srcts/client/client.ts:163</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L163" class="external-link">srcts/client/client.ts:163</a></p>
 <p>Sends <code>user</code>, which every backend gives: the user whom the
 backend knows. A service fails with <code>unauthorized</code> while
 nobody is signed in.</p>
@@ -190,7 +190,7 @@ nobody is signed in.</p>
 <blockquote>
 <p><strong>listRecords</strong>(): <code>Promise</code>&lt;<a href="Listing-and-reading.html#listrecordsreply"><code>ListRecordsReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L168" class="external-link">srcts/client/client.ts:168</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L168" class="external-link">srcts/client/client.ts:168</a></p>
 <p>Sends <code>list_records</code>, which every backend gives: every
 record that the user may open, the latest save first.</p>
 <div class="section level6">
@@ -206,7 +206,7 @@ record that the user may open, the latest save first.</p>
 <p><strong>recordVersions</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Listing-and-reading.html#recordversionsreply"><code>RecordVersionsReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L173" class="external-link">srcts/client/client.ts:173</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L173" class="external-link">srcts/client/client.ts:173</a></p>
 <p>Sends <code>record_versions</code>, which every backend gives: every
 version of the record, the latest first. It fails with
 <code>not_found</code>.</p>
@@ -241,7 +241,7 @@ version of the record, the latest first. It fails with
 <p><strong>readVersion</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Listing-and-reading.html#readversionreply"><code>ReadVersionReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L179" class="external-link">srcts/client/client.ts:179</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L179" class="external-link">srcts/client/client.ts:179</a></p>
 <p>Sends <code>read_version</code>, which every backend gives: the
 version, or the record’s latest where the args name none, with its board
 as the text of its JSON. It fails with <code>not_found</code>.</p>
@@ -272,7 +272,7 @@ as the text of its JSON. It fails with <code>not_found</code>.</p>
 <p><strong>suggestKey</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Saving.html#suggestkeyreply"><code>SuggestKeyReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L185" class="external-link">srcts/client/client.ts:185</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L185" class="external-link">srcts/client/client.ts:185</a></p>
 <p>Sends <code>suggest_key</code>, which the capability
 <code>saving</code> gives: a key that the backend makes from the name,
 which it takes and which is free for the user.</p>
@@ -303,7 +303,7 @@ which it takes and which is free for the user.</p>
 <p><strong>createRecord</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Saving.html#createrecordreply"><code>CreateRecordReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L193" class="external-link">srcts/client/client.ts:193</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L193" class="external-link">srcts/client/client.ts:193</a></p>
 <p>Sends <code>create_record</code>, which the capability
 <code>saving</code> gives: it creates a record under the key, with the
 board, the text that <code>core.store.save()</code> wrote, as its first
@@ -337,7 +337,7 @@ backend does not take the key.</p>
 <p><strong>addVersion</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Saving.html#addversionreply"><code>AddVersionReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L200" class="external-link">srcts/client/client.ts:200</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L200" class="external-link">srcts/client/client.ts:200</a></p>
 <p>Sends <code>add_version</code>, which the capability
 <code>saving</code> gives: it adds the board, the text that
 <code>core.store.save()</code> wrote, to the record as its latest
@@ -371,7 +371,7 @@ record.</p>
 <p><strong>deleteVersion</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Records-and-versions.html#empty"><code>Empty</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L206" class="external-link">srcts/client/client.ts:206</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L206" class="external-link">srcts/client/client.ts:206</a></p>
 <p>Sends <code>delete_version</code>, which the capability
 <code>saving</code> gives: it deletes one version of the record. It
 fails with <code>not_found</code> and <code>forbidden</code>, and with
@@ -403,7 +403,7 @@ fails with <code>not_found</code> and <code>forbidden</code>, and with
 <p><strong>deleteRecord</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Records-and-versions.html#empty"><code>Empty</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L211" class="external-link">srcts/client/client.ts:211</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L211" class="external-link">srcts/client/client.ts:211</a></p>
 <p>Sends <code>delete_record</code>, which the capability
 <code>saving</code> gives: it deletes the record with every version. It
 fails with <code>not_found</code> and <code>forbidden</code>.</p>
@@ -434,7 +434,7 @@ fails with <code>not_found</code> and <code>forbidden</code>.</p>
 <p><strong>access</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Sharing.html#accessreply"><code>AccessReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L217" class="external-link">srcts/client/client.ts:217</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L217" class="external-link">srcts/client/client.ts:217</a></p>
 <p>Sends <code>access</code>, which the capability
 <code>visibility</code> gives: the record’s access, and the users and
 groups that it is shared with. It fails with <code>not_found</code>.</p>
@@ -465,7 +465,7 @@ groups that it is shared with. It fails with <code>not_found</code>.</p>
 <p><strong>setAccess</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Records-and-versions.html#empty"><code>Empty</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L223" class="external-link">srcts/client/client.ts:223</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L223" class="external-link">srcts/client/client.ts:223</a></p>
 <p>Sends <code>set_access</code>, which the capability
 <code>visibility</code> gives: it sets the record’s access, and leaves
 its shares as they are. It fails with <code>not_found</code> and
@@ -496,7 +496,7 @@ its shares as they are. It fails with <code>not_found</code> and
 <blockquote>
 <p><strong>share</strong>(<code>args</code>): <code>Promise</code>&lt;<a href="Records-and-versions.html#empty"><code>Empty</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L229" class="external-link">srcts/client/client.ts:229</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L229" class="external-link">srcts/client/client.ts:229</a></p>
 <p>Sends <code>share</code>, which the capability <code>sharing</code>
 gives: it lets a user or a group open the record, and also add versions
 to it where <code>writable</code> holds. It fails with
@@ -528,7 +528,7 @@ to it where <code>writable</code> holds. It fails with
 <p><strong>unshare</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Records-and-versions.html#empty"><code>Empty</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L234" class="external-link">srcts/client/client.ts:234</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L234" class="external-link">srcts/client/client.ts:234</a></p>
 <p>Sends <code>unshare</code>, which the capability <code>sharing</code>
 gives: it removes the share of a user or a group. It fails with
 <code>not_found</code> and <code>forbidden</code>.</p>
@@ -559,7 +559,7 @@ gives: it removes the share of a user or a group. It fails with
 <p><strong>findUsers</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Sharing.html#findusersreply"><code>FindUsersReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L239" class="external-link">srcts/client/client.ts:239</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L239" class="external-link">srcts/client/client.ts:239</a></p>
 <p>Sends <code>find_users</code>, which the capability
 <code>user_discovery</code> gives: the users whose name starts with the
 query.</p>
@@ -590,7 +590,7 @@ query.</p>
 <p><strong>findGroups</strong>(<code>args</code>):
 <code>Promise</code>&lt;<a href="Sharing.html#findgroupsreply"><code>FindGroupsReply</code></a>&gt;</p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L244" class="external-link">srcts/client/client.ts:244</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L244" class="external-link">srcts/client/client.ts:244</a></p>
 <p>Sends <code>find_groups</code>, which the capability
 <code>group_discovery</code> gives: the groups whose name starts with
 the query.</p>
@@ -620,7 +620,7 @@ the query.</p>
 <div class="section level3">
 <h3 id="backend">Backend<a class="anchor" aria-label="anchor" href="#backend"></a>
 </h3>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L86" class="external-link">srcts/client/client.ts:86</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L86" class="external-link">srcts/client/client.ts:86</a></p>
 <p>The backend that R’s reply to the plugin’s request <a href="#property-backendbackend"><code>backend</code></a> names, with the
 URL to which the client sends each operation. A service of the
 deployment’s own serves the storage API there, or R, at an endpoint of
@@ -658,7 +658,7 @@ names no backend, <code>none</code>, makes no client.</p>
 the deployment’s own, <code>connect</code> for R on Connect with the
 visitor’s key, and <code>folder</code> for R on a pins folder, the
 folder backend.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L92" class="external-link">srcts/client/client.ts:92</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L92" class="external-link">srcts/client/client.ts:92</a></td>
 </tr>
 <tr class="even">
 <td>
@@ -669,7 +669,7 @@ folder backend.</td>
 <td>The URL to which the client sends each operation: the service’s,
 which the blockr option <code>storage_backend</code> gives, or that of
 R’s endpoint, relative to the page.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/client.ts#L98" class="external-link">srcts/client/client.ts:98</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/client.ts#L98" class="external-link">srcts/client/client.ts:98</a></td>
 </tr>
 </tbody>
 </table>
@@ -682,14 +682,17 @@ R’s endpoint, relative to the page.</td>
 <div class="section level3">
 <h3 id="storageerror">StorageError<a class="anchor" aria-label="anchor" href="#storageerror"></a>
 </h3>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/errors.ts#L15" class="external-link">srcts/client/errors.ts:15</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/errors.ts#L18" class="external-link">srcts/client/errors.ts:18</a></p>
 <p>Why a method of the client of the storage API rejected.</p>
 <p>Where the backend reported a failure, the error carries the failure’s
 code, such as <code>not_found</code>, and its message, which is for the
 user to read. The code <code>failed</code> stands for a failure that the
 backend did not report: a backend that could not be reached, or that
 replied with another status or with no JSON of the API, as R does with
-the status 500 for a fault of its own.</p>
+the status 500 for a fault of its own. Where the backend replied with
+the status 401 but with no failure of the API, the error carries
+<code>unauthorized</code> instead, with a message of the client’s own
+and no sign-in, since a 401 says that nobody is signed in.</p>
 <div class="section level4">
 <h4 id="extends">Extends<a class="anchor" aria-label="anchor" href="#extends"></a>
 </h4>
@@ -707,7 +710,7 @@ the status 500 for a fault of its own.</p>
 <p><strong>new StorageError</strong>(<code>code</code>,
 <code>message</code>, <code>signIn?</code>): <a href="#storageerror"><code>StorageError</code></a></p>
 </blockquote>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/errors.ts#L30" class="external-link">srcts/client/errors.ts:30</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/errors.ts#L33" class="external-link">srcts/client/errors.ts:33</a></p>
 <p>An error of the code, with the message, and the URL of the service’s
 sign-in where a failure of the code <code>unauthorized</code> carries
 one.</p>
@@ -781,7 +784,7 @@ one.</p>
 <td><code>"StorageError"</code></td>
 <td>The name of the error’s class, <code>StorageError</code>.</td>
 <td><code>Error.name</code></td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/errors.ts#L17" class="external-link">srcts/client/errors.ts:17</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/errors.ts#L20" class="external-link">srcts/client/errors.ts:20</a></td>
 </tr>
 <tr class="even">
 <td>
@@ -794,7 +797,7 @@ one.</p>
 <td><code>undefined</code></td>
 <td>The code of the backend’s failure, or <code>failed</code>.</td>
 <td>-</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/errors.ts#L19" class="external-link">srcts/client/errors.ts:19</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/errors.ts#L22" class="external-link">srcts/client/errors.ts:22</a></td>
 </tr>
 <tr class="odd">
 <td>
@@ -809,7 +812,7 @@ one.</p>
 <code>unauthorized</code> may carry, and the plugin links in place of
 the records.</td>
 <td>-</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/1d98736ca5dc34bf57dec1c109a60d844509ad4c/srcts/client/errors.ts#L24" class="external-link">srcts/client/errors.ts:24</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/349c96f26bd6f9f8ea7abc4b5e0106d401c6b3d3/srcts/client/errors.ts#L27" class="external-link">srcts/client/errors.ts:27</a></td>
 </tr>
 </tbody>
 </table>

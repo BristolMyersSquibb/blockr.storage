@@ -211,7 +211,7 @@ Content-Type: application/json
 </div>
 </div>
 <p>Every operation can fail with <code>invalid</code> and <code>unauthorized</code>. An operation that a capability gives can also fail with <code>unsupported</code>. The table of the operations below gives the other failures of each.</p>
-<p>The client checks that a failure carries the code of its status. It takes any other status, and a reply that is no such JSON, for a failure of its own code, <code>failed</code>. So a failure whose code does not fit its status reaches the user as <code>failed</code>, without the service’s message.</p>
+<p>The client checks that a failure carries the code of its status. It takes any other status, and a reply that is no such JSON, for a failure of its own code, <code>failed</code>. So a failure whose code does not fit its status reaches the user as <code>failed</code>, without the service’s message. A reply of the status 401 that holds no failure is the one exception. The client takes it for <code>unauthorized</code>, since such a 401 still says that nobody is signed in (<a href="#on-posit-connect">On Posit Connect</a>).</p>
 </section><section class="level2"><h2 id="the-operations">The operations<a class="anchor" aria-label="anchor" href="#the-operations"></a>
 </h2>
 <p>Every backend gives the first ten operations, five of them only where its capability <code>saving</code> says so. It gives the last six where its capabilities say so (<a href="#the-capabilities">The capabilities</a>). A member marked <code>?</code> may be left out.</p>
@@ -503,7 +503,7 @@ Content-Type: application/json
 <span><span class="op">}</span></span></code></pre></div>
 </div>
 <p>The header holds the username, and no full name, so this API gives the username as the name as well.</p>
-<p>While nobody is signed in, Connect refuses a call to an API that only signed-in users may open, before the call reaches the API. Connect replies with the status 401 and a page of its own. The client then rejects the call with <code>failed</code>, which carries no link to a sign-in.</p>
+<p>While nobody is signed in, Connect refuses a call to an API that only signed-in users may open, before the call reaches the API. Connect replies with the status 401 and a page of its own. The client takes such a reply for <code>unauthorized</code>, as though the API had refused the call itself (<a href="#failures">Failures</a>). Connect’s page gives no <code>sign_in</code>, so the plugin shows that nobody is signed in, without a link to a sign-in.</p>
 </section></section><section class="level2"><h2 id="keeping-the-users-cookies-safe">Keeping the user’s cookies safe<a class="anchor" aria-label="anchor" href="#keeping-the-users-cookies-safe"></a>
 </h2>
 <p>A page other than the app’s can send the service a call that carries the user’s cookies. Two rules make sure that the service answers only the calls of the app’s pages.</p>

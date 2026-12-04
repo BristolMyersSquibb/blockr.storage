@@ -151,7 +151,10 @@ the operations below gives the other failures of each.
 The client checks that a failure carries the code of its status. It
 takes any other status, and a reply that is no such JSON, for a failure
 of its own code, `failed`. So a failure whose code does not fit its
-status reaches the user as `failed`, without the service’s message.
+status reaches the user as `failed`, without the service’s message. A
+reply of the status 401 that holds no failure is the one exception. The
+client takes it for `unauthorized`, since such a 401 still says that
+nobody is signed in ([On Posit Connect](#on-posit-connect)).
 
 ## The operations
 
@@ -438,8 +441,10 @@ username as the name as well.
 
 While nobody is signed in, Connect refuses a call to an API that only
 signed-in users may open, before the call reaches the API. Connect
-replies with the status 401 and a page of its own. The client then
-rejects the call with `failed`, which carries no link to a sign-in.
+replies with the status 401 and a page of its own. The client takes such
+a reply for `unauthorized`, as though the API had refused the call
+itself ([Failures](#failures)). Connect’s page gives no `sign_in`, so
+the plugin shows that nobody is signed in, without a link to a sign-in.
 
 ## Keeping the user’s cookies safe
 

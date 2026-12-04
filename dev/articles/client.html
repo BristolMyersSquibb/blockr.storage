@@ -164,6 +164,7 @@
 <li>A backend that could not be reached.</li>
 <li>A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives. R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.</li>
 </ul>
+<p>A reply of the status 401 that holds no failure of the API rejects with <code>unauthorized</code> instead. Such a 401 still says that nobody is signed in. Posit Connect gives such a reply itself, with a page of HTML, to a call without a sign-in to an API that only signed-in users may open. A proxy that signs users in does the same. The error then carries a message of the client’s own, and no <code>signIn</code>. A 401 with the failure of another code still rejects with <code>failed</code>.</p>
 <p>The client checks that a reply is a JSON object, and that a board in a reply is one too. It does not check each member of a reply against the description.</p>
 </section></section><section class="level2"><h2 id="what-r-serves">What R serves<a class="anchor" aria-label="anchor" href="#what-r-serves"></a>
 </h2>
