@@ -107,6 +107,16 @@ local_storage_options <- function(backend = NULL, pins = NULL, tag = NULL,
   )
 }
 
+# Replaces the request backend on Connect, for the duration of the calling
+# test, with one that gives the Connect tag that the plugin passes it, so that
+# a test of the blockr options calls no Connect.
+local_connect_backend_stub <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    connect_backend = function(tag = NULL) list(backend = "connect", tag = tag),
+    .env = env
+  )
+}
+
 # A stand-in for the page's Shiny session, which keeps the function of each
 # endpoint that a request registers on it, as Shiny's session does, and gives
 # a URL of the shape that Shiny gives.
@@ -290,4 +300,33 @@ upload_pin <- function(folder, key, text, tag) {
     tags = tag,
     versioned = TRUE
   )
+}
+
+# The example board of the description under another name, so that two
+# versions of a record hold two boards.
+renamed_board <- function(name) {
+  board <- api_args("create_record")[["board"]]
+  board[["board"]][["name"]] <- name
+  board_text(board)
+}
+
+# A function of a test's context that creates the record `key` with the
+# example board, and adds a second version a second later if `second` is
+# set, as a test's setup.
+record_setup <- function(key = "sales-review", second = FALSE) {
+  function(ctx) {
+
+    created <- create_example(ctx, key)
+
+    if (second) {
+      wait_next_second()
+      storage_reply(
+        ctx,
+        "add_version",
+        owner = created$owner,
+        key = key,
+        board = renamed_board("Sales review, second draft")
+      )
+    }
+  }
 }

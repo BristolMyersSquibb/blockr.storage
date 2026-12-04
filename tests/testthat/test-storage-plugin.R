@@ -128,11 +128,12 @@ test_that("R refuses to start on Posit Connect without pins_backend", {
 test_that("R serves Connect's pins where pins_backend is \"connect\"", {
 
   local_storage_options(pins = "connect", connect = TRUE)
+  local_connect_backend_stub()
 
   reqs <- plugin_requests(new_record_storage_plugin())
 
   expect_named(reqs, "backend")
-  expect_identical(reqs[["backend"]], connect_backend)
+  expect_identical(reqs[["backend"]](), list(backend = "connect", tag = NULL))
 })
 
 test_that("R refuses pins_backend \"connect\" off Posit Connect", {
@@ -189,15 +190,21 @@ test_that("environment variables set the blockr options too", {
   withr::local_envvar(
     BLOCKR_STORAGE_BACKEND = NA,
     BLOCKR_PINS_BACKEND = "connect",
+    BLOCKR_STORAGE_TAG = "blockr",
     POSIT_PRODUCT = "CONNECT"
   )
 
+  local_connect_backend_stub()
+
   expect_identical(
-    plugin_requests(new_record_storage_plugin())[["backend"]],
-    connect_backend
+    plugin_requests(new_record_storage_plugin())[["backend"]](),
+    list(backend = "connect", tag = "blockr")
   )
 
-  withr::local_envvar(BLOCKR_PINS_BACKEND = withr::local_tempdir())
+  withr::local_envvar(
+    BLOCKR_PINS_BACKEND = withr::local_tempdir(),
+    BLOCKR_STORAGE_TAG = NA
+  )
 
   expect_error(
     plugin_requests(new_record_storage_plugin()),
@@ -290,6 +297,13 @@ test_that("R refuses a storage_tag where it serves no Connect backend", {
 test_that("R takes a storage_tag where pins_backend is \"connect\"", {
 
   local_storage_options(tag = "blockr", pins = "connect", connect = TRUE)
+  local_connect_backend_stub()
 
-  expect_named(plugin_requests(new_record_storage_plugin()), "backend")
+  reqs <- plugin_requests(new_record_storage_plugin())
+
+  expect_named(reqs, "backend")
+  expect_identical(
+    reqs[["backend"]](),
+    list(backend = "connect", tag = "blockr")
+  )
 })

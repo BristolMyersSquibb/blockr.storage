@@ -164,13 +164,14 @@ query_args <- function(req) {
   args[setdiff(names(args), c("w", "nonce"))]
 }
 
-# The args of the operation, which have to hold every arg of `required`, and
-# none but those of `required` and `optional`.
-# The board is the text of the request's body, and every other arg a string.
+# The args of the operation, which have to hold every arg of `required` and
+# `flags`, and none but those and the args of `optional`.
+# The board is the text of the request's body, each arg of `flags` true or
+# false, and every other arg a string.
 take_args <- function(args, operation, required = character(),
-                      optional = character()) {
+                      optional = character(), flags = character()) {
 
-  unknown <- setdiff(names(args), c(required, optional))
+  unknown <- setdiff(names(args), c(required, optional, flags))
 
   if (length(unknown)) {
     storage_fail(
@@ -179,7 +180,7 @@ take_args <- function(args, operation, required = character(),
     )
   }
 
-  for (arg in c(required, intersect(optional, names(args)))) {
+  for (arg in c(required, flags, intersect(optional, names(args)))) {
 
     value <- args[[arg]]
 
@@ -190,7 +191,15 @@ take_args <- function(args, operation, required = character(),
       )
     }
 
-    fits <- identical(arg, "board") ||
+    if (arg %in% flags && !(is_bool(value) && !inherits(value, "AsIs"))) {
+      storage_fail(
+        "invalid",
+        "The ", arg, " in the args of ", operation, " is neither true nor ",
+        "false."
+      )
+    }
+
+    fits <- arg %in% flags || identical(arg, "board") ||
       (is_string(value) && !inherits(value, "AsIs"))
 
     if (!fits) {
@@ -264,6 +273,20 @@ json_value <- function(x, ...) {
 # without names as an array.
 json_text <- function(x) {
   yyjsonr::write_json_str(x, opts = yyjsonr::opts_write_json(auto_unbox = TRUE))
+}
+
+# The reply of `read_version` for the version `version`, saved at `saved`,
+# whose JSON R writes around the board's text `board`, a raw vector, as it
+# stored it, without reading the board.
+version_reply <- function(version, saved, board) {
+
+  head <- json_text(list(version = version, saved = saved))
+
+  c(
+    charToRaw(sub("\\}$", ",\"board\":", head)),
+    board,
+    charToRaw("}")
+  )
 }
 
 # The reply of an operation that gives nothing back, `{}`.

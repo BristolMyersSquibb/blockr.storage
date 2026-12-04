@@ -1,0 +1,324 @@
+{
+  "type": "list",
+  "attributes": {},
+  "value": [
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["method", "url", "body", "status", "type", "reply"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["GET"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["/__api__/v1/roles"]
+        },
+        {
+          "type": "NULL"
+        },
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [404]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["text/plain"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["404 page not found"]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["method", "url", "body", "status", "type", "reply"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["GET"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["/__api__/v1/user"]
+        },
+        {
+          "type": "NULL"
+        },
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [200]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["application/json"]
+        },
+        {
+          "type": "list",
+          "attributes": {
+            "names": {
+              "type": "character",
+              "attributes": {},
+              "value": ["email", "username", "first_name", "last_name", "user_role", "created_time", "updated_time", "active_time", "confirmed", "locked", "external_id", "guid"]
+            }
+          },
+          "value": [
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user_a@example.com"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user_a"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["User"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["A"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["administrator"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T09:16:14Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-16T21:11:50Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T00:00:00Z"]
+            },
+            {
+              "type": "logical",
+              "attributes": {},
+              "value": [true]
+            },
+            {
+              "type": "logical",
+              "attributes": {},
+              "value": [false]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user-a"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["00000000-0000-4000-a000-000000000001"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["method", "url", "body", "status", "type", "reply"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["GET"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["/__api__/v1/oauth/integrations/00000000-0000-4000-c000-000000000002"]
+        },
+        {
+          "type": "NULL"
+        },
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [200]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["application/json"]
+        },
+        {
+          "type": "list",
+          "attributes": {
+            "names": {
+              "type": "character",
+              "attributes": {},
+              "value": ["id", "guid", "created_time", "updated_time", "name", "description", "template", "auth_type", "config", "permissions"]
+            }
+          },
+          "value": [
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["100"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["00000000-0000-4000-c000-000000000002"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T00:00:00Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T00:00:00Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["Connect Visitor API Key"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["Provide a short-lived Connect API key to visitors. This is useful for apps that interact with Connect programmatically."]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["connect"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["Visitor API Key"]
+            },
+            {
+              "type": "list",
+              "attributes": {
+                "names": {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["max_role"]
+                }
+              },
+              "value": [
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["Admin"]
+                }
+              ]
+            },
+            {
+              "type": "list",
+              "attributes": {},
+              "value": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["method", "url", "body", "status", "type", "reply"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["GET"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["/__api__/v1/groups?page_size=1"]
+        },
+        {
+          "type": "NULL"
+        },
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [200]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["application/json"]
+        },
+        {
+          "type": "list",
+          "attributes": {
+            "names": {
+              "type": "character",
+              "attributes": {},
+              "value": ["results", "current_page", "total"]
+            }
+          },
+          "value": [
+            {
+              "type": "list",
+              "attributes": {},
+              "value": []
+            },
+            {
+              "type": "integer",
+              "attributes": {},
+              "value": [1]
+            },
+            {
+              "type": "integer",
+              "attributes": {},
+              "value": [0]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

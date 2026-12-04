@@ -167,7 +167,56 @@
 #' Where Connect gives no key, the request fails with Connect's answer.
 #' Since `pins_backend` asks for the visitor's key, each failure names what is
 #' missing, rather than leaving the plugin without a backend.
-#' The endpoint serves no operation on Connect yet.
+#'
+#' @section The Connect backend:
+#' On Posit Connect, R serves every operation of the storage API through
+#' Connect's API, on the visitor's own key, so that a visitor reaches only
+#' what that key reaches.
+#' A record is a pin, a content item of the category `pin`, named by the
+#' record's key, which Connect keeps unique among its owner's content.
+#' Each version of a record is a bundle of that content item, named by the
+#' bundle's id.
+#' R writes the files of a version itself, in pins' own format: the board's
+#' text as the file `<key>.json`, the pin's metadata in `data.txt`, with the
+#' key as the pin's title and the pin tag `blockr-board`, an `index.html` that
+#' links the board's file, and a `manifest.json` for static content.
+#' So [pins::pin_download()] reads every record that R saved.
+#' A pin without the tag `blockr-board` holds no record, so reading it fails
+#' with `not_found`.
+#'
+#' Connect takes a key of 3 to 64 letters, digits, periods, hyphens and
+#' underscores, and `create_record` fails with `invalid_key` for any other.
+#' The operation `suggest_key` makes a key as the folder backend does, but adds
+#' `-workflow` to a key shorter than 3 characters and cuts one longer than 64.
+#' The operation `create_record` fails with `key_taken` if the visitor owns
+#' a content item of that name.
+#' The operation `delete_version` refuses the version that Connect serves, the
+#' record's latest, with `invalid`.
+#' If Connect refuses a call, the operation fails with `not_found` for a
+#' 404, `forbidden` for a 403 and `unauthorized` for a 401.
+#' Any other failure of Connect is an error of R, which the endpoint logs with
+#' Connect's message and answers with the status 500, which the client shows
+#' as `failed`.
+#'
+#' The capabilities follow the permissions of the visitor's key.
+#' Since Connect 2026.09.0, R reads them from Connect's roles API.
+#' On an older Connect, R takes Connect's default permissions for the lesser
+#' of two roles: the visitor's own, and the role that the app's Visitor API
+#' Key integration caps keys at.
+#' By those defaults, the Publisher and Administrator roles may save, share
+#' and find users, while the Viewer role only opens what others share.
+#' The capability `group_discovery` also needs Connect's groups turned on.
+#'
+#' A share makes a user or a group a viewer of the record, or a collaborator
+#' if the share is `writable`, who may then add versions on a key that may
+#' save.
+#' The blockr option `storage_tag` names a Connect tag, by its name or by its
+#' path, as `Category/Name`.
+#' The workflows menu then lists only the records that carry the tag, and
+#' `create_record` applies it to each new record.
+#' A category of Connect's tags filters the list too, but Connect applies no
+#' category to content, so R applies none.
+#' A save fails if Connect does not have the tag.
 #'
 #' @param x The plugin
 #' @param ... Generic consistency
@@ -223,7 +272,7 @@ plugin_requests.record_storage_plugin <- function(x, ...) {
   }
 
   if (identical(opts[["pins"]], "connect")) {
-    return(list(backend = connect_backend))
+    return(list(backend = function() connect_backend(opts[["tag"]])))
   }
 
   operations <- folder_operations(opts[["pins"]])
