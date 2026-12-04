@@ -12,7 +12,7 @@ Import them from `srcts/client`.
 > **createStorageClient**(`backend`): [`StorageClient`](#storageclient)
 
 Defined in:
-[srcts/client/client.ts:267](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L267)
+[srcts/client/client.ts:267](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L267)
 
 The client of the storage API for the backend that R’s reply to the
 plugin’s request `backend` names.
@@ -48,7 +48,7 @@ is no URL.
 ### StorageClient
 
 Defined in:
-[srcts/client/client.ts:152](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L152)
+[srcts/client/client.ts:152](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L152)
 
 The client of the storage API, with a method for each operation of its
 description, `inst/storage-api.json`, named in camelCase, as
@@ -71,7 +71,7 @@ method below names the failures of its own.
 > `Promise`\<[`CapabilitiesReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/The-backend-and-its-user.html#capabilitiesreply)\>
 
 Defined in:
-[srcts/client/client.ts:157](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L157)
+[srcts/client/client.ts:157](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L157)
 
 Sends `capabilities`, which every backend gives: the version of the
 storage API that the backend speaks, and the flags of its capabilities.
@@ -86,7 +86,7 @@ storage API that the backend speaks, and the flags of its capabilities.
 > `Promise`\<[`UserReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/The-backend-and-its-user.html#userreply)\>
 
 Defined in:
-[srcts/client/client.ts:162](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L162)
+[srcts/client/client.ts:162](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L162)
 
 Sends `user`, which every backend gives: the user whom the backend
 knows. A service fails with `unauthorized` while nobody is signed in.
@@ -101,7 +101,7 @@ knows. A service fails with `unauthorized` while nobody is signed in.
 > `Promise`\<[`ListRecordsReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Listing-and-reading.html#listrecordsreply)\>
 
 Defined in:
-[srcts/client/client.ts:167](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L167)
+[srcts/client/client.ts:167](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L167)
 
 Sends `list_records`, which every backend gives: every record that the
 user may open, the latest save first.
@@ -116,7 +116,7 @@ user may open, the latest save first.
 > `Promise`\<[`RecordVersionsReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Listing-and-reading.html#recordversionsreply)\>
 
 Defined in:
-[srcts/client/client.ts:172](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L172)
+[srcts/client/client.ts:172](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L172)
 
 Sends `record_versions`, which every backend gives: every version of the
 record, the latest first. It fails with `not_found`.
@@ -137,7 +137,7 @@ record, the latest first. It fails with `not_found`.
 > `Promise`\<[`ReadVersionReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Listing-and-reading.html#readversionreply)\>
 
 Defined in:
-[srcts/client/client.ts:178](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L178)
+[srcts/client/client.ts:178](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L178)
 
 Sends `read_version`, which every backend gives: the version, or the
 record’s latest where the args name none, with its board as the text of
@@ -159,7 +159,7 @@ its JSON. It fails with `not_found`.
 > `Promise`\<[`SuggestKeyReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Saving.html#suggestkeyreply)\>
 
 Defined in:
-[srcts/client/client.ts:184](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L184)
+[srcts/client/client.ts:184](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L184)
 
 Sends `suggest_key`, which the capability `saving` gives: a key that the
 backend makes from the name, which it takes and which is free for the
@@ -181,7 +181,7 @@ user.
 > `Promise`\<[`CreateRecordReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Saving.html#createrecordreply)\>
 
 Defined in:
-[srcts/client/client.ts:192](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L192)
+[srcts/client/client.ts:192](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L192)
 
 Sends `create_record`, which the capability `saving` gives: it creates a
 record under the key, with the board, the text that `core.store.save()`
@@ -205,7 +205,7 @@ does not take the key.
 > `Promise`\<[`AddVersionReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Saving.html#addversionreply)\>
 
 Defined in:
-[srcts/client/client.ts:199](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L199)
+[srcts/client/client.ts:199](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L199)
 
 Sends `add_version`, which the capability `saving` gives: it adds the
 board, the text that `core.store.save()` wrote, to the record as its
@@ -228,7 +228,7 @@ the user may not add versions to the record.
 > `Promise`\<[`Empty`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#empty)\>
 
 Defined in:
-[srcts/client/client.ts:205](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L205)
+[srcts/client/client.ts:205](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L205)
 
 Sends `delete_version`, which the capability `saving` gives: it deletes
 one version of the record. It fails with `not_found` and `forbidden`,
@@ -250,7 +250,7 @@ and with `invalid` for the record’s latest version.
 > `Promise`\<[`Empty`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#empty)\>
 
 Defined in:
-[srcts/client/client.ts:210](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L210)
+[srcts/client/client.ts:210](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L210)
 
 Sends `delete_record`, which the capability `saving` gives: it deletes
 the record with every version. It fails with `not_found` and
@@ -272,7 +272,7 @@ the record with every version. It fails with `not_found` and
 > `Promise`\<[`AccessReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Sharing.html#accessreply)\>
 
 Defined in:
-[srcts/client/client.ts:216](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L216)
+[srcts/client/client.ts:216](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L216)
 
 Sends `access`, which the capability `visibility` gives: the record’s
 access, and the users and groups that it is shared with. It fails with
@@ -294,7 +294,7 @@ access, and the users and groups that it is shared with. It fails with
 > `Promise`\<[`Empty`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#empty)\>
 
 Defined in:
-[srcts/client/client.ts:222](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L222)
+[srcts/client/client.ts:222](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L222)
 
 Sends `set_access`, which the capability `visibility` gives: it sets the
 record’s access, and leaves its shares as they are. It fails with
@@ -316,7 +316,7 @@ record’s access, and leaves its shares as they are. It fails with
 > `Promise`\<[`Empty`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#empty)\>
 
 Defined in:
-[srcts/client/client.ts:228](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L228)
+[srcts/client/client.ts:228](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L228)
 
 Sends `share`, which the capability `sharing` gives: it lets a user or a
 group open the record, and also add versions to it where `writable`
@@ -338,7 +338,7 @@ holds. It fails with `not_found` and `forbidden`.
 > `Promise`\<[`Empty`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#empty)\>
 
 Defined in:
-[srcts/client/client.ts:233](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L233)
+[srcts/client/client.ts:233](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L233)
 
 Sends `unshare`, which the capability `sharing` gives: it removes the
 share of a user or a group. It fails with `not_found` and `forbidden`.
@@ -359,7 +359,7 @@ share of a user or a group. It fails with `not_found` and `forbidden`.
 > `Promise`\<[`FindUsersReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Sharing.html#findusersreply)\>
 
 Defined in:
-[srcts/client/client.ts:238](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L238)
+[srcts/client/client.ts:238](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L238)
 
 Sends `find_users`, which the capability `user_discovery` gives: the
 users whose name starts with the query.
@@ -380,7 +380,7 @@ users whose name starts with the query.
 > `Promise`\<[`FindGroupsReply`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Sharing.html#findgroupsreply)\>
 
 Defined in:
-[srcts/client/client.ts:243](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L243)
+[srcts/client/client.ts:243](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L243)
 
 Sends `find_groups`, which the capability `group_discovery` gives: the
 groups whose name starts with the query.
@@ -400,7 +400,7 @@ groups whose name starts with the query.
 ### Backend
 
 Defined in:
-[srcts/client/client.ts:85](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L85)
+[srcts/client/client.ts:85](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L85)
 
 The backend that R’s reply to the plugin’s request
 [`backend`](#property-backendbackend) names, with the URL to which the
@@ -412,15 +412,15 @@ on Connect or on a pins folder.
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `backend` | `readonly` | `"service"` \| `"connect"` \| `"folder"` | Who serves the storage API: `service` for a service of the deployment’s own, `connect` for R on Connect with the visitor’s key, and `folder` for R on a pins folder, the folder backend. | [srcts/client/client.ts:91](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L91) |
-|  `url` | `readonly` | `string` | The URL to which the client sends each operation: the service’s, which the blockr option `storage_backend` gives, or that of R’s endpoint, relative to the page. | [srcts/client/client.ts:97](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/client.ts#L97) |
+|  `backend` | `readonly` | `"service"` \| `"connect"` \| `"folder"` | Who serves the storage API: `service` for a service of the deployment’s own, `connect` for R on Connect with the visitor’s key, and `folder` for R on a pins folder, the folder backend. | [srcts/client/client.ts:91](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L91) |
+|  `url` | `readonly` | `string` | The URL to which the client sends each operation: the service’s, which the blockr option `storage_backend` gives, or that of R’s endpoint, relative to the page. | [srcts/client/client.ts:97](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L97) |
 
 ## Failures
 
 ### StorageError
 
 Defined in:
-[srcts/client/errors.ts:18](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/errors.ts#L18)
+[srcts/client/errors.ts:18](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/errors.ts#L18)
 
 Why a method of the client of the storage API rejected.
 
@@ -446,7 +446,7 @@ says that nobody is signed in.
 > [`StorageError`](#storageerror)
 
 Defined in:
-[srcts/client/errors.ts:33](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/errors.ts#L33)
+[srcts/client/errors.ts:33](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/errors.ts#L33)
 
 An error of the code, with the message, and the URL of the service’s
 sign-in where a failure of the code `unauthorized` carries one.
@@ -471,9 +471,9 @@ sign-in where a failure of the code `unauthorized` carries one.
 
 | Property | Modifier | Type | Default value | Description | Overrides | Defined in |
 |----|----|----|----|----|----|----|
-|  `name` | `readonly` | `"StorageError"` | `"StorageError"` | The name of the error’s class, `StorageError`. | `Error.name` | [srcts/client/errors.ts:20](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/errors.ts#L20) |
-|  `code` | `readonly` | [`Code`](#code) \| `"failed"` | `undefined` | The code of the backend’s failure, or `failed`. | \- | [srcts/client/errors.ts:22](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/errors.ts#L22) |
-|  `signIn` | `readonly` | `string` \| `undefined` | `undefined` | The URL of the service’s sign-in, which a failure of the code `unauthorized` may carry, and the plugin links in place of the records. | \- | [srcts/client/errors.ts:27](https://github.com/BristolMyersSquibb/blockr.storage/blob/3067797e0419fc832c2901053127b9cea85329a4/srcts/client/errors.ts#L27) |
+|  `name` | `readonly` | `"StorageError"` | `"StorageError"` | The name of the error’s class, `StorageError`. | `Error.name` | [srcts/client/errors.ts:20](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/errors.ts#L20) |
+|  `code` | `readonly` | [`Code`](#code) \| `"failed"` | `undefined` | The code of the backend’s failure, or `failed`. | \- | [srcts/client/errors.ts:22](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/errors.ts#L22) |
+|  `signIn` | `readonly` | `string` \| `undefined` | `undefined` | The URL of the service’s sign-in, which a failure of the code `unauthorized` may carry, and the plugin links in place of the records. | \- | [srcts/client/errors.ts:27](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/errors.ts#L27) |
 
 ------------------------------------------------------------------------
 
