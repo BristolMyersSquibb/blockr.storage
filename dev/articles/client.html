@@ -145,7 +145,7 @@
 <p>Another script, <code>npm run docs</code>, writes the TypeScript reference into <code>vignettes/articles/typescript</code>, which git ignores too. After TypeDoc, it runs <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/assets.ts" class="external-link"><code>srcts/build/assets.ts</code></a>, which copies the description and Scalar’s bundle into <code>pkgdown/assets</code> for the page of the storage API. It takes the bundle from Scalar’s package, which it fetches at the version that it pins, and installs none of the packages that Scalar’s package depends on, since the bundle holds their code. Git ignores those copies as well.</p>
 </section></section><section class="level2"><h2 id="how-an-operation-reaches-a-backend">How an operation reaches a backend<a class="anchor" aria-label="anchor" href="#how-an-operation-reaches-a-backend"></a>
 </h2>
-<p>The plugin makes the client with <code>createStorageClient()</code>, from R’s reply to its request <code>backend</code>, which names the backend and the URL to send each operation to. Where the reply names a service, the URL is the service’s. Where it names <code>connect</code> or <code>folder</code>, the URL is that of R’s endpoint, at which R serves the storage API on Connect or on a pins folder. A reply of <code>none</code> makes no client. The client sends each operation to the URL in the same way, whoever serves the API there.</p>
+<p>The plugin makes the client with <code>createStorageClient()</code>, from R’s reply to its request <code>backend</code>, which names the backend and the URL to send each operation to. Where the reply names a service, the URL is the service’s. Where it names <code>connect</code> or <code>folder</code>, the URL is that of R’s endpoint, at which R serves the storage API on Connect or on a pins folder. The client sends each operation to the URL in the same way, whoever serves the API there.</p>
 <p>Each method takes the operation’s args as one object, and resolves with its reply, as <code>listRecords()</code> sends <code>list_records</code>. The args and the replies keep the API’s snake_case.</p>
 <p>Within the client, a board is the text of its JSON, as <code>core.store.save()</code> writes it and <code>core.store.open()</code> opens it. So <code>createRecord()</code> and <code>addVersion()</code> take that text, and <code>readVersion()</code> gives it.</p>
 <section class="level3"><h3 id="to-the-backend">To the backend<a class="anchor" aria-label="anchor" href="#to-the-backend"></a>
@@ -171,10 +171,6 @@
 <p>The method of <code>plugin_requests()</code> for the plugin’s class gives one request, <code>backend</code>, which the plugin sends once for each page. The constructor <code><a href="../reference/new_record_storage_plugin.html">new_record_storage_plugin()</a></code> makes the plugin, of class <code>c("record_storage_plugin", "storage_plugin", "plugin")</code>, and the id of its class is <code>blockr.storage-record_storage_plugin</code>. The <a href="../reference/new_record_storage_plugin.html">R reference</a> describes the request and the blockr options that choose the backend.</p>
 <p>R answers <code>backend</code> as core answers every request, with each value as an array of one, and names the backend:</p>
 <table class="table caption-top">
-<colgroup>
-<col style="width: 50%">
-<col style="width: 50%">
-</colgroup>
 <thead><tr class="header">
 <th>Where</th>
 <th>Reply</th>
@@ -186,15 +182,31 @@
 <code>{ "backend": "service", "url": ... }</code>, with that URL</td>
 </tr>
 <tr class="even">
-<td>R serves the storage API on a pins folder, as off Posit Connect, or on Connect where the blockr option <code>storage_folder</code> names a folder</td>
+<td>The blockr option <code>pins_backend</code> gives a pins folder board, or is unset off Posit Connect</td>
 <td>
 <code>{ "backend": "folder", "url": ... }</code>, with the URL of R’s endpoint</td>
 </tr>
+<tr class="odd">
+<td>The blockr option <code>pins_backend</code> is <code>"connect"</code>, and R holds the visitor’s key (<a href="#the-visitors-key">The visitor’s key</a>)</td>
+<td>
+<code>{ "backend": "connect", "url": ... }</code>, with the URL of R’s endpoint</td>
+</tr>
 </tbody>
 </table>
-<p>To serve a pins folder, the request registers R’s endpoint on the page’s Shiny session, with <code>session$registerDataObj()</code>. Shiny hands the endpoint the whole HTTP request, inside the session, so that R answers each operation there as a service does. The URL is relative to the page, and holds a query of Shiny’s, which the client keeps as it appends the operation’s name to the path. The endpoint lives as long as the page’s Shiny session. On Connect without <code>storage_folder</code>, the request fails.</p>
+<p>To serve a pins folder, or Connect once it holds the visitor’s key, the request registers R’s endpoint on the page’s Shiny session, with <code>session$registerDataObj()</code>. Shiny hands the endpoint the whole HTTP request, inside the session, so that R answers each operation there as a service does. The URL is relative to the page, and holds a query of Shiny’s, which the client keeps as it appends the operation’s name to the path. The endpoint lives as long as the page’s Shiny session.</p>
 <p>R writes the body of <code>create_record</code> and <code>add_version</code>, the board’s text, to the pin as it came, without reading it. It writes the reply of <code>read_version</code> around that text, without reading the board either, so that R holds no board state.</p>
-</section><section class="level2"><h2 id="the-modules">The modules<a class="anchor" aria-label="anchor" href="#the-modules"></a>
+<section class="level3"><h3 id="the-visitors-key">The visitor’s key<a class="anchor" aria-label="anchor" href="#the-visitors-key"></a>
+</h3>
+<p>On Posit Connect, where the blockr option <code>pins_backend</code> is <code>"connect"</code>, R serves the storage API with the visitor’s own key of Connect’s API, so that each visitor saves under their own account. R gets the key from Connect in exchange for the visitor’s session token, and keeps it, so that no reply carries it to the browser. The request <code>backend</code> takes these steps, each call on the app’s own key, <code>CONNECT_API_KEY</code>, at the address that <code>CONNECT_SERVER</code> gives:</p>
+<ol type="1">
+<li>It lists the integrations that Connect associates with the app, through <code>GET /v1/content/{guid}/oauth/integrations/associations</code>, with the app’s GUID from <code>CONNECT_CONTENT_GUID</code>. Where none of them has the template <code>connect</code>, the Visitor API Key integration, the request fails. Connect associates none with an app that is open to anyone without a login.</li>
+<li>Where the page’s Shiny session names no user, the request fails. Shiny takes the user from the header <code>Shiny-Server-Credentials</code>, which Connect sets for a visitor who is signed in.</li>
+<li>It posts the visitor’s session token, from the header <code>Posit-Connect-User-Session-Token</code> of the HTTP request that opened the session, to <code>/__api__/v1/oauth/integrations/credentials</code>. The call is a token exchange of <a href="https://datatracker.ietf.org/doc/html/rfc8693" class="external-link">RFC 8693</a> that requests <code>urn:posit:connect:api-key</code>, sent as a form, as connectapi’s <code>get_oauth_credentials()</code> sends it. Where the app has other integrations too, it names the Visitor API Key integration in <code>audience</code>, which needs Connect 2025.07.0, while the exchange needs 2025.01.0.</li>
+<li>It keeps the key under the session token, registers R’s endpoint, and replies <code>connect</code>.</li>
+</ol>
+<p>Each exchange gives a new key, which Connect binds to the R process that asked for it, and deletes as that process exits. So R keeps each key in its process, and exchanges a session token once for each process. The function of each operation takes the key that the process keeps under the session’s token, and exchanges the token itself where the process keeps none. The key holds the lesser of the visitor’s role and the role that the integration caps it at. R never falls back to the app’s own key, on which every visitor would save under the publisher’s account. Where Connect gives no key, the request fails with Connect’s status and error. Since <code>pins_backend</code> asks for the visitor’s key, each failure names what is missing, and R never answers that there is no backend. The endpoint serves no operation on Connect yet.</p>
+<p>The tests of the exchange run against fixtures of Connect’s replies, in <a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect" class="external-link"><code>tests/testthat/_fixtures/connect/</code></a>. A run of the tests records them where the environment variables <code>CONNECT_SERVER</code> and <code>CONNECT_API_KEY_A</code> name a Connect server and a key on it. Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of <a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api" class="external-link"><code>tests/testthat/connect-api/</code></a> to the server, which makes the calls from inside Connect, and deletes it as the run ends. For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds. One of the template <code>anthropic</code> with a made-up key will do, since the run never uses it.</p>
+</section></section><section class="level2"><h2 id="the-modules">The modules<a class="anchor" aria-label="anchor" href="#the-modules"></a>
 </h2>
 <section class="level3"><h3 id="the-client">The client<a class="anchor" aria-label="anchor" href="#the-client"></a>
 </h3>

@@ -130,6 +130,11 @@ request registers the endpoint at which R serves it on the page's Shiny
 session, with <code>session$registerDataObj()</code>.
 The reply is then <code>{ "backend": "folder", "url": ... }</code>, with the
 endpoint's URL, relative to the page.</p></li>
+<li><p>Where R serves the storage API on Posit Connect, with the visitor's own
+key, the request registers the endpoint once R holds that key, and the
+reply is <code>{ "backend": "connect", "url": ... }</code>.
+Where R cannot get that key, the request fails (see the section The
+visitor's key).</p></li>
 </ul><p>The client sends each operation to that URL as it sends it to a service:
 a POST of the args as JSON, with the operation's name appended to the URL's
 path.
@@ -151,18 +156,23 @@ stops the app where one of them has a value that R would not use (see
 serves the storage API on pins, or the URL of a service that speaks the
 API.
 The URL is absolute, as <code>"https://example.com/storage"</code>.</p></li>
-<li><p>The blockr option <code>storage_folder</code> is the path of the pins folder on which
-R serves the API, wherever R runs, Posit Connect included.
-R refuses it where <code>storage_backend</code> gives a service's URL.</p></li>
+<li><p>The blockr option <code>pins_backend</code> is the pins backend on which R serves
+the API, where <code>storage_backend</code> is <code>"pins"</code>:
+a pins folder board, such as <code><a href="https://pins.rstudio.com/reference/board_folder.html" class="external-link">pins::board_folder()</a></code> gives, wherever R
+runs, Posit Connect included, or <code>"connect"</code>, for Connect's pins on the
+visitor's own key (see the section The visitor's key).
+Unset, it is <code><a href="https://pins.rstudio.com/reference/board_folder.html" class="external-link">pins::board_local()</a></code> off Connect, while on Connect R
+refuses to start without it, so that where R runs decides only what R
+refuses.
+R refuses <code>"connect"</code> off Connect, any pins backend beside a service's
+URL, and any other value, a board of another kind included.
+A board goes only into an R option, since an environment variable is a
+string.</p></li>
 <li><p>The blockr option <code>storage_tag</code> is the Connect tag of the records that R
 serves on Posit Connect.
-R refuses it where it serves no records on Connect: where
-<code>storage_backend</code> gives a service's URL, where <code>storage_folder</code> names a
-folder, and where R runs off Connect.</p></li>
-</ul><p>Where <code>storage_backend</code> is <code>"pins"</code>, R serves the API on the folder that
-<code>storage_folder</code> names, or else, off Connect, on <code><a href="https://pins.rstudio.com/reference/board_folder.html" class="external-link">pins::board_local()</a></code>.
-On Connect without <code>storage_folder</code>, the request <code>backend</code> fails.
-R creates the folder once an operation needs it.</p>
+R refuses it where <code>pins_backend</code> is not <code>"connect"</code>.</p></li>
+</ul><p>Where <code>pins_backend</code> is unset, R creates the folder of
+<code><a href="https://pins.rstudio.com/reference/board_folder.html" class="external-link">pins::board_local()</a></code> once an operation needs it.</p>
     </div>
     <div class="section level2">
     <h2 id="the-folder-backend">The folder backend<a class="anchor" aria-label="anchor" href="#the-folder-backend"></a></h2>
@@ -201,6 +211,44 @@ digits and underscores into one hyphen.</p></li>
 on, until the key is free.</p></li>
 </ol><p>So "Sales review" gives <code>sales-review</code>, and <code>sales-review (1)</code> gives
 <code>sales-review-1</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="the-visitor-s-key">The visitor's key<a class="anchor" aria-label="anchor" href="#the-visitor-s-key"></a></h2>
+
+
+<p>On Posit Connect, where <code>pins_backend</code> is <code>"connect"</code>, R serves the storage
+API with the visitor's own key of Connect's API, so that each visitor saves
+under their own account.
+The request <code>backend</code> takes these steps, each call on the content's own
+key, <code>CONNECT_API_KEY</code>, at the address that <code>CONNECT_SERVER</code> gives:</p><ol><li><p>It lists the integrations that Connect associates with the app, which
+<code>CONNECT_CONTENT_GUID</code> names.
+Where none of them is the Visitor API Key integration, of the template
+<code>connect</code>, the request fails.
+Connect associates none with an app that is open to anyone without a
+login.</p></li>
+<li><p>Where the page's Shiny session names no user, the request fails.
+Shiny takes the user from the header <code>Shiny-Server-Credentials</code>, which
+Connect sets for a visitor who is signed in.</p></li>
+<li><p>It exchanges the visitor's session token for a key, through a token
+exchange of RFC 8693, which needs Connect 2025.01.0 or later.
+The token is the header <code>Posit-Connect-User-Session-Token</code> of the HTTP
+request that opened the session.
+Where the app has other integrations too, the exchange names the
+Visitor API Key integration in <code>audience</code>, which needs Connect
+2025.07.0.</p></li>
+</ol><p>R keeps the key in its process, under the session token, so that it
+exchanges each token once for each process.
+No reply carries the key, so the browser never holds it.
+Connect binds the key to the process that asked for it, and deletes it as
+the process exits.
+The key holds the lesser of the visitor's role and the role that the
+integration caps it at.
+R never falls back to the app's own key, on which every visitor would save
+under the publisher's account.
+Where Connect gives no key, the request fails with Connect's answer.
+Since <code>pins_backend</code> asks for the visitor's key, each failure names what is
+missing, rather than leaving the plugin without a backend.
+The endpoint serves no operation on Connect yet.</p>
     </div>
 
     <div class="section level2">
