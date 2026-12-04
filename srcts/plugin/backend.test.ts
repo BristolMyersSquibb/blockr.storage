@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "vitest";
 import { backendOf } from "./backend.ts";
-import { withoutRecord } from "./files.ts";
+import { withoutRecord } from "./url.ts";
 
 const URL_ = "session/0123abcd/dataobj/blockr-storage?w=&nonce=1f2e3d";
 

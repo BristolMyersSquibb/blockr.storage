@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, errorMessage as errorMessage2 } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage2 } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -423,20 +423,7 @@ function tooltip(text) {
   return text === void 0 ? {} : { tooltip: text };
 }
 
-// srcts/plugin/files.ts
-function download(text, name, doc) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = doc.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  doc.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 0);
-}
+// srcts/plugin/url.ts
 var RECORD_PARAMS = ["id", "user", "version"];
 function withoutRecord(href) {
   const url = new URL(href);

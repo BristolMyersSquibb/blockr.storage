@@ -35,7 +35,7 @@
 // Core withdraws them all as the next board opens.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
-import { asError, errorMessage } from "@blockr/core/util";
+import { asError, download, errorMessage } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { createStorageClient, StorageError } from "../client/index.ts";
@@ -43,7 +43,7 @@ import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageC
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
-import { download, withoutRecord } from "./files.ts";
+import { withoutRecord } from "./url.ts";
 import { recordLabel } from "./labels.ts";
 
 /**
