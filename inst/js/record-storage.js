@@ -226,6 +226,7 @@ function serviceSender(url) {
 }
 
 // srcts/client/client.ts
+var API_VERSION = 1;
 function createStorageClient(backend) {
   const send = sender(backend);
   async function call(url, args) {
@@ -332,6 +333,9 @@ function initials(name) {
   const letters = first !== void 0 && second !== void 0 ? [firstLetter(first), firstLetter(second)] : Array.from(name).slice(0, 2);
   return letters.join("").toUpperCase();
 }
+function otherApi(api2) {
+  return `The storage service speaks version ${String(api2)} of the storage API, but this app speaks version ${String(API_VERSION)}.`;
+}
 function firstLetter(word) {
   return Array.from(word)[0] ?? "";
 }
@@ -375,12 +379,13 @@ function workflows(view, actions) {
   };
 }
 function saveStatus(view) {
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
   if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
 function saveMenu(view, actions) {
-  const blocked = !view.ready || view.busy !== void 0;
+  const blocked = !view.ready || !view.saving || view.busy !== void 0;
   const { open } = view;
   if (open === void 0) {
     return {
@@ -453,6 +458,7 @@ function recordStorage(options = {}) {
   let client;
   let capabilities;
   let user;
+  let reached = false;
   let records;
   let listings = 0;
   let versions;
@@ -491,28 +497,31 @@ function recordStorage(options = {}) {
       return;
     }
     emit();
-    const made = client;
-    made.capabilities().then(
-      (reply2) => {
-        capabilities = reply2;
-        notice("capabilities");
-        emit();
-      },
-      (error) => {
-        notice("capabilities", failure2(error));
+    reach(client);
+  }
+  function reach(made) {
+    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
+        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
+        return;
       }
-    );
-    made.user().then(
-      (reply2) => {
-        user = reply2;
-        notice("user");
-        emit();
-      },
-      (error) => {
-        notice("user", failure2(error));
+      if (who.status === "rejected" && unauthorized(who.reason)) {
+        refuse("user", failure2(who.reason));
+        return;
       }
-    );
-    listRecords(made);
+      reached = true;
+      capabilities = capable.status === "fulfilled" ? capable.value : void 0;
+      notice("capabilities", capable.status === "rejected" ? failure2(capable.reason) : void 0);
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", who.status === "rejected" ? failure2(who.reason) : void 0);
+      emit();
+      listRecords(made);
+    });
+  }
+  function refuse(doing, why) {
+    client = void 0;
+    asked = void 0;
+    notice(doing, why);
   }
   function listRecords(made) {
     const call = ++listings;
@@ -574,7 +583,7 @@ function recordStorage(options = {}) {
     const at = core;
     const made = client;
     const record = open;
-    if (at === void 0 || made === void 0 || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || !reached || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     if (record === void 0) {
       await chooseFor(made, at.store.board().name);
@@ -626,7 +635,7 @@ function recordStorage(options = {}) {
   async function saveAs() {
     const made = client;
     const record = open;
-    if (made === void 0 || record === void 0 || busy !== void 0 || choosing) return;
+    if (made === void 0 || record === void 0 || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -760,7 +769,7 @@ function recordStorage(options = {}) {
       controls: ({ core: at }) => controlsOf(
         {
           lock: at.lock.load,
-          ready: client !== void 0,
+          ready: reached,
           busy,
           user,
           signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -768,6 +777,7 @@ function recordStorage(options = {}) {
           open,
           versions,
           versioning: capabilities?.versioning !== false,
+          saving: capabilities?.saving !== false,
           now: now()
         },
         actions
@@ -803,6 +813,9 @@ function recordStorage(options = {}) {
 }
 function failure2(error) {
   return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage2(error) };
+}
+function unauthorized(error) {
+  return error instanceof StorageError && error.code === "unauthorized";
 }
 
 // srcts/modules/record-storage/index.ts

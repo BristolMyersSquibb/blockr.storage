@@ -18,11 +18,19 @@
 //    request as its start first runs.
 // 2. Once R replies, the plugin makes the client of the storage API from the
 //    reply.
-// 3. It asks the backend's capabilities and user, and lists the records. As
-//    each reply comes, it calls back through subscribe(), so that the frontend
-//    draws its controls again.
+// 3. It asks the backend's capabilities and user, and once both have come, it
+//    lists the records. As each reply comes, it calls back through
+//    subscribe(), so that the frontend draws its controls again.
 // Where the request fails, core tells the user why, and the plugin sends the
 // request again as the next board opens.
+//
+// The plugin does not use a backend that speaks another version of the
+// storage API than the client, or that refuses the user with unauthorized as
+// the plugin starts. Either is a fault of the deployment, so the plugin does
+// not save and open files in the backend's place
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
+// It tells the user why, lists no records and greys out Save, as if the
+// request had failed. It sends the request again as the next board opens.
 //
 // The plugin saves or opens one board at a time. A board that opens without
 // the plugin's call, as where another plugin calls core.store.open(), holds no
@@ -38,13 +46,13 @@ import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@
 import { asError, download, errorMessage } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
-import { createStorageClient, StorageError } from "../client/index.ts";
+import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
 import { withoutRecord } from "./url.ts";
-import { recordLabel } from "./labels.ts";
+import { otherApi, recordLabel } from "./labels.ts";
 
 /**
  * What `recordStorage()` takes, so that a test puts stand-ins in the place of
@@ -103,16 +111,19 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Whether the board that opens next is one that the plugin opens itself.
   let opening = false;
 
-  // The request backend, from when the plugin sends it until it fails, and
-  // the count of the board that it was sent for, so that a request that fails
-  // goes out again as the next board opens, rather than again for the same
-  // board.
+  // The request backend, from when the plugin sends it until it fails or the
+  // plugin does not use the backend that R named, and the count of the board
+  // that it was sent for. So the request goes out again as the next board
+  // opens, rather than again for the same board.
   let asked: Promise<void> | undefined;
   let askedFor = 0;
   let backend: Backend | undefined;
   let client: StorageClient | undefined;
   let capabilities: CapabilitiesReply | undefined;
   let user: UserReply | undefined;
+  // Whether the backend has answered the capabilities and the user that the
+  // plugin asks for as it starts, and the plugin uses it.
+  let reached = false;
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
   // counts.
@@ -174,28 +185,44 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       return;
     }
     emit();
-    const made = client;
-    made.capabilities().then(
-      (reply) => {
-        capabilities = reply;
-        notice("capabilities");
-        emit();
-      },
-      (error: unknown) => {
-        notice("capabilities", failure(error));
-      },
-    );
-    made.user().then(
-      (reply) => {
-        user = reply;
-        notice("user");
-        emit();
-      },
-      (error: unknown) => {
-        notice("user", failure(error));
-      },
-    );
-    listRecords(made);
+    reach(client);
+  }
+
+  // Asks the backend's capabilities and user as the plugin starts, and lists
+  // the records once both replies have come.
+  // If the backend speaks another version of the storage API than the client,
+  // or refuses the user with unauthorized, the plugin does not use it. If
+  // either call fails otherwise, the plugin tells the user why, and lists the
+  // records still.
+  function reach(made: StorageClient): void {
+    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
+        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
+        return;
+      }
+      if (who.status === "rejected" && unauthorized(who.reason)) {
+        refuse("user", failure(who.reason));
+        return;
+      }
+      reached = true;
+      capabilities = capable.status === "fulfilled" ? capable.value : undefined;
+      notice("capabilities", capable.status === "rejected" ? failure(capable.reason) : undefined);
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", who.status === "rejected" ? failure(who.reason) : undefined);
+      emit();
+      listRecords(made);
+    });
+  }
+
+  // Drops the client of a backend that the plugin does not use, and tells the
+  // user why. The plugin then lists no records, and Save stays greyed out, as
+  // if the request backend had failed. The request goes out again as the next
+  // board opens, so the plugin tells the user again after core has withdrawn
+  // the notification.
+  function refuse(doing: Doing, why: Raised): void {
+    client = undefined;
+    asked = undefined;
+    notice(doing, why);
   }
 
   // Lists the records, as the plugin starts and after each save of its own.
@@ -277,11 +304,14 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // new, by the board's text, which catches an edit that an undo took back.
   // A board that no record holds asks for a key, and so does Save where the
   // user may only open the record, or where the record no longer exists.
+  // Save does nothing before the backend has answered as the plugin starts,
+  // or if the backend saves nothing. Its control is greyed out then, but its
+  // shortcut may still run it.
   async function save(): Promise<void> {
     const at = core;
     const made = client;
     const record = open;
-    if (at === undefined || made === undefined || busy !== undefined || choosing) return;
+    if (at === undefined || made === undefined || !reached || capabilities?.saving === false || busy !== undefined || choosing) return;
     notice("save");
     if (record === undefined) {
       await chooseFor(made, at.store.board().name);
@@ -337,7 +367,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function saveAs(): Promise<void> {
     const made = client;
     const record = open;
-    if (made === undefined || record === undefined || busy !== undefined || choosing) return;
+    if (made === undefined || record === undefined || capabilities?.saving === false || busy !== undefined || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -511,7 +541,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         controlsOf(
           {
             lock: at.lock.load,
-            ready: client !== undefined,
+            ready: reached,
             busy,
             user,
             signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -519,6 +549,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
             open,
             versions,
             versioning: capabilities?.versioning !== false,
+            saving: capabilities?.saving !== false,
             now: now(),
           },
           actions,
@@ -557,4 +588,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 // `failed` for a failure that the backend did not report.
 function failure(error: unknown): Raised {
   return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage(error) };
+}
+
+// Whether the backend refused a call with unauthorized, since nobody is signed
+// in to it.
+function unauthorized(error: unknown): error is StorageError {
+  return error instanceof StorageError && error.code === "unauthorized";
 }

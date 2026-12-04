@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { before, boardText, ENDPOINT, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
-import type { ListRecordsReply } from "../client/index.ts";
+import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
 import { recordStorage } from "./index.ts";
 
 afterEach(() => {
@@ -108,6 +108,32 @@ describe("starting", () => {
     await settle();
 
     expect(control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: false });
+    expect(control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+  });
+
+  test("lists the records once the backend's capabilities and user have come, and greys out Save until then", async () => {
+    const asked = deferred<CapabilitiesReply>();
+    const calls: string[] = [];
+    const { control, settle } = await started({
+      records: seeded(),
+      client: (backend) => ({
+        ...backend.client,
+        capabilities: () => asked.promise,
+        listRecords: () => {
+          calls.push("listRecords");
+          return backend.client.listRecords();
+        },
+      }),
+    });
+
+    expect(calls).toEqual([]);
+    expect(control("save-menu", "save")).toMatchObject({ disabled: true });
+
+    asked.resolve({ api: 1, saving: true, versioning: true, sharing: false, visibility: false, user_discovery: false, group_discovery: false });
+    await settle();
+
+    expect(calls).toEqual(["listRecords"]);
+    expect(control("save-menu", "save")).toMatchObject({ disabled: false });
     expect(control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
   });
 
@@ -254,13 +280,13 @@ describe("the controls", () => {
       client: (backend) => ({
         ...backend.client,
         capabilities: () => Promise.reject(new StorageError("failed", "The capabilities could not be read.")),
-        user: () => Promise.reject(new StorageError("unauthorized", "Nobody is signed in.")),
+        user: () => Promise.reject(new StorageError("failed", "The user could not be read.")),
       }),
     });
 
     expect(s.stub.core.notifications.get().map((n) => [n.source.kind === "module" ? n.source.code : "", n.message])).toEqual([
       ["failed", "The capabilities could not be read."],
-      ["unauthorized", "Nobody is signed in."],
+      ["failed", "The user could not be read."],
     ]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "jane/sales-review" });
 
