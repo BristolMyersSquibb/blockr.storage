@@ -100,8 +100,8 @@ connect_operations <- function(session, tag) {
   )
 }
 
-# R gives every capability on Connect, and asks Connect nothing about what
-# the visitor's key may do.
+# R gives every capability on Connect, and does not ask Connect what the
+# visitor's key may do.
 # Connect refuses an operation that the key may not make, and the operation
 # then fails with Connect's answer (see `connect_fail()`).
 connect_capabilities <- function() {

@@ -198,8 +198,8 @@
 #' Connect's message and answers with the status 500, which the client shows
 #' as `failed`.
 #'
-#' The backend gives every capability, and R asks Connect nothing about what
-#' the visitor's key may do.
+#' The backend gives every capability, and R does not ask Connect what the
+#' visitor's key may do.
 #' Connect refuses an operation that the key may not make, and the operation
 #' then fails with `forbidden` and Connect's message.
 #' The key holds the lesser of the visitor's role and the role that the app's
