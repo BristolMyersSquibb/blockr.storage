@@ -13,6 +13,7 @@ import { Validator } from "@cfworker/json-schema";
 import type { Schema } from "@cfworker/json-schema";
 import { describe, expect, test } from "vitest";
 import type { Code } from "../api/index.ts";
+import { API_VERSION } from "./client.ts";
 import { STATUS } from "./reply.ts";
 
 interface Media {
@@ -112,10 +113,11 @@ function misfits(example: unknown, schema: Schema): string[] {
   return validator.validate(example).errors.map((error) => `${error.instanceLocation}: ${error.error}`);
 }
 
-test("the description is of OpenAPI 3.1, and of version 1 of the storage API", () => {
+test("the description is of OpenAPI 3.1, and of version 1 of the storage API, the version that the client speaks", () => {
   expect(description.openapi).toMatch(/^3\.1\.\d+$/);
   expect(description.info.version).toBe("1");
-  expect(media(description.paths["/capabilities"]?.post.responses["200"] ?? {}).example).toMatchObject({ api: 1 });
+  expect(API_VERSION).toBe(1);
+  expect(media(description.paths["/capabilities"]?.post.responses["200"] ?? {}).example).toMatchObject({ api: API_VERSION });
 });
 
 test("the description gives the sixteen operations, each as a POST to the path of its name", () => {

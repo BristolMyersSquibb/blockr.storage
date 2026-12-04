@@ -87,7 +87,7 @@ So `createRecord()` and `addVersion()` take that text, and `readVersion()` gives
 
 A method rejects with a `StorageError`, whose `code` is the code of the backend's failure, such as `not_found`.
 Its `message` is the failure's message, which is for the user to read.
-A failure of the code `unauthorized` may carry the URL of the service's sign-in, in `signIn`.
+A failure of the code `unauthorized` may carry the URL of the service's sign-in, in `signIn`, which the plugin's button "Sign in" opens ([Without a backend](#without-a-backend)).
 
 The code `failed` stands for a failure that the backend did not report:
 
@@ -170,6 +170,7 @@ So what has to outlive an opening lives in the module, which loads once per page
 
 - The backend, and the client of the storage API.
 - The backend's capabilities and user.
+- What the plugin misses, if it reaches no backend ([Without a backend](#without-a-backend)).
 - The listing, which `list_records` gives.
 - The open record, with its versions.
 - The board object and the board's text that the plugin opened or saved last.
@@ -181,12 +182,13 @@ The function `recordStorage()` makes the class with that state, and the module c
 1. The plugin's `storage.load()` sends the request `backend`, which core lets through before any board is open, and resolves at once.
    Core then opens the board that R sent.
 2. Once R replies, the plugin makes the client of the storage API from the reply.
-3. The plugin asks the backend's `capabilities` and `user`, and lists the records.
+3. The plugin asks the backend's `capabilities` and `user`.
+4. Once both replies have come, the plugin lists the records.
    As each reply comes, the plugin calls back through `subscribe()`, and the frontend draws the controls again.
 
 Under the load lock, core calls no `storage.load()`, so the plugin sends `backend` as its `start` first runs.
 Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens.
-Until a client exists, Save is greyed out.
+Until the backend has answered `capabilities` and `user`, Save is greyed out, since they say whether Save saves a record or a file.
 
 ### The controls
 
@@ -207,6 +209,9 @@ The plugin's `subscribe()` calls back each minute, so that the save status says 
 
 Under the load lock, the controls leave out what opens a board.
 A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.
+
+If the plugin reaches no backend, other controls take the place of these ([Without a backend](#without-a-backend)).
+If the backend saves nothing, Save downloads a file ([A backend that saves nothing](#a-backend-that-saves-nothing)).
 
 ### Saving
 
@@ -259,6 +264,45 @@ A board that opens without the plugin's call, as where another plugin calls `cor
 
 Download gives the open version as the backend stores it, in a file named after the key, as `sales-review.json`.
 
+### Without a backend
+
+The plugin reaches no backend in two cases, although R's reply names one:
+
+- The backend's `capabilities` give in `api` another version of the storage API than the one that the client speaks, `API_VERSION`.
+  A notification names both versions.
+- A service refuses `user` with `unauthorized`, since nobody is signed in to it.
+  The status shows it, so the plugin raises no notification for it.
+
+The plugin then lists no records, and its controls are these, in this order:
+
+| Id | Kind | What it holds |
+|---|---|---|
+| `new` | Button | "New workflow", which opens the board that R sent, as with a backend. |
+| `open` | Button | Open, which opens the board in a file that the user picks, through `core.store.open()`, as core's Open does. |
+| `save` | Button | Save, which downloads the board's file, as core's Save does. The file is named after the board's id and the time, as `brisk_otter_2026-11-06_09-24-30.json`. |
+| `status` | Status | Why no records show: "Not signed in", or "Storage unavailable" if the backend speaks another version of the API. Its tooltip names what is missing. |
+| `sign-in` | Button | "Sign in", if the service's failure gave the URL of its sign-in. It opens that URL in a new tab. |
+
+Open asks for the file, and "Sign in" opens its tab, before either awaits anything, since a browser shows a file picker or opens a tab only within the user's click.
+If the store refuses the board in a file, as it refuses a file of today's stack, core tells the user why, and the board stays as it was.
+Under the load lock, the controls leave out New and Open.
+
+While the service refuses the user, the plugin asks the backend's `capabilities` and `user` again as the user comes back to the page, as after signing in in the tab that "Sign in" opened.
+The window's event `focus` tells it, and so does the document's event `visibilitychange`.
+Once the service knows the user, the plugin lists the records, and the controls are those of a backend again, with no reload.
+
+R never replies that there is no backend.
+If R cannot reach Connect's pins with the visitor's key, the request `backend` fails instead ([The visitor's key](#the-visitors-key)).
+
+### A backend that saves nothing
+
+If the backend's capability `saving` is false, as on Connect for a visitor with the Viewer role, the controls list and open records as with a backend.
+Then:
+
+- Save downloads the board's file, as without a backend, whichever record is open.
+- The Save menu leaves out "Save as new workflow…".
+- The save status reads "Read-only", and its tooltip says that the user may open workflows here but not save them.
+
 ### Notifications
 
 The plugin raises its notifications through `core.notifications.notify()`, and the frontend shows them as toasts:
@@ -267,13 +311,15 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 |---|---|---|
 | `saved` | Message | "Saved workflow" with the record, after a save that worked. |
 | `no_changes` | Message | "No changes to save". |
-| `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message. |
+| `board_open_failed` | Error | A record whose version the backend could not read, or a file that Open could not read, with the failure's message. |
+| `board_save_failed` | Error | A Save that could not download a file, since the store could not write the board's text or the browser could not start the download, with the failure's message. |
+| `unsupported_api` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
 | The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. |
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
 Core withdraws every notification as the next board opens.
-A failure that the key chooser shows raises no notification.
+A failure that the key chooser shows raises no notification, and neither does a service's refusal of `user` with `unauthorized`, which the status shows.
 
 ## The modules
 
@@ -288,12 +334,14 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()` and `notifications.notify()`.
+- **Calls:** the client of the storage API, the key chooser, `CoreApi`, and `download()` and `pickFile()` of `@blockr/core/util`.
+  It calls these members of `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
+  [`without-backend.test.ts`][without-backend-test] covers the controls without a backend, for each case, and those of a backend that saves nothing.
   [`labels.test.ts`][labels-test] and [`backend.test.ts`][backend-test] cover the text of the controls, R's reply to `backend`, and the URL of "New in a new tab".
 
 ### The key chooser
@@ -332,6 +380,7 @@ A failure that the key chooser shows raises no notification.
 [plugin-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts
 [saving-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts
 [opening-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts
+[without-backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts
 [labels-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts
 [backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts
 [chooser]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser

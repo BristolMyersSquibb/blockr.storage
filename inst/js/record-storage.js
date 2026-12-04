@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, download, errorMessage as errorMessage2 } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage2, pickFile } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -225,6 +225,7 @@ function serviceSender(url) {
 }
 
 // srcts/client/client.ts
+var API_VERSION = 1;
 function createStorageClient(backend) {
   const send = sender(backend);
   async function call(url, args) {
@@ -331,6 +332,14 @@ function initials(name) {
   const letters = first !== void 0 && second !== void 0 ? [firstLetter(first), firstLetter(second)] : Array.from(name).slice(0, 2);
   return letters.join("").toUpperCase();
 }
+function fileName(board, now) {
+  const date = `${String(now.getFullYear())}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const time = `${two(now.getHours())}-${two(now.getMinutes())}-${two(now.getSeconds())}`;
+  return `${board.id}_${date}_${time}.json`;
+}
+function otherApi(api2) {
+  return `The storage service speaks version ${String(api2)} of the storage API, but this app speaks version ${String(API_VERSION)}.`;
+}
 function firstLetter(word) {
   return Array.from(word)[0] ?? "";
 }
@@ -345,6 +354,7 @@ function two(n) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
+  if (view.missing !== void 0) return withoutBackend(view, view.missing, actions);
   const avatar = avatarOf(view);
   return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
 }
@@ -368,12 +378,16 @@ function workflows(view, actions) {
     label,
     items: [
       ...records,
-      { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
+      newWorkflow(view, actions),
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab }
     ]
   };
 }
+function newWorkflow(view, actions) {
+  return { kind: "button", id: "new", label: "New workflow", disabled: view.busy !== void 0, run: actions.newBoard };
+}
 function saveStatus(view) {
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
   if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
@@ -381,21 +395,49 @@ function saveStatus(view) {
 function saveMenu(view, actions) {
   const blocked = !view.ready || view.busy !== void 0;
   const { open } = view;
-  if (open === void 0) {
-    return {
-      kind: "menu",
-      id: "save-menu",
-      label: "Save",
-      items: [{ kind: "button", id: "save", label: "Save\u2026", shortcut: "Mod+S", disabled: blocked, run: actions.save }]
-    };
+  const items = [];
+  if (!view.saving) {
+    items.push(saveFile(view, actions));
+  } else if (open === void 0) {
+    items.push({ kind: "button", id: "save", label: "Save\u2026", shortcut: "Mod+S", disabled: blocked, run: actions.save });
+  } else {
+    items.push(
+      { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
+      { kind: "button", id: "save-as", label: "Save as new workflow\u2026", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs }
+    );
   }
-  const items = [
-    { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
-    { kind: "button", id: "save-as", label: "Save as new workflow\u2026", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
-    { kind: "button", id: "download", label: "Download", run: actions.download }
-  ];
-  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if (open !== void 0) {
+    items.push({ kind: "button", id: "download", label: "Download", run: actions.download });
+    if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  }
   return { kind: "menu", id: "save-menu", label: "Save", items };
+}
+function saveFile(view, actions) {
+  return {
+    kind: "button",
+    id: "save",
+    label: "Save",
+    tooltip: "Download the workflow as a file",
+    shortcut: "Mod+S",
+    disabled: view.busy !== void 0,
+    run: actions.save
+  };
+}
+function withoutBackend(view, missing, actions) {
+  const opens = view.busy !== void 0;
+  const controls = view.lock ? [] : [
+    newWorkflow(view, actions),
+    { kind: "button", id: "open", label: "Open", tooltip: "Open a workflow from a file", disabled: opens, run: actions.openFile }
+  ];
+  controls.push(saveFile(view, actions));
+  if (missing.missing === "api") {
+    controls.push({ kind: "status", id: "status", text: "Storage unavailable", tooltip: otherApi(missing.api) });
+    return controls;
+  }
+  controls.push({ kind: "status", id: "status", text: "Not signed in", tooltip: "Sign in to the storage service to open and save workflows." });
+  const url = missing.signIn;
+  if (url !== void 0) controls.push({ kind: "button", id: "sign-in", label: "Sign in", run: () => actions.signIn(url) });
+  return controls;
 }
 function versionHistory(open, view, actions) {
   const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
@@ -452,6 +494,9 @@ function recordStorage(options = {}) {
   let client;
   let capabilities;
   let user;
+  let reached = false;
+  let reaching = false;
+  let missing;
   let records;
   let listings = 0;
   let versions;
@@ -490,28 +535,46 @@ function recordStorage(options = {}) {
       return;
     }
     emit();
-    const made = client;
-    made.capabilities().then(
-      (reply2) => {
-        capabilities = reply2;
-        notice("capabilities");
-        emit();
-      },
-      (error) => {
-        notice("capabilities", failure2(error));
-      }
-    );
-    made.user().then(
-      (reply2) => {
-        user = reply2;
+    reach(client);
+  }
+  function reach(made) {
+    reaching = true;
+    void Promise.allSettled([made.capabilities(), made.user()]).then(([asked2, who]) => {
+      reaching = false;
+      reached = true;
+      if (asked2.status === "fulfilled" && asked2.value.api !== API_VERSION) {
+        reachNone({ missing: "api", api: asked2.value.api });
+        notice("capabilities", { severity: "error", code: "unsupported_api", message: otherApi(asked2.value.api) });
         notice("user");
-        emit();
-      },
-      (error) => {
-        notice("user", failure2(error));
+        return;
       }
-    );
-    listRecords(made);
+      if (who.status === "rejected" && unauthorized(who.reason)) {
+        reachNone({ missing: "sign_in", signIn: who.reason.signIn });
+        notice("capabilities", asked2.status === "rejected" && !unauthorized(asked2.reason) ? failure2(asked2.reason) : void 0);
+        notice("user");
+        return;
+      }
+      missing = void 0;
+      capabilities = asked2.status === "fulfilled" ? asked2.value : void 0;
+      notice("capabilities", asked2.status === "rejected" ? failure2(asked2.reason) : void 0);
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", who.status === "rejected" ? failure2(who.reason) : void 0);
+      emit();
+      listRecords(made);
+    });
+  }
+  function reachNone(why) {
+    missing = why;
+    capabilities = void 0;
+    user = void 0;
+    records = void 0;
+    listings += 1;
+    emit();
+  }
+  function comeBack() {
+    if (missing?.missing !== "sign_in" || client === void 0 || reaching) return;
+    if (page().document.visibilityState === "hidden") return;
+    reach(client);
   }
   function listRecords(made) {
     const call = ++listings;
@@ -570,10 +633,14 @@ function recordStorage(options = {}) {
     return recordLabel(record, user?.owner);
   }
   async function save() {
+    if (missing !== void 0 || capabilities?.saving === false) {
+      saveFile2();
+      return;
+    }
     const at = core;
     const made = client;
     const record = open;
-    if (at === void 0 || made === void 0 || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || !reached || busy !== void 0 || choosing) return;
     notice("save");
     if (record === void 0) {
       await chooseFor(made, at.store.board().name);
@@ -625,7 +692,7 @@ function recordStorage(options = {}) {
   async function saveAs() {
     const made = client;
     const record = open;
-    if (made === void 0 || record === void 0 || busy !== void 0 || choosing) return;
+    if (made === void 0 || record === void 0 || missing !== void 0 || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -680,7 +747,7 @@ function recordStorage(options = {}) {
   async function openRecord(owner, key, version) {
     const at = core;
     const made = client;
-    if (at === void 0 || made === void 0 || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || missing !== void 0 || busy !== void 0 || choosing) return;
     busy = "opening";
     emit();
     try {
@@ -726,8 +793,46 @@ function recordStorage(options = {}) {
     }
   }
   function newTab() {
-    const win = page();
-    win.open(withoutRecord(win.location.href), "_blank", "noopener");
+    return openTab(withoutRecord(page().location.href));
+  }
+  function saveFile2() {
+    const at = core;
+    if (at === void 0 || busy !== void 0) return;
+    notice("save");
+    try {
+      download(at.store.save(), fileName(at.store.board(), now()), page().document);
+    } catch (error) {
+      const failed = asError(error);
+      at.log("blockr.storage").error(failed);
+      notice("save", { severity: "error", code: "board_save_failed", message: failed.message });
+    }
+  }
+  async function openFile() {
+    const at = core;
+    if (at === void 0 || busy !== void 0) return;
+    const picked = pickFile(page().document);
+    notice("open");
+    let text;
+    try {
+      text = await picked;
+    } catch (error) {
+      const failed = asError(error);
+      at.log("blockr.storage").error(failed);
+      notice("open", { severity: "error", code: "board_open_failed", message: failed.message });
+      return;
+    }
+    if (text === null) return;
+    busy = "opening";
+    emit();
+    try {
+      if (await openBoard(current(), text)) drop();
+    } finally {
+      busy = void 0;
+      emit();
+    }
+  }
+  function openTab(url) {
+    page().open(url, "_blank", "noopener");
     return Promise.resolve();
   }
   async function downloadOpen() {
@@ -752,14 +857,17 @@ function recordStorage(options = {}) {
     download: downloadOpen,
     open: openRecord,
     newBoard,
-    newTab
+    newTab,
+    openFile,
+    signIn: openTab
   };
   return {
     storage: {
       controls: ({ core: at }) => controlsOf(
         {
           lock: at.lock.load,
-          ready: client !== void 0,
+          ready: reached,
+          missing,
           busy,
           user,
           signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -767,6 +875,7 @@ function recordStorage(options = {}) {
           open,
           versions,
           versioning: capabilities?.versioning !== false,
+          saving: capabilities?.saving !== false,
           now: now()
         },
         actions
@@ -796,12 +905,18 @@ function recordStorage(options = {}) {
       boards += 1;
       if (!opening) drop();
       ask(at, id, boards);
+      const win = page();
+      win.addEventListener("focus", comeBack, { signal: aborts });
+      win.document.addEventListener("visibilitychange", comeBack, { signal: aborts });
       return void 0;
     }
   };
 }
 function failure2(error) {
   return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage2(error) };
+}
+function unauthorized(error) {
+  return error instanceof StorageError && error.code === "unauthorized";
 }
 
 // srcts/modules/record-storage/index.ts

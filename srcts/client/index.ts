@@ -14,7 +14,7 @@
  * @module
  */
 
-export { createStorageClient } from "./client.ts";
+export { API_VERSION, createStorageClient } from "./client.ts";
 export type { AddVersionArgs, Backend, CreateRecordArgs, StorageClient } from "./client.ts";
 export { StorageError } from "./errors.ts";
 export type {

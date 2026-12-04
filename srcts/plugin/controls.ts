@@ -7,18 +7,32 @@
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
 //
+// If the plugin reaches no backend, the controls save and open files instead,
+// as core's own Save and Open do, and a status says why no records show. If
+// the backend saves nothing, Save saves a file too
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
+//
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
 
 import type { StorageControl } from "@blockr/core";
 import type { Key, ListRecordsReply, Owner, RecordVersionsReply, Time, UserReply, Version } from "../client/index.ts";
-import { ago, initials, recordLabel, savedAgo, savedAt } from "./labels.ts";
+import { ago, initials, otherApi, recordLabel, savedAgo, savedAt } from "./labels.ts";
 
 /** A record of the listing, as `list_records` gives it. */
 export type Listed = ListRecordsReply["records"][number];
 
 /** A version of a record, as `record_versions` gives it. */
 export type ListedVersion = RecordVersionsReply["versions"][number];
+
+/**
+ * What the plugin misses if it reaches no backend, although R named one: a
+ * sign-in to the service, which refused the backend's user with
+ * `unauthorized`, with the URL of the service's sign-in if the service gave
+ * one, or a backend that speaks the version of the storage API that the client
+ * speaks, with the version that the backend speaks instead.
+ */
+export type Missing = { readonly missing: "sign_in"; readonly signIn: string | undefined } | { readonly missing: "api"; readonly api: number };
 
 /** The record that the plugin opened or saved last, with the version that is open. */
 export interface OpenVersion {
@@ -36,9 +50,12 @@ export interface OpenVersion {
 export interface View {
   // Whether the load lock is on.
   readonly lock: boolean;
-  // Whether the plugin has made the client of the storage API, which saving
-  // needs.
+  // Whether the backend has answered the plugin's questions as it starts, its
+  // capabilities and its user, which Save needs, since they say whether it
+  // saves a record or a file.
   readonly ready: boolean;
+  // What the plugin misses, if it reaches no backend although R named one.
+  readonly missing: Missing | undefined;
   // What the plugin does, where it saves or opens a board.
   readonly busy: "saving" | "opening" | undefined;
   // The user whom the backend knows, once its reply has come.
@@ -56,6 +73,9 @@ export interface View {
   // Whether the backend keeps versions, which it does unless its capabilities
   // say otherwise.
   readonly versioning: boolean;
+  // Whether the backend saves records, which it does unless its capabilities
+  // say otherwise.
+  readonly saving: boolean;
   // The time now.
   readonly now: Date;
 }
@@ -63,7 +83,8 @@ export interface View {
 // What the controls run.
 export interface Actions {
   // Save: it adds a version to the open record, or asks for a key where no
-  // record holds the board.
+  // record holds the board. If the plugin reaches no backend, or the backend
+  // saves nothing, it downloads the board's file instead.
   readonly save: () => Promise<void>;
   // "Save as new workflow…": it asks for a key, and creates a record under it.
   readonly saveAs: () => Promise<void>;
@@ -75,6 +96,11 @@ export interface Actions {
   readonly newBoard: () => Promise<void>;
   // "New in a new tab": it opens the app's URL without a record in a new tab.
   readonly newTab: () => Promise<void>;
+  // Open, which the controls give if the plugin reaches no backend: it opens
+  // the board in a file that the user picks.
+  readonly openFile: () => Promise<void>;
+  // "Sign in": it opens the service's sign-in at the URL in a new tab.
+  readonly signIn: (url: string) => Promise<void>;
 }
 
 // How many records the workflows menu holds, and how many versions the
@@ -84,6 +110,7 @@ const VERSIONS = 3;
 
 // The storage controls, in the order in which a frontend draws them.
 export function controlsOf(view: View, actions: Actions): StorageControl[] {
+  if (view.missing !== undefined) return withoutBackend(view, view.missing, actions);
   const avatar = avatarOf(view);
   return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...(avatar === undefined ? [] : [avatar])];
 }
@@ -115,43 +142,92 @@ function workflows(view: View, actions: Actions): StorageControl {
     label,
     items: [
       ...records,
-      { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
+      newWorkflow(view, actions),
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab },
     ],
   };
 }
 
-// The save status: "Saving…" while a save runs, "Not saved" where no record
-// holds the board, and otherwise how long ago the open version was saved, with
-// the time of the save as its tooltip.
+// "New workflow", which opens the board that R sent. It greys out while the
+// plugin saves or opens a board.
+function newWorkflow(view: View, actions: Actions): StorageControl {
+  return { kind: "button", id: "new", label: "New workflow", disabled: view.busy !== undefined, run: actions.newBoard };
+}
+
+// The save status: "Read-only" if the backend saves nothing, "Saving…" while
+// a save runs, "Not saved" if no record holds the board, and otherwise how
+// long ago the open version was saved, with the time of the save as its
+// tooltip.
 function saveStatus(view: View): StorageControl {
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
   if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
 
-// The Save menu: "Save…" alone where no record holds the board, and otherwise
-// Save, "Save as new workflow…", Download and the version history. Save and
-// "Save as new workflow…" grey out while the plugin saves or opens a board,
-// and before it has the client that saving needs.
+// The Save menu: "Save…" alone if no record holds the board, and otherwise
+// Save, "Save as new workflow…", Download and the version history. If the
+// backend saves nothing, Save downloads the board's file in place of both
+// saves. Save and "Save as new workflow…" grey out while the plugin saves or
+// opens a board, and until the backend has said whether it saves records.
 function saveMenu(view: View, actions: Actions): StorageControl {
   const blocked = !view.ready || view.busy !== undefined;
   const { open } = view;
-  if (open === undefined) {
-    return {
-      kind: "menu",
-      id: "save-menu",
-      label: "Save",
-      items: [{ kind: "button", id: "save", label: "Save…", shortcut: "Mod+S", disabled: blocked, run: actions.save }],
-    };
+  const items: StorageControl[] = [];
+  if (!view.saving) {
+    items.push(saveFile(view, actions));
+  } else if (open === undefined) {
+    items.push({ kind: "button", id: "save", label: "Save…", shortcut: "Mod+S", disabled: blocked, run: actions.save });
+  } else {
+    items.push(
+      { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
+      { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
+    );
   }
-  const items: StorageControl[] = [
-    { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
-    { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
-    { kind: "button", id: "download", label: "Download", run: actions.download },
-  ];
-  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if (open !== undefined) {
+    items.push({ kind: "button", id: "download", label: "Download", run: actions.download });
+    if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  }
   return { kind: "menu", id: "save-menu", label: "Save", items };
+}
+
+// Save, if the plugin saves no record: it downloads the board's file, as
+// core's Save does. It greys out while the plugin opens a board.
+function saveFile(view: View, actions: Actions): StorageControl {
+  return {
+    kind: "button",
+    id: "save",
+    label: "Save",
+    tooltip: "Download the workflow as a file",
+    shortcut: "Mod+S",
+    disabled: view.busy !== undefined,
+    run: actions.save,
+  };
+}
+
+// The controls if the plugin reaches no backend: "New workflow", Open,
+// which opens the board in a file that the user picks, and Save, which
+// downloads the board's file, then a status that says why no records show,
+// with what is missing as its tooltip. If the service gave its sign-in, a
+// button "Sign in" follows the status, since a status runs nothing. Under the
+// load lock, the controls leave out New and Open, which open a board.
+function withoutBackend(view: View, missing: Missing, actions: Actions): StorageControl[] {
+  const opens = view.busy !== undefined;
+  const controls: StorageControl[] = view.lock
+    ? []
+    : [
+        newWorkflow(view, actions),
+        { kind: "button", id: "open", label: "Open", tooltip: "Open a workflow from a file", disabled: opens, run: actions.openFile },
+      ];
+  controls.push(saveFile(view, actions));
+  if (missing.missing === "api") {
+    controls.push({ kind: "status", id: "status", text: "Storage unavailable", tooltip: otherApi(missing.api) });
+    return controls;
+  }
+  controls.push({ kind: "status", id: "status", text: "Not signed in", tooltip: "Sign in to the storage service to open and save workflows." });
+  const url = missing.signIn;
+  if (url !== undefined) controls.push({ kind: "button", id: "sign-in", label: "Sign in", run: () => actions.signIn(url) });
+  return controls;
 }
 
 // The version history: the last three versions of the open record, each

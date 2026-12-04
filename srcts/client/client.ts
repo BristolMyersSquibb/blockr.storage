@@ -77,6 +77,14 @@ import type { JsonObject, Send } from "./reply.ts";
 import { serviceSender } from "./service.ts";
 
 /**
+ * The version of the storage API that the client speaks, which its
+ * description, `inst/storage-api.json`, gives as its version.
+ * The plugin uses a backend only if the `api` of the backend's capabilities
+ * is this version.
+ */
+export const API_VERSION = 1;
+
+/**
  * The backend that R's reply to the plugin's request `backend` names, with
  * the URL to which the client sends each operation.
  * A service of the deployment's own serves the storage API there, or R, at an
