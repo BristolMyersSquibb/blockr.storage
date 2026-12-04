@@ -170,7 +170,7 @@ So what has to outlive an opening lives in the module, which loads once per page
 
 - The backend, and the client of the storage API.
 - The backend's capabilities and user.
-- What the plugin misses, if it reaches no backend ([Without a backend](#without-a-backend)).
+- What the plugin misses, if it has no backend ([Without a backend](#without-a-backend)).
 - The listing, which `list_records` gives.
 - The open record, with its versions.
 - The board object and the board's text that the plugin opened or saved last.
@@ -210,7 +210,7 @@ The plugin's `subscribe()` calls back each minute, so that the save status says 
 Under the load lock, the controls leave out what opens a board.
 A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.
 
-If the plugin reaches no backend, other controls take the place of these ([Without a backend](#without-a-backend)).
+If the plugin has no backend, other controls take the place of these ([Without a backend](#without-a-backend)).
 If the backend saves nothing, Save downloads a file ([A backend that saves nothing](#a-backend-that-saves-nothing)).
 
 ### Saving
@@ -266,14 +266,15 @@ Download gives the open version as the backend stores it, in a file named after 
 
 ### Without a backend
 
-The plugin reaches no backend in two cases, although R's reply names one:
+The plugin has no backend in two cases, although R's reply names one:
 
 - The backend's `capabilities` give in `api` another version of the storage API than the one that the client speaks, `API_VERSION`.
   A notification names both versions.
 - A service refuses `user` with `unauthorized`, since nobody is signed in to it.
-  The status shows it, so the plugin raises no notification for it.
+  The status shows it, so the plugin does not raise a notification for it.
 
-The plugin then lists no records, and its controls are these, in this order:
+The plugin then does not list records.
+Its controls are these, in this order:
 
 | Id | Kind | What it holds |
 |---|---|---|
@@ -319,7 +320,8 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
 Core withdraws every notification as the next board opens.
-A failure that the key chooser shows raises no notification, and neither does a service's refusal of `user` with `unauthorized`, which the status shows.
+A failure that the key chooser shows raises no notification.
+If a service refuses `user` with `unauthorized`, the plugin does not raise a notification either, since the status says that nobody is signed in.
 
 ## The modules
 

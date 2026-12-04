@@ -1,7 +1,7 @@
-// Record storage on blockr.core's CoreApi for tests, if it reaches no backend
-// or if the backend saves nothing
+// Record storage on blockr.core's CoreApi for tests, if it has no backend or
+// if the backend saves nothing
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
-// The plugin reaches no backend if a service refuses the user with
+// The plugin has no backend if a service refuses the user with
 // unauthorized, since nobody is signed in to it, or if the backend speaks
 // another version of the storage API. Its controls are then New, Open, which
 // opens a file, and Save, which downloads one, with a status that says why no
@@ -139,7 +139,7 @@ function file(name: string): File {
 }
 
 describe("a service that refuses the user", () => {
-  test("gives New, Open and Save, then a status that names the missing sign-in, lists no records, and raises no notification", async () => {
+  test("gives New, Open and Save, then a status that names the missing sign-in, and neither lists records nor raises a notification", async () => {
     const svc = service();
     const s = await started({ records: seeded(), backend: SERVICE, client: svc.client });
 
@@ -169,7 +169,8 @@ describe("a service that refuses the user", () => {
     const svc = service(SIGN_IN);
     const s = await started({ records: seeded(), backend: SERVICE, client: svc.client });
 
-    // The page turning hidden, as the user leaves it to sign in, asks nothing.
+    // The plugin asks nothing when the page turns hidden, as the user leaves
+    // it to sign in.
     const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
     await s.settle();
@@ -205,7 +206,7 @@ describe("a service that refuses the user", () => {
     expect(notices(s)).toEqual([]);
   });
 
-  test("raises no notification if the service refuses its capabilities too, and asks them again as the user comes back", async () => {
+  test("does not raise a notification if the service refuses its capabilities too, and asks them again as the user comes back", async () => {
     const svc = service(SIGN_IN, true);
     const s = await started({ records: seeded(), backend: SERVICE, client: svc.client });
 
@@ -247,7 +248,7 @@ describe("a service that refuses the user", () => {
     expect(s.stub.logged).toContainEqual(expect.objectContaining({ level: "error", package: "blockr.storage" }));
   });
 
-  test("Open opens the board in the file that the user picks, and opens nothing if the user picks none", async () => {
+  test("Open opens the board in the file that the user picks, and opens nothing if the user does not pick a file", async () => {
     const s = await started({ records: seeded(), backend: SERVICE, client: service().client });
 
     const cancelled = picking(undefined);
@@ -267,7 +268,7 @@ describe("a service that refuses the user", () => {
 
   test("Open leaves the board as it was if the store refuses a file of today's stack, which core tells the user of", async () => {
     const s = await started({ records: seeded(), backend: SERVICE, client: service().client });
-    // A board of today's stack holds no format.
+    // A board of today's stack has no format.
     const today = Object.fromEntries(Object.entries(HELLO.board).filter(([name]) => name !== "format"));
     picking(new File([JSON.stringify(today)], "today.json", { type: "application/json" }));
 
@@ -319,7 +320,7 @@ describe("a service that refuses the user", () => {
 });
 
 describe("a backend that speaks another version of the storage API", () => {
-  test("names both versions in a notification and in the status's tooltip, and lists no records", async () => {
+  test("names both versions in a notification and in the status's tooltip, and does not list records", async () => {
     const calls: string[] = [];
     const s = await started({
       records: seeded(),
@@ -351,7 +352,7 @@ describe("a backend that speaks another version of the storage API", () => {
 });
 
 describe("a backend that saves nothing", () => {
-  // Starts the plugin on a backend whose capabilities give no saving, and
+  // Starts the plugin on a backend that saves nothing, and
   // opens the record of the row given of the workflows menu, if one is given.
   async function readOnly(row?: string): Promise<Started> {
     const s = await started({

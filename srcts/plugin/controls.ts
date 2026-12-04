@@ -7,9 +7,9 @@
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
 //
-// If the plugin reaches no backend, the controls save and open files instead,
-// as core's own Save and Open do, and a status says why no records show. If
-// the backend saves nothing, Save saves a file too
+// If the plugin has no backend, the controls save and open files instead, as
+// core's own Save and Open do, and a status says why no records show. If the
+// backend saves nothing, Save saves a file too
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
 //
 // The controls call a record a workflow, as today's do. Under the load lock,
@@ -26,7 +26,7 @@ export type Listed = ListRecordsReply["records"][number];
 export type ListedVersion = RecordVersionsReply["versions"][number];
 
 /**
- * What the plugin misses if it reaches no backend, although R named one: a
+ * What the plugin misses if it has no backend, although R named one: a
  * sign-in to the service, which refused the backend's user with
  * `unauthorized`, with the URL of the service's sign-in if the service gave
  * one, or a backend that speaks the version of the storage API that the client
@@ -54,7 +54,7 @@ export interface View {
   // capabilities and its user, which Save needs, since they say whether it
   // saves a record or a file.
   readonly ready: boolean;
-  // What the plugin misses, if it reaches no backend although R named one.
+  // What the plugin misses, if it has no backend although R named one.
   readonly missing: Missing | undefined;
   // What the plugin does, where it saves or opens a board.
   readonly busy: "saving" | "opening" | undefined;
@@ -83,7 +83,7 @@ export interface View {
 // What the controls run.
 export interface Actions {
   // Save: it adds a version to the open record, or asks for a key where no
-  // record holds the board. If the plugin reaches no backend, or the backend
+  // record holds the board. If the plugin has no backend, or the backend
   // saves nothing, it downloads the board's file instead.
   readonly save: () => Promise<void>;
   // "Save as new workflow…": it asks for a key, and creates a record under it.
@@ -96,8 +96,8 @@ export interface Actions {
   readonly newBoard: () => Promise<void>;
   // "New in a new tab": it opens the app's URL without a record in a new tab.
   readonly newTab: () => Promise<void>;
-  // Open, which the controls give if the plugin reaches no backend: it opens
-  // the board in a file that the user picks.
+  // Open, which the controls give if the plugin has no backend: it opens the
+  // board in a file that the user picks.
   readonly openFile: () => Promise<void>;
   // "Sign in": it opens the service's sign-in at the URL in a new tab.
   readonly signIn: (url: string) => Promise<void>;
@@ -191,8 +191,8 @@ function saveMenu(view: View, actions: Actions): StorageControl {
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 
-// Save, if the plugin saves no record: it downloads the board's file, as
-// core's Save does. It greys out while the plugin opens a board.
+// Save, if the plugin does not save a record: it downloads the board's file,
+// as core's Save does. It greys out while the plugin opens a board.
 function saveFile(view: View, actions: Actions): StorageControl {
   return {
     kind: "button",
@@ -205,7 +205,7 @@ function saveFile(view: View, actions: Actions): StorageControl {
   };
 }
 
-// The controls if the plugin reaches no backend: "New workflow", Open,
+// The controls if the plugin has no backend: "New workflow", Open,
 // which opens the board in a file that the user picks, and Save, which
 // downloads the board's file, then a status that says why no records show,
 // with what is missing as its tooltip. If the service gave its sign-in, a

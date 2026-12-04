@@ -24,7 +24,7 @@
 // Where the request fails, core tells the user why, and the plugin sends the
 // request again as the next board opens.
 //
-// The plugin reaches no backend if the backend speaks another version of the
+// The plugin has no backend if the backend speaks another version of the
 // storage API than the client, or if a service refuses the user with
 // unauthorized, since nobody is signed in to it. Its controls then save and
 // open files, as core's own Save and Open do, and a status says why no records
@@ -128,7 +128,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // the user comes back to the page.
   let reached = false;
   let reaching = false;
-  // What the plugin misses, if it reaches no backend although R named one.
+  // What the plugin misses, if it has no backend although R named one.
   let missing: Missing | undefined;
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
@@ -197,7 +197,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Asks the backend's capabilities and user, as the plugin starts and as the
   // user comes back to the page while the service refuses the user, and lists
   // the records once both replies have come.
-  // The plugin reaches no backend if the backend speaks another version of
+  // The plugin has no backend if the backend speaks another version of
   // the storage API than the client, which a notification says, or if the
   // service refuses the user with unauthorized, which the controls say instead.
   // If either call fails otherwise, the plugin tells the user why, and lists
@@ -229,8 +229,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     });
   }
 
-  // Holds that the plugin reaches no backend, with what it misses, so that it
-  // shows no user and no records. It drops the capabilities too, since a
+  // Holds that the plugin has no backend, with what it misses, so that it does
+  // not show a user or records. It drops the capabilities too, since a
   // service answers them for the user who calls.
   function reachNone(why: Missing): void {
     missing = why;
@@ -330,7 +330,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // new, by the board's text, which catches an edit that an undo took back.
   // A board that no record holds asks for a key, and so does Save where the
   // user may only open the record, or where the record no longer exists.
-  // If the plugin reaches no backend, or the backend saves nothing, Save
+  // If the plugin has no backend, or the backend saves nothing, Save
   // downloads the board's file instead, whichever record is open.
   async function save(): Promise<void> {
     if (missing !== undefined || capabilities?.saving === false) {
@@ -530,8 +530,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     return openTab(withoutRecord(page().location.href));
   }
 
-  // Save, if the plugin saves no record: it has the browser download the
-  // board's file, as core's Save does, named by the board's id and the time.
+  // Save, if the plugin does not save a record: it has the browser download
+  // the board's file, as core's Save does, named by the board's id and the
+  // time.
   // If the store cannot write the board's text, or the browser cannot start
   // the download, no file downloads, and the plugin tells the user why through
   // an error of the code board_save_failed, as core's Save does, and logs it.
@@ -548,10 +549,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
-  // Open, if the plugin reaches no backend: it asks the user for a file, and
+  // Open, if the plugin has no backend: it asks the user for a file, and
   // opens the board that the file holds, as core's Open does. It asks before
   // it awaits anything, since a browser shows its file picker only within the
-  // user's click. Nothing opens if the user picks no file.
+  // user's click. Nothing opens if the user does not pick a file.
   // If the file cannot be read, the plugin tells the user why through an error
   // of the code board_open_failed, and logs it. If the store refuses the
   // board, as it refuses a file of today's stack, core tells the user why.
