@@ -110,7 +110,10 @@ local_storage_options <- function(backend = NULL, folder = NULL, tag = NULL,
 # A stand-in for the page's Shiny session, which keeps the function of each
 # endpoint that a request registers on it, as Shiny's session does, and gives
 # a URL of the shape that Shiny gives.
-fake_session <- function() {
+# On Connect, its `user` is the visitor who is signed in, which Shiny takes
+# from the header `Shiny-Server-Credentials`, and the HTTP request that opened
+# it carries the visitor's session token `token`.
+fake_session <- function(user = NULL, token = NULL) {
 
   endpoints <- new.env(parent = emptyenv())
 
@@ -119,7 +122,9 @@ fake_session <- function() {
     registerDataObj = function(name, data, filterFunc) {
       endpoints[[name]] <- function(req) filterFunc(data, req)
       paste0("session/0123abcd/dataobj/", name, "?w=&nonce=1f2e3d")
-    }
+    },
+    user = user,
+    request = list(HTTP_POSIT_CONNECT_USER_SESSION_TOKEN = token)
   )
 }
 

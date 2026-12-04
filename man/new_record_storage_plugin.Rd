@@ -52,6 +52,13 @@ request registers the endpoint at which R serves it on the page's Shiny
 session, with \code{session$registerDataObj()}.
 The reply is then \verb{\{ "backend": "folder", "url": ... \}}, with the
 endpoint's URL, relative to the page.
+\item Where R serves the storage API on Posit Connect, with the visitor's own
+key, the request registers the endpoint once R holds that key, and the
+reply is \verb{\{ "backend": "connect", "url": ... \}} (see the section The
+visitor's key).
+Where Connect associates no Visitor API Key integration with the app, the
+reply is \verb{\{ "backend": "none", "missing": "integration" \}}, and where the
+visitor is not signed in, \verb{\{ "backend": "none", "missing": "sign_in" \}}.
 }
 
 The client sends each operation to that URL as it sends it to a service:
@@ -87,8 +94,9 @@ folder, and where R runs off Connect.
 
 Where \code{storage_backend} is \code{"pins"}, R serves the API on the folder that
 \code{storage_folder} names, or else, off Connect, on \code{\link[pins:board_local]{pins::board_local()}}.
-On Connect without \code{storage_folder}, the request \code{backend} fails.
 R creates the folder once an operation needs it.
+On Connect without \code{storage_folder}, R serves the API with the visitor's
+own key.
 }
 
 \section{The folder backend}{
@@ -133,6 +141,45 @@ on, until the key is free.
 
 So "Sales review" gives \code{sales-review}, and \code{sales-review (1)} gives
 \code{sales-review-1}.
+}
+
+\section{The visitor's key}{
+
+On Posit Connect, R serves the storage API with the visitor's own key of
+Connect's API, so that each visitor saves under their own account.
+The request \code{backend} takes these steps, each call on the content's own
+key, \code{CONNECT_API_KEY}, at the address that \code{CONNECT_SERVER} gives:
+\enumerate{
+\item It lists the integrations that Connect associates with the app, which
+\code{CONNECT_CONTENT_GUID} names.
+Where none of them is the Visitor API Key integration, of the template
+\code{connect}, it replies that the integration is missing.
+Connect associates none with an app that is open to anyone without a
+login.
+\item Where the page's Shiny session names no user, it replies that the
+visitor has to sign in.
+Shiny takes the user from the header \code{Shiny-Server-Credentials}, which
+Connect sets for a visitor who is signed in.
+\item It exchanges the visitor's session token for a key, through a token
+exchange of RFC 8693, which needs Connect 2025.01.0 or later.
+The token is the header \code{Posit-Connect-User-Session-Token} of the HTTP
+request that opened the session.
+Where the app has other integrations too, the exchange names the
+Visitor API Key integration in \code{audience}, which needs Connect
+2025.07.0.
+}
+
+R keeps the key in its process, under the session token, so that it
+exchanges each token once for each process.
+No reply carries the key, so the browser never holds it.
+Connect binds the key to the process that asked for it, and deletes it as
+the process exits.
+The key holds the lesser of the visitor's role and the role that the
+integration caps it at.
+R never falls back to the app's own key, on which every visitor would save
+under the publisher's account.
+Where Connect gives no key, the request fails with Connect's answer.
+The endpoint serves no operation on Connect yet.
 }
 
 \examples{

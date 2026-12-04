@@ -19,6 +19,7 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     blockr.core (>= 0.2.0),
+    httr2 (>= 1.2.0),
     pins (>= 1.4.0),
     shiny (>= 1.14.0),
     stringi,

@@ -73,21 +73,6 @@ test_that("R serves a local pins board off Connect without storage_folder", {
   expect_identical(send_backend(reqs)$backend, "folder")
 })
 
-test_that("backend fails on Connect without storage_folder", {
-
-  local_storage_options(connect = TRUE)
-
-  reqs <- plugin_requests(new_record_storage_plugin())
-  session <- fake_session()
-
-  expect_named(reqs, "backend")
-  expect_error(
-    send_backend(reqs, session),
-    class = "storage_backend_unavailable"
-  )
-  expect_length(ls(session$endpoints), 0L)
-})
-
 test_that("backend names the service that storage_backend gives", {
 
   urls <- c(
