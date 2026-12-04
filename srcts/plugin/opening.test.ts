@@ -12,7 +12,7 @@ import type { Json, Notification } from "@blockr/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionReply } from "../client/index.ts";
-import { before, boardText, FOLDER, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, FOLDER, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -34,15 +34,6 @@ function seeded(): StoredRecord[] {
     },
     { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
   ];
-}
-
-// A promise and what resolves it.
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 // The notifications that hold, by their codes, their sources' kinds and their
