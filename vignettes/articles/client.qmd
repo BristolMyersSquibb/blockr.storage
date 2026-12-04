@@ -147,7 +147,8 @@ The endpoint serves no operation on Connect yet.
 The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
 A run of the tests records them where the environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it.
 Only content that runs on Connect can exchange a session token, so the run deploys the small API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
-For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, and creates one, which only an administrator's key may, where the server has none.
+For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds.
+One of the template `anthropic` with a made-up key will do, since the run never uses it.
 
 ## The modules
 

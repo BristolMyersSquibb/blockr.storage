@@ -1,6 +1,6 @@
 test_that("backend replies that Connect associates no integration", {
 
-  associations <- associations_none()
+  associations <- reply_associations_none()
 
   expect_identical(associations$status, 200L)
   expect_length(associations$body, 0L)
@@ -23,7 +23,7 @@ test_that("backend replies that Connect associates no integration", {
 
 test_that("backend replies that the visitor has to sign in", {
 
-  associations <- associations_visitor_key()
+  associations <- reply_associations_visitor_key()
 
   local_storage_options(connect = TRUE)
   local_visitor_keys()
@@ -42,8 +42,8 @@ test_that("backend replies that the visitor has to sign in", {
 
 test_that("backend exchanges the session token for a key, and keeps it", {
 
-  associations <- associations_visitor_key()
-  exchange <- exchange_visitor_key()
+  associations <- reply_associations_visitor_key()
+  exchange <- reply_exchange_visitor_key()
 
   expect_length(associations$body, 1L)
   expect_identical(
@@ -92,8 +92,8 @@ test_that("backend exchanges the session token for a key, and keeps it", {
 
 test_that("backend exchanges each session token once for each process", {
 
-  associations <- associations_visitor_key()
-  exchange <- exchange_visitor_key()
+  associations <- reply_associations_visitor_key()
+  exchange <- reply_exchange_visitor_key()
 
   local_storage_options(connect = TRUE)
   local_visitor_keys()
@@ -131,8 +131,8 @@ test_that("backend exchanges each session token once for each process", {
 
 test_that("the exchange names the integration where the app has others", {
 
-  associations <- associations_two()
-  exchange <- exchange_audience()
+  associations <- reply_associations_two()
+  exchange <- reply_exchange_audience()
 
   expect_length(associations$body, 2L)
   expect_identical(exchange$status, 200L)
@@ -163,8 +163,8 @@ test_that("the exchange names the integration where the app has others", {
 
 test_that("visitor_key() takes the key that the process keeps", {
 
-  associations <- associations_visitor_key()
-  exchange <- exchange_visitor_key()
+  associations <- reply_associations_visitor_key()
+  exchange <- reply_exchange_visitor_key()
 
   local_visitor_keys()
 
@@ -181,8 +181,8 @@ test_that("visitor_key() takes the key that the process keeps", {
 
 test_that("backend fails where Connect gives no key, and keeps none", {
 
-  associations <- associations_visitor_key()
-  refused <- exchange_refused()
+  associations <- reply_associations_visitor_key()
+  refused <- reply_exchange_refused()
 
   expect_identical(refused$status, 500L)
 
@@ -227,7 +227,7 @@ test_that("visitor_key() fails where Connect passes no session token", {
 
 test_that("backend fails where Connect refuses to list the integrations", {
 
-  refused <- associations_refused()
+  refused <- reply_associations_refused()
 
   expect_identical(refused$status, 401L)
 

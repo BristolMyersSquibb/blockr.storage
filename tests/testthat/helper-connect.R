@@ -597,76 +597,32 @@ recording_key_integration <- function() {
 }
 
 # The GUID of an integration of the server other than the Visitor API Key
-# integration, which recording creates where the server has none, and deletes
-# as the run ends.
-# Only an administrator's key may create one.
-recording_other_integration <- local({
+# integration, which an administrator adds, such as one of the template
+# `anthropic` with a made-up key, since recording never uses it.
+recording_other_integration <- function() {
 
-  guid <- NULL
+  integrations <- recording_check(
+    recording_call("GET", "v1", "oauth", "integrations"),
+    200L,
+    "list the server's integrations"
+  )
 
-  function() {
+  found <- Filter(
+    function(x) !identical(x$template, "connect"),
+    integrations$body
+  )
 
-    if (!is.null(guid)) {
-      return(guid)
-    }
-
-    integrations <- recording_check(
-      recording_call("GET", "v1", "oauth", "integrations"),
-      200L,
-      "list the server's integrations"
+  if (!length(found)) {
+    stop(
+      "Recording an app with two integrations needs an integration on the ",
+      "server besides the Visitor API Key integration, which an ",
+      "administrator adds.",
+      call. = FALSE
     )
-
-    found <- Filter(
-      function(x) !identical(x$template, "connect"),
-      integrations$body
-    )
-
-    if (length(found)) {
-      guid <<- found[[1L]]$guid
-      return(guid)
-    }
-
-    created <- recording_check(
-      recording_call(
-        "POST", "v1", "oauth", "integrations",
-        json = list(
-          name = "blockr.storage fixtures",
-          description = paste(
-            "A second integration, which the recording of blockr.storage's",
-            "fixtures creates and deletes."
-          ),
-          template = "snowflake",
-          config = list(
-            auth_type = "Viewer",
-            auth_mode = "Confidential",
-            account_url = "https://example.snowflakecomputing.com",
-            client_id = "blockr-storage-fixtures",
-            client_secret = "not-a-secret",
-            scopes = "refresh_token"
-          )
-        )
-      ),
-      c(200L, 201L),
-      paste(
-        "create a second integration, which only an administrator's key may,",
-        "where the server has no integration besides the Visitor API Key",
-        "integration"
-      )
-    )
-
-    guid <<- created$body$guid
-
-    withr::defer(
-      {
-        recording_call("DELETE", "v1", "oauth", "integrations", guid)
-        guid <<- NULL
-      },
-      envir = testthat::teardown_env()
-    )
-
-    guid
   }
-})
+
+  found[[1L]]$guid
+}
 
 # The fixtures of Connect's replies to the calls that R makes for the visitor's
 # key, each with its `status` and its JSON in `body`.
@@ -723,21 +679,21 @@ two_integrations <- function() {
   list(recording_other_integration(), recording_key_integration())
 }
 
-associations_none <- function() {
+reply_associations_none <- function() {
   associations_fixture("associations_none", no_integration)
 }
 
-associations_visitor_key <- function() {
+reply_associations_visitor_key <- function() {
   associations_fixture("associations_visitor_key", visitor_key_alone)
 }
 
-associations_two <- function() {
+reply_associations_two <- function() {
   associations_fixture("associations_two", two_integrations)
 }
 
 # Connect's reply to the listing of the app's integrations on a key that it
 # does not know.
-associations_refused <- function() {
+reply_associations_refused <- function() {
   connect_fixture("associations_refused", function() {
     recording_call(
       "GET", "v1", "content", recording_api(), "oauth", "integrations",
@@ -747,15 +703,15 @@ associations_refused <- function() {
   })
 }
 
-exchange_visitor_key <- function() {
+reply_exchange_visitor_key <- function() {
   exchange_fixture("exchange_visitor_key", visitor_key_alone)
 }
 
-exchange_audience <- function() {
+reply_exchange_audience <- function() {
   exchange_fixture("exchange_audience", two_integrations, audience = TRUE)
 }
 
-exchange_refused <- function() {
+reply_exchange_refused <- function() {
   exchange_fixture("exchange_refused", visitor_key_alone, tamper = TRUE)
 }
 
