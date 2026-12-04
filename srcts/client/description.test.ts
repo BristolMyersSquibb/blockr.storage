@@ -141,7 +141,7 @@ describe.each(OPERATIONS)("the operation %s", (name, capability, fails) => {
 
   test("fails with the codes of the table, and with those of every operation", () => {
     const codes = failures.map(([, response]) => response.$ref?.replace("#/components/responses/", ""));
-    const every: Code[] = capability === undefined ? ["unauthorized", "invalid"] : ["unauthorized", "unsupported", "invalid"];
+    const every: Code[] = capability === undefined ? ["unauthorized", "invalid", "failed"] : ["unauthorized", "unsupported", "invalid", "failed"];
     expect(new Set(codes)).toEqual(new Set([...fails, ...every]));
   });
 

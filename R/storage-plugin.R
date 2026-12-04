@@ -194,9 +194,8 @@
 #' record's latest, with `invalid`.
 #' If Connect refuses a call, the operation fails with `not_found` for a
 #' 404, `forbidden` for a 403 and `unauthorized` for a 401.
-#' Any other failure of Connect is an error of R, which the endpoint logs with
-#' Connect's message and answers with the status 500, which the client shows
-#' as `failed`.
+#' For any other failure of Connect, such as a deploy that Connect fails, the
+#' operation fails with `failed` and Connect's message.
 #'
 #' The backend gives every capability, and R does not ask Connect what the
 #' visitor's key may do.
@@ -214,7 +213,7 @@
 #' `create_record` applies it to each new record.
 #' A category of Connect's tags filters the list too, but Connect applies no
 #' category to content, so R applies none.
-#' A save fails if Connect does not have the tag.
+#' A save fails with `failed` if Connect does not have the tag.
 #'
 #' @param x The plugin
 #' @param ... Generic consistency

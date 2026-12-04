@@ -227,9 +227,8 @@ The operation \code{delete_version} refuses the version that Connect serves, the
 record's latest, with \code{invalid}.
 If Connect refuses a call, the operation fails with \code{not_found} for a
 404, \code{forbidden} for a 403 and \code{unauthorized} for a 401.
-Any other failure of Connect is an error of R, which the endpoint logs with
-Connect's message and answers with the status 500, which the client shows
-as \code{failed}.
+For any other failure of Connect, such as a deploy that Connect fails, the
+operation fails with \code{failed} and Connect's message.
 
 The backend gives every capability, and R does not ask Connect what the
 visitor's key may do.
@@ -247,7 +246,7 @@ The workflows menu then lists only the records that carry the tag, and
 \code{create_record} applies it to each new record.
 A category of Connect's tags filters the list too, but Connect applies no
 category to content, so R applies none.
-A save fails if Connect does not have the tag.
+A save fails with \code{failed} if Connect does not have the tag.
 }
 
 \examples{

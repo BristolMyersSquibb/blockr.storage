@@ -56,9 +56,9 @@ test_that("an operation fails if Connect fails", {
 
   res <- replay_connect_calls(calls, function(ctx) storage_call(ctx, "user"))
 
-  expect_identical(res$status, 500L)
-  expect_identical(
-    res$text,
+  expect_storage_failure(
+    res,
+    "failed",
     paste(
       "Posit Connect failed to read your account, and answered with the",
       "status 500."
@@ -614,8 +614,14 @@ test_that("create_record deletes the record if the Connect tag is missing", {
     tag = "blockr-storage-tests"
   )
 
-  expect_identical(res$status, 500L)
-  expect_match(res$text, "the Connect tag blockr-storage-tests", fixed = TRUE)
+  expect_storage_failure(
+    res,
+    "failed",
+    paste(
+      "The blockr option storage_tag names the Connect tag",
+      "blockr-storage-tests, which Posit Connect does not have."
+    )
+  )
   expect_identical(
     call_paths(connect_calls("create_record_tag_missing")),
     c(
@@ -717,9 +723,9 @@ test_that("create_record deletes the record if its deploy fails", {
     }
   )
 
-  expect_identical(res$status, 500L)
-  expect_identical(
-    res$text,
+  expect_storage_failure(
+    res,
+    "failed",
     paste(
       "Posit Connect failed to deploy the version of the workflow",
       "sales-review: The bundle holds no index.html."
@@ -1021,9 +1027,9 @@ test_that("share fails if Connect refuses the principal", {
     setup = record_setup()
   )
 
-  expect_identical(res$status, 500L)
+  expect_storage_failure(res, "failed")
   expect_match(
-    res$text,
+    res$json$error$message,
     "The application's owner cannot be added as a collaborator or viewer.",
     fixed = TRUE
   )

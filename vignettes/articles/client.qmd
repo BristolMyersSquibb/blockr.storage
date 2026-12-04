@@ -89,12 +89,15 @@ A method rejects with a `StorageError`, whose `code` is the code of the backend'
 Its `message` is the failure's message, which is for the user to read.
 A failure of the code `unauthorized` may carry the URL of the service's sign-in, in `signIn`.
 
-The code `failed` stands for a failure that the backend did not report:
+A backend fails with the code `failed` if no other code names why the operation failed.
+On Connect, R fails with `failed` and Connect's message for a failure of Connect that no other code stands for ([The Connect backend](#the-connect-backend)).
+
+The client gives the code `failed`, with a message of its own, to a failure that the backend did not report:
 
 - A backend that could not be reached.
 - A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.
-  R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.
-  On Connect, R does the same for a failure of Connect that no code stands for ([The Connect backend](#the-connect-backend)).
+  R replies with the status 500 and the error's text, rather than a failure, to an operation that fails for a fault of its own, such as a folder that it cannot write.
+  The text of an error of R may name internal paths, so the client does not show it.
 
 A reply of the status 401 that holds no failure of the API rejects with `unauthorized` instead.
 Such a 401 still says that nobody is signed in.
@@ -198,9 +201,9 @@ The function `connect_fail()` maps Connect's failures to the codes of the storag
 - A 404 gives `not_found`, a 403 `forbidden`, and a 401 `unauthorized`.
 - A 409 with Connect's code 26 gives `key_taken`.
 - A 400 with Connect's code 5 gives `invalid_key`.
+- Any other failure gives `failed`, with a message that says what R asked of Connect and what Connect answered.
 
-Any other failure is an error of R.
-The endpoint logs it with Connect's message, and answers with the status 500, which the client rejects with `failed` and a message of its own ([Failures](#failures)).
+R also fails with `failed` if Connect fails to deploy a version, or if Connect does not have the Connect tag that the blockr option `storage_tag` names ([Failures](#failures)).
 
 The tests of the operations, in [`test-connect-backend.R`][connect-backend-test], call them through R's endpoint, as the client does, against fixtures of the calls that R makes to Connect.
 A fixture holds the calls of one test in order: each call's method, URL and body, and Connect's reply.

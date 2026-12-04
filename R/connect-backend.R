@@ -406,10 +406,10 @@ connect_deploy <- function(api_key, guid, key, text) {
 
     reason <- done[["error"]]
 
-    blockr_abort(
-      "Posit Connect failed to deploy the version of the workflow {key}",
-      if (is_text(reason)) ": {reason}" else ".",
-      class = "storage_connect_failed"
+    storage_fail(
+      "failed",
+      "Posit Connect failed to deploy the version of the workflow ", key,
+      if (is_text(reason)) paste0(": ", reason) else "."
     )
   }
 
@@ -758,10 +758,10 @@ connect_apply_tag <- function(api_key, guid, tag) {
   )
 
   if (is.null(found)) {
-    blockr_abort(
-      "The blockr option storage_tag names the Connect tag {tag}, which ",
-      "Posit Connect does not have.",
-      class = "storage_tag_missing"
+    storage_fail(
+      "failed",
+      "The blockr option storage_tag names the Connect tag ", tag, ", which ",
+      "Posit Connect does not have."
     )
   }
 

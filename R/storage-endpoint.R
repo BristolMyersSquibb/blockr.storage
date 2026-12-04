@@ -52,9 +52,10 @@ request_session <- function() {
 
 # Answers the HTTP request `req` with the operation that its path names, as
 # the response that Shiny sends.
-# An error other than a failure of the storage API is a fault of R, which it
-# logs and answers with the status 500, which the client takes for a failure
-# of its own, `failed`.
+# An error other than a failure of the storage API is a fault of R.
+# R logs it, and answers with the status 500 and the error's message as text,
+# rather than as a failure, since that message may name internal paths.
+# The client then fails with the code `failed` and a message of its own.
 serve_operation <- function(operations, req) {
   tryCatch(
     {
@@ -244,7 +245,8 @@ failure_status <- function(code) {
     forbidden = 403L,
     unauthorized = 401L,
     unsupported = 501L,
-    invalid = 400L
+    invalid = 400L,
+    failed = 500L
   )
 }
 

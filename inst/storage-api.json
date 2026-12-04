@@ -4,7 +4,7 @@
     "title": "The storage API of blockr.storage",
     "version": "1",
     "summary": "The operations through which Record storage, the storage plugin of blockr.storage, reaches every backend that keeps boards.",
-    "description": "Record storage, the storage plugin of blockr.storage, saves boards as records and opens them again. It reaches every backend through the operations that this file describes. A deployment's own service speaks them over HTTP, and R serves them on pins, on Posit Connect or in a pins folder.\n\nEach operation is a POST to the service's URL, with the operation's name appended to the URL's path. Its args go as a JSON body, `{}` for an operation that takes none, with the header `Content-Type: application/json`. The two operations that carry a board, `create_record` and `add_version`, take the JSON board alone as the body, and their other args in the URL's query, so that a backend can store the board as it came. A service refuses a call of any other content type with the failure `invalid`, so that a page of another site cannot send it an operation with the user's cookies.\n\nAn operation that succeeds replies with the status 200 and its reply. One that fails replies with the status of its failure's code and a `Failure`. The plugin takes a reply of the status 401 that holds no `Failure` for `unauthorized`, since a 401 says that nobody is signed in. Posit Connect gives such a reply itself to a call without a sign-in to an API that only signed-in users may open. A proxy that signs users in does the same. The plugin takes any other status, and a reply that is no such JSON, for a failure of its own.\n\nEvery backend gives the first ten operations, five of them only where its capability `saving` says so: `suggest_key` and the four that change records. It gives the last six where its capabilities say so. The extension `x-capability` of an operation names the capability that gives it, and an operation without the extension is one that every backend gives. A backend replies `unsupported` to an operation that its capabilities do not give.\n\nA service learns who the user is from the sign-in that it shares with the app, through the browser's cookies, and on Connect from the header `RStudio-Connect-Credentials`. The plugin sends every call with the browser's own credentials and adds none of its own. A service refuses an operation that needs a user with `unauthorized` while nobody is signed in.\n\nA record is a board that the backend keeps under a key, with every version of it. Its owner and its key name a record. A version holds the JSON board that one save stored, and the time of the save. A board is the JSON board itself, a JSON object, rather than a string that holds its text.",
+    "description": "Record storage, the storage plugin of blockr.storage, saves boards as records and opens them again. It reaches every backend through the operations that this file describes. A deployment's own service speaks them over HTTP, and R serves them on pins, on Posit Connect or in a pins folder.\n\nEach operation is a POST to the service's URL, with the operation's name appended to the URL's path. Its args go as a JSON body, `{}` for an operation that takes none, with the header `Content-Type: application/json`. The two operations that carry a board, `create_record` and `add_version`, take the JSON board alone as the body, and their other args in the URL's query, so that a backend can store the board as it came. A service refuses a call of any other content type with the failure `invalid`, so that a page of another site cannot send it an operation with the user's cookies.\n\nAn operation that succeeds replies with the status 200 and its reply. One that fails replies with the status of its failure's code and a `Failure`. If no other code names why the operation failed, the backend replies `failed`, with a message that says why. The plugin takes a reply of the status 401 that holds no `Failure` for `unauthorized`, since a 401 says that nobody is signed in. Posit Connect gives such a reply itself to a call without a sign-in to an API that only signed-in users may open. A proxy that signs users in does the same. The plugin takes any other status, and a reply that is no such JSON, for a failure of the code `failed`, with a message of its own.\n\nEvery backend gives the first ten operations, five of them only where its capability `saving` says so: `suggest_key` and the four that change records. It gives the last six where its capabilities say so. The extension `x-capability` of an operation names the capability that gives it, and an operation without the extension is one that every backend gives. A backend replies `unsupported` to an operation that its capabilities do not give.\n\nA service learns who the user is from the sign-in that it shares with the app, through the browser's cookies, and on Connect from the header `RStudio-Connect-Credentials`. The plugin sends every call with the browser's own credentials and adds none of its own. A service refuses an operation that needs a user with `unauthorized` while nobody is signed in.\n\nA record is a board that the backend keeps under a key, with every version of it. Its owner and its key name a record. A version holds the JSON board that one save stored, and the time of the save. A board is the JSON board itself, a JSON object, rather than a string that holds its text.",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
@@ -64,6 +64,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           }
         }
       }
@@ -104,6 +107,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           }
         }
       }
@@ -156,6 +162,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           }
         }
       }
@@ -210,6 +219,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           }
         }
       }
@@ -272,6 +284,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           }
         }
       }
@@ -314,6 +329,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -393,6 +411,9 @@
           },
           "422": {
             "$ref": "#/components/responses/invalid_key"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -481,6 +502,9 @@
           "404": {
             "$ref": "#/components/responses/not_found"
           },
+          "500": {
+            "$ref": "#/components/responses/failed"
+          },
           "501": {
             "$ref": "#/components/responses/unsupported"
           }
@@ -532,6 +556,9 @@
           "404": {
             "$ref": "#/components/responses/not_found"
           },
+          "500": {
+            "$ref": "#/components/responses/failed"
+          },
           "501": {
             "$ref": "#/components/responses/unsupported"
           }
@@ -581,6 +608,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -645,6 +675,9 @@
           "404": {
             "$ref": "#/components/responses/not_found"
           },
+          "500": {
+            "$ref": "#/components/responses/failed"
+          },
           "501": {
             "$ref": "#/components/responses/unsupported"
           }
@@ -695,6 +728,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -749,6 +785,9 @@
           "404": {
             "$ref": "#/components/responses/not_found"
           },
+          "500": {
+            "$ref": "#/components/responses/failed"
+          },
           "501": {
             "$ref": "#/components/responses/unsupported"
           }
@@ -799,6 +838,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -852,6 +894,9 @@
           "401": {
             "$ref": "#/components/responses/unauthorized"
           },
+          "500": {
+            "$ref": "#/components/responses/failed"
+          },
           "501": {
             "$ref": "#/components/responses/unsupported"
           }
@@ -901,6 +946,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/failed"
           },
           "501": {
             "$ref": "#/components/responses/unsupported"
@@ -959,9 +1007,10 @@
           "forbidden",
           "unauthorized",
           "unsupported",
-          "invalid"
+          "invalid",
+          "failed"
         ],
-        "description": "The code of a failure, which says why the operation failed. Over HTTP, each code has a status of its own: 404 for `not_found`, 409 for `key_taken`, 422 for `invalid_key`, 403 for `forbidden`, 401 for `unauthorized`, 501 for `unsupported` and 400 for `invalid`."
+        "description": "The code of a failure, which says why the operation failed. Over HTTP, each code has a status of its own: 404 for `not_found`, 409 for `key_taken`, 422 for `invalid_key`, 403 for `forbidden`, 401 for `unauthorized`, 501 for `unsupported`, 400 for `invalid` and 500 for `failed`."
       },
       "Failure": {
         "type": "object",
@@ -1652,6 +1701,22 @@
               "error": {
                 "code": "invalid",
                 "message": "The args of record_versions lack the key."
+              }
+            }
+          }
+        }
+      },
+      "failed": {
+        "description": "The backend could not carry out the operation, for a reason that no other code names. The message says why.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "example": {
+              "error": {
+                "code": "failed",
+                "message": "Posit Connect failed to list the workflows, and answered with the status 502."
               }
             }
           }

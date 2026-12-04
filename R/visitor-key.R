@@ -137,10 +137,10 @@ app_integrations <- function() {
   resp <- httr2::req_perform(req)
 
   if (httr2::resp_status(resp) != 200L) {
-    blockr_abort(
+    storage_fail(
+      "failed",
       "Posit Connect refused to list the integrations of the app, and ",
-      "answered with {connect_failure(resp)}",
-      class = "storage_connect_failed"
+      "answered with ", connect_failure(resp)
     )
   }
 

@@ -67,7 +67,7 @@ test_that("connect_fail maps Connect's answers to the storage API's failures", {
   expect_identical(conditionMessage(err), "Gone.")
 })
 
-test_that("connect_fail raises an error for any other answer", {
+test_that("connect_fail gives failed for any other answer", {
 
   answers <- list(
     connect_answer(409L, 1L, "A conflict."),
@@ -78,19 +78,39 @@ test_that("connect_fail raises an error for any other answer", {
   )
 
   for (resp in answers) {
-    expect_error(
+
+    err <- expect_error(
       connect_fail(resp, "list the workflows"),
-      class = "storage_connect_failed"
+      class = "storage_failure"
     )
+
+    expect_identical(err$code, "failed")
   }
 
-  expect_error(
+  err <- expect_error(
     connect_fail(answers[[2L]], "list the workflows"),
+    class = "storage_failure"
+  )
+
+  expect_identical(
+    conditionMessage(err),
     paste(
       "Posit Connect failed to list the workflows, and answered with the",
       "status 400: The requested GUID is invalid."
-    ),
-    fixed = TRUE
+    )
+  )
+
+  err <- expect_error(
+    connect_fail(answers[[5L]], "list the workflows"),
+    class = "storage_failure"
+  )
+
+  expect_identical(
+    conditionMessage(err),
+    paste(
+      "Posit Connect failed to list the workflows, and answered with the",
+      "status 502."
+    )
   )
 })
 

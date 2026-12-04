@@ -74,7 +74,7 @@ export function serviceSender(url: string): Send {
     }
     throw new StorageError(
       "failed",
-      code === undefined
+      code === undefined || code === "failed"
         ? `The storage service replied to ${operation} with the status ${String(response.status)}.`
         : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`,
     );

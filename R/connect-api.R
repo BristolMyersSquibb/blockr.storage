@@ -58,12 +58,10 @@ connect_perform <- function(req, what, ...) {
 #   already.
 # - A 400 with Connect's code 5 gives `invalid_key`: Connect does not take the
 #   name.
+# - Any other answer gives `failed`.
 # The args `...` give the message of a code by name, such as `not_found`.
 # Otherwise the message says what R asked of Connect, in `what`, such as "list
 # the workflows", and what Connect answered.
-# Any other answer has no code in the storage API, so R raises an error, which
-# the endpoint logs and answers with the status 500, for the client's
-# `failed`.
 connect_fail <- function(resp, what, ...) {
 
   status <- httr2::resp_status(resp)
@@ -84,9 +82,9 @@ connect_fail <- function(resp, what, ...) {
   answer <- connect_failure(resp)
 
   if (is.null(code)) {
-    blockr_abort(
-      "Posit Connect failed to {what}, and answered with {answer}",
-      class = "storage_connect_failed"
+    storage_fail(
+      "failed",
+      "Posit Connect failed to ", what, ", and answered with ", answer
     )
   }
 

@@ -19,6 +19,7 @@ export const STATUS: Readonly<Record<Code, number>> = {
   unauthorized: 401,
   unsupported: 501,
   invalid: 400,
+  failed: 500,
 };
 
 /** A JSON object, as the args and the reply of an operation are. */
