@@ -216,8 +216,10 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
               <GridList aria-labelledby={sharesTitle} keyboardNavigationBehavior="tab" renderEmptyState={() => "Not shared with anyone."}>
                 {shares.map((share) => (
                   <GridListItem key={share.principal} id={share.principal} textValue={share.name}>
-                    <span style={NAME}>{share.name}</span>
-                    {share.group ? <span style={NOTE}>Group</span> : null}
+                    <span style={WHO}>
+                      <span style={NAME}>{share.name}</span>
+                      {share.group ? <span style={NOTE}>Group</span> : null}
+                    </span>
                     <Select
                       aria-label={`What ${share.name} can do`}
                       value={share.writable ? "edit" : "view"}
@@ -496,15 +498,17 @@ function nothingFound({ user_discovery: users, group_discovery: groups }: Sharin
 
 // The title, without the margin of a heading, in the size and the weight of
 // the title of blockr.ui's AlertDialog, as the key chooser has it, the parts of
-// the dialog one below the other, a part's own title, a share's name, which
-// takes the room that the select and Remove leave, the muted text of a
-// group's mark, the failure's message in the colour of an error, and the
-// buttons, in a row at the end of the dialog.
+// the dialog one below the other, a part's own title, a share's name with a
+// group's mark after it, which take the room that the select and Remove
+// leave, the name, cut short where it is too long, the muted text of the
+// mark, the failure's message in the colour of an error, and the buttons, in
+// a row at the end of the dialog.
 const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
 const BODY = { display: "flex", flexDirection: "column", gap: "1rem" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" } as const;
 const SUBTITLE = { margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
-const NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-const NOTE = { color: "var(--bk-color-muted-foreground)" } as const;
+const WHO = { flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: "0.5rem" } as const;
+const NAME = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+const NOTE = { flexShrink: 0, color: "var(--bk-color-muted-foreground)" } as const;
 const FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" } as const;
 const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;

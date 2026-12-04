@@ -368,8 +368,10 @@ function SharingSettings({ sharing, onClose }) {
         showsShares ? /* @__PURE__ */ jsxs2("div", { style: SECTION, children: [
           /* @__PURE__ */ jsx2("h3", { id: sharesTitle, style: SUBTITLE, children: "Shared with" }),
           /* @__PURE__ */ jsx2(GridList, { "aria-labelledby": sharesTitle, keyboardNavigationBehavior: "tab", renderEmptyState: () => "Not shared with anyone.", children: shares.map((share) => /* @__PURE__ */ jsxs2(GridListItem, { id: share.principal, textValue: share.name, children: [
-            /* @__PURE__ */ jsx2("span", { style: NAME, children: share.name }),
-            share.group ? /* @__PURE__ */ jsx2("span", { style: NOTE, children: "Group" }) : null,
+            /* @__PURE__ */ jsxs2("span", { style: WHO, children: [
+              /* @__PURE__ */ jsx2("span", { style: NAME, children: share.name }),
+              share.group ? /* @__PURE__ */ jsx2("span", { style: NOTE, children: "Group" }) : null
+            ] }),
             /* @__PURE__ */ jsxs2(
               Select,
               {
@@ -577,8 +579,9 @@ var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { margin: 0, fontSize: "0.875rem", fontWeight: 500 };
-var NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-var NOTE = { color: "var(--bk-color-muted-foreground)" };
+var WHO = { flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: "0.5rem" };
+var NAME = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+var NOTE = { flexShrink: 0, color: "var(--bk-color-muted-foreground)" };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
 var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 

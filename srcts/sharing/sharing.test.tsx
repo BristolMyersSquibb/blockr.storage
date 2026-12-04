@@ -121,7 +121,7 @@ async function pick(label: string): Promise<void> {
 }
 
 // The texts of a share's row: its name, and "Group" for a group.
-const shareTexts = (row: Element): string[] => [...row.querySelectorAll('[role="gridcell"] > span')].map((span) => span.textContent.trim());
+const shareTexts = (row: Element): string[] => [...row.querySelectorAll('[role="gridcell"] > span > span')].map((span) => span.textContent.trim());
 
 // The shares that the settings list, each as its name, with ", Group" after a
 // group, and what its select shows, as "John Smith: Can edit".
