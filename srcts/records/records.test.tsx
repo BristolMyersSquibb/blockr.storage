@@ -1,6 +1,7 @@
-// The dialog of records, which "All workflows…" and "All versions…" open,
-// driven as the user would, through Record storage on blockr.core's CoreApi
-// for tests, with a backend in memory in the place of the client's
+// The dialog of records, which "All workflows…" opens, and the dialog of
+// versions, which "All versions…" opens, driven as the user would, through
+// Record storage on blockr.core's CoreApi for tests, with a backend in memory
+// in the place of the client's
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-dialogs).
 // The backend's user is jane. As each test starts, it keeps jane's
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
@@ -58,32 +59,39 @@ async function settle(s: Started): Promise<void> {
   await act(() => s.settle());
 }
 
-// Starts the plugin, and opens the dialog of records through the button at
-// the path given, "All workflows…" unless given. It gives the plugin, and the
-// promise that the button's run() returns, which resolves as the dialog
-// closes.
-async function browsing(options: StartedOptions = {}, ...path: readonly string[]): Promise<Started & { readonly closed: Promise<void> }> {
+// Starts the plugin, opens the record of the workflows menu's row given, if
+// one is given, and runs the button at the path given, which opens a dialog.
+// It gives the plugin, and the promise that the button's run() returns, which
+// resolves when the dialog closes.
+async function opening(options: StartedOptions, row: string | undefined, ...path: readonly string[]): Promise<Started & { readonly closed: Promise<void> }> {
   const s = await started({ records: seeded(), ...options });
+  if (row !== undefined) {
+    await s.run("workflows", row);
+    await s.settle();
+  }
   let closed: Promise<void> = Promise.resolve();
   await step(() => {
-    closed = s.run(...(path.length === 0 ? ["workflows", "all"] : path));
+    closed = s.run(...path);
   });
   await settle(s);
   return { ...s, closed };
 }
 
-// Opens the record of the workflows menu's row given, and then the dialog
-// through "All versions…".
-async function browsingVersions(options: StartedOptions = {}, row = "open-1"): Promise<Started & { readonly closed: Promise<void> }> {
-  const s = await started({ records: seeded(), ...options });
-  await s.run("workflows", row);
-  await s.settle();
-  let closed: Promise<void> = Promise.resolve();
-  await step(() => {
-    closed = s.run("save-menu", "versions", "all-versions");
-  });
-  await settle(s);
-  return { ...s, closed };
+// Opens the dialog of records through "All workflows…", once the record of
+// the workflows menu's row given is open, if one is given.
+function browsing(options: StartedOptions = {}, row?: string): Promise<Started & { readonly closed: Promise<void> }> {
+  return opening(options, row, "workflows", "all");
+}
+
+// Opens the record of the workflows menu's row given, sales-review unless
+// given, and then the dialog of versions through "All versions…".
+function browsingVersions(options: StartedOptions = {}, row = "open-1"): Promise<Started & { readonly closed: Promise<void> }> {
+  return opening(options, row, "save-menu", "versions", "all-versions");
+}
+
+// The title of the dialog that is open.
+function title(): string | undefined {
+  return document.getElementById(openDialog().getAttribute("aria-labelledby") ?? "")?.textContent;
 }
 
 // The rows of the table, each by the texts of its cells: the record's label
@@ -246,23 +254,12 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    const dialog = openDialog();
-    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("All workflows");
+    expect(title()).toBe("All workflows");
     expect(listed).toHaveBeenCalledTimes(1);
     expect(shown()).toEqual([
       ["iris", "1 min ago", "Load"],
       ["sales-review", "5 mins ago", "Load"],
       ["john/q3-cohorts", "1 hour ago", "Load"],
-    ]);
-  });
-
-  test("All versions… opens it with the open record first, and its versions shown", async () => {
-    await browsingVersions({}, "open-2");
-
-    expect(shown()).toEqual([
-      ["john/q3-cohorts", "1 hour ago", "Load"],
-      ["Version 3 (Current)", "1 hour ago"],
-      ["sales-review", "5 mins ago", "Load"],
     ]);
   });
 
@@ -414,16 +411,6 @@ describe("the search", () => {
     });
     expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
   });
-
-  test("puts the record of All versions… back in the listing's order", async () => {
-    await browsingVersions({}, "open-2");
-
-    await step(() => {
-      type(find(openDialog(), "input", HTMLInputElement), "s");
-    });
-
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts", "Version 3 (Current)"]);
-  });
 });
 
 describe("the rows", () => {
@@ -546,8 +533,10 @@ describe("the versions", () => {
     await s.settle();
     s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
     await step(() => {
-      void s.run("save-menu", "versions", "all-versions");
+      void s.run("workflows", "all");
     });
+    await settle(s);
+    await pointerPress(named("Show the versions of sales-review"));
     await settle(s);
 
     expect(shown().slice(1, 4)).toEqual([
@@ -581,7 +570,9 @@ describe("the versions", () => {
   });
 
   test("open in place through Load, and link a version by its key, its owner and the version", async () => {
-    const s = await browsingVersions();
+    const s = await browsing();
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
 
     expect((named("Open version 6 of sales-review in a new tab") as HTMLAnchorElement).href).toBe(
       "https://example.com/app/?view=main&id=sales-review&version=6",
@@ -662,7 +653,7 @@ describe("deleting", () => {
   });
 
   test("of the open record leaves its board on the page, and drops the record, so that the next save asks for a key", async () => {
-    const s = await browsingVersions();
+    const s = await browsing({}, "open-1");
 
     await pointerPress(named("Delete sales-review"));
     const dialog = asking();
@@ -682,13 +673,10 @@ describe("deleting", () => {
   });
 
   test("asks first for a version, naming it, and lists the versions again once it is deleted", async () => {
-    const s = await started({ records: seeded() });
-    s.backend.records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
-    await s.run("workflows", "open-1");
-    await s.settle();
-    await step(() => {
-      void s.run("save-menu", "versions", "all-versions");
-    });
+    const records = seeded();
+    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
+    const s = await browsing({ records }, "open-1");
+    await pointerPress(named("Show the versions of sales-review"));
     await settle(s);
 
     await pointerPress(named("Delete version 6 of sales-review"));
@@ -1003,9 +991,166 @@ describe("Upload", () => {
   });
 });
 
-describe("what the backend and the app allow", () => {
-  test("where the backend cannot save, the dialog leaves out Upload and Delete", async () => {
-    await browsingVersions({ capabilities: { saving: false } });
+describe("the dialog of versions", () => {
+  test("opens through All versions… with the versions of the open record, which the plugin lists again", async () => {
+    const s = await started({ records: seeded() });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
+    const listed = vi.spyOn(s.backend.client, "recordVersions");
+
+    await step(() => {
+      void s.run("save-menu", "versions", "all-versions");
+    });
+    await settle(s);
+
+    expect(title()).toBe("All versions of sales-review");
+    expect(listed).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual([
+      ["Version 8", "1 min ago", "Load"],
+      ["Version 7 (Current)", "5 mins ago"],
+      ["Version 6", "2 days ago", "Load"],
+    ]);
+  });
+
+  test("gives the open version no Load and no Delete, and the latest version no Delete", async () => {
+    const s = await started({ records: seeded() });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    await s.run("save-menu", "versions", "version-2");
+    await s.settle();
+    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
+    await step(() => {
+      void s.run("save-menu", "versions", "all-versions");
+    });
+    await settle(s);
+
+    expect(shown().map(([label]) => label)).toEqual(["Version 8", "Version 7", "Version 6 (Current)"]);
+    expect(actions(row("Version 8"))).toEqual(["Load version 8 of sales-review", "Open version 8 of sales-review in a new tab", "Download version 8 of sales-review"]);
+    expect(actions(row("Version 7"))).toEqual([
+      "Load version 7 of sales-review",
+      "Open version 7 of sales-review in a new tab",
+      "Download version 7 of sales-review",
+      "Delete version 7 of sales-review",
+    ]);
+    expect(actions(row("Version 6 (Current)"))).toEqual(["Open version 6 of sales-review in a new tab", "Download version 6 of sales-review"]);
+  });
+
+  test("gives the versions of another user's record no Delete", async () => {
+    const records = seeded();
+    records[1]?.versions.push({ version: "2", saved: before(86400), board: boardText("Q3 cohorts, first draft") });
+    await browsingVersions({ records }, "open-2");
+
+    expect(title()).toBe("All versions of john/q3-cohorts");
+    expect(actions(row("Version 2"))).toEqual([
+      "Load version 2 of john/q3-cohorts",
+      "Open version 2 of john/q3-cohorts in a new tab",
+      "Download version 2 of john/q3-cohorts",
+    ]);
+  });
+
+  test("closes when Load opens a version in place, and links a version by its key, its owner and the version", async () => {
+    const s = await browsingVersions();
+
+    expect((named("Open version 6 of sales-review in a new tab") as HTMLAnchorElement).href).toBe(
+      "https://example.com/app/?view=main&id=sales-review&version=6",
+    );
+
+    await pointerPress(named("Load version 6 of sales-review"));
+    await settle(s);
+    await s.closed;
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(s.stub.core.store.board().name).toBe("Sales review, first draft");
+    expect(s.control("save-menu", "versions", "version-2")).toMatchObject({ label: "2 days ago (Current)" });
+  });
+
+  test("downloads a version in a file named after the key and the version", async () => {
+    const files = downloads();
+    const s = await browsingVersions();
+
+    await pointerPress(named("Download version 6 of sales-review"));
+    await settle(s);
+
+    expect(files.map((got) => got.name)).toEqual(["sales-review_v6.json"]);
+    await expect(files[0]?.blob.text()).resolves.toBe(boardText("Sales review, first draft"));
+  });
+
+  test("asks first for a version, naming it, and shows the versions that the plugin lists again once it is deleted", async () => {
+    const records = seeded();
+    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
+    const s = await browsingVersions({ records });
+
+    await pointerPress(named("Delete version 6 of sales-review"));
+    expect(asking()?.textContent).toContain("Delete version 6 of sales-review? This cannot be undone.");
+    const dialog = asking();
+    if (dialog === null) throw new Error("No dialog asks.");
+    await pointerPress(button("Delete", dialog));
+    await settle(s);
+
+    expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
+    expect(shown().map(([label]) => label)).toEqual(["Version 7 (Current)", "Version 5"]);
+    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
+  });
+
+  test("says that the versions load until they come, and that they did not load if the listing fails, with a notification of why", async () => {
+    // The backend holds each listing of versions, the one as the record
+    // opens and the one as the dialog opens, until the test fails them.
+    const holding: (() => void)[] = [];
+    const s = await browsingVersions({
+      client: (backend) => ({
+        ...backend.client,
+        recordVersions: () =>
+          new Promise((_, reject) => {
+            holding.push(() => {
+              reject(new StorageError("failed", "The folder could not be read."));
+            });
+          }),
+      }),
+    });
+
+    expect(shown()).toEqual([]);
+    expect(openDialog().textContent).toContain("Listing the versions…");
+
+    await step(() => {
+      for (const fail of holding) fail();
+    });
+    await settle(s);
+
+    expect(openDialog().textContent).toContain("The versions did not load.");
+    expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
+  });
+
+  test("shows ten versions, and ten more as the table scrolls to its end", async () => {
+    const { scrollToEnd } = observing();
+    const versions = Array.from({ length: 25 }, (_, i) => ({ version: String(25 - i), saved: before((i + 1) * 60), board: boardText(`Board, version ${String(25 - i)}`) }));
+    await browsingVersions({ records: [{ owner: "jane", key: "board", writable: true, versions }] });
+
+    expect(shown()).toHaveLength(10);
+    await scrollToEnd();
+    expect(shown()).toHaveLength(20);
+    await scrollToEnd();
+    expect(shown().map(([label]) => label)).toEqual(["Version 25 (Current)", ...versions.slice(1).map((version) => `Version ${version.version}`)]);
+  });
+
+  test("closes when the next board opens", async () => {
+    const s = await browsingVersions();
+
+    await act(async () => {
+      await s.stub.core.store.open(boardText("Elsewhere"));
+    });
+    await settle(s);
+    await s.closed;
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("what the backend allows", () => {
+  test("if the backend cannot save, the dialog of records leaves out Upload and Delete", async () => {
+    const s = await browsing({ capabilities: { saving: false } });
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
     await step(() => {
       toggle(rowCheckbox(row("sales-review")));
     });
@@ -1016,26 +1161,9 @@ describe("what the backend and the app allow", () => {
     expect(actions(named("Selected workflows"))).toEqual(["Download"]);
   });
 
-  test("under the load lock, All versions… opens the dialog without Load and the links, while Download, Delete and Upload stay", async () => {
-    pickingFiles([file("iris.json", boardText("Iris"))]);
-    const s = await started({ records: seeded(), load: true });
-    const saving = s.run("save-menu", "save");
-    await s.chooser.pick("fixed-board");
-    await saving;
-    await s.settle();
-    await step(() => {
-      void s.run("save-menu", "versions", "all-versions");
-    });
-    await settle(s);
+  test("if the backend cannot save, the dialog of versions leaves out Delete", async () => {
+    await browsingVersions({ capabilities: { saving: false } });
 
-    expect(shown()[0]).toEqual(["fixed-board", "Just now"]);
-    expect(actions(row("fixed-board"))).toEqual(["Download fixed-board", "Delete fixed-board"]);
-    expect(actions(row("Version 101 (Current)"))).toEqual(["Download version 101 of fixed-board"]);
-    expect(actions(row("john/q3-cohorts"))).toEqual(["Download john/q3-cohorts"]);
-
-    await pointerPress(button("Upload"));
-    await settle(s);
-
-    expect(s.backend.records.map((record) => record.key)).toContain("iris");
+    expect(actions(row("Version 6"))).toEqual(["Load version 6 of sales-review", "Open version 6 of sales-review in a new tab", "Download version 6 of sales-review"]);
   });
 });

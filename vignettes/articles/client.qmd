@@ -4,10 +4,10 @@ title: "The client of blockr.storage"
 
 The client of blockr.storage is the TypeScript in `srcts/`, which the package runs in the browser.
 It holds the package's storage plugin, Record storage, and the client of the storage API, through which the plugin reaches every backend.
-The plugin's controls, its key chooser and its dialog of records call that client alone, so that they know no backend.
+The plugin's controls, its key chooser, its dialog of records and its dialog of versions call that client alone, so that they know no backend.
 R serves the storage API at an endpoint of the page's Shiny session, which the plugin's one request, `backend`, names ([What R serves](#what-r-serves)).
 
-This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialog of records ([Record storage](#record-storage)).
+This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialogs ([Record storage](#record-storage)).
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
 The [TypeScript reference](typescript/index.html) holds the signatures.
 
@@ -19,10 +19,11 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | Directory | What it holds |
 |---|---|
 | [`modules/`][modules] | The module of the plugin's class, which the build bundles into `inst/js/record-storage.js`. |
-| [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, what the dialog of records does, and what outlives the opening of a board. |
+| [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, what the dialogs do, and what outlives the opening of a board. |
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
-| [`records/`][records] | The dialog of records, which "All workflows…" and "All versions…" open. |
-| [`labels/`][labels] | The text that the controls and the dialog of records show, such as how long ago a version was saved. |
+| [`records/`][records] | The dialog of records, which "All workflows…" opens, and the dialog of versions, which "All versions…" opens. |
+| [`overlay/`][overlay] | How the key chooser and the dialogs open at the end of the page's body, and close. |
+| [`labels/`][labels] | The text that the controls and the dialogs show, such as how long ago a version was saved. |
 | [`zip/`][zip] | The zip file in which the dialog of records downloads several records. |
 | [`icons/`][icons] | The icons of Lucide that the plugin draws, which the build bundles into the package's vendor file. |
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
@@ -214,7 +215,8 @@ Save and "Save as new workflow…" carry the shortcuts `Mod+S` and `Mod+Shift+S`
 The plugin's `subscribe()` calls back each minute, so that the save status says how long ago anew.
 
 Under the load lock, the controls leave out what opens a board.
-A status in the place of the workflows menu names the record, under the same id, and the version history holds "All versions…" alone.
+A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.
+So neither the dialog of records nor the dialog of versions opens under that lock.
 
 ### Saving
 
@@ -270,10 +272,8 @@ Download gives the open version as the backend stores it, in a file named after 
 ### The dialog of records
 
 "All workflows…" opens the dialog of records, a modal dialog of blockr.ui's components, with a search field, Upload, a table of the records, and Close.
-"All versions…" opens it with the open record first, and its versions shown.
-The record stays first until the user searches.
-The plugin lists the records again as the dialog opens, and the table shows the listing that the plugin holds until the new one comes.
-The dialog closes as the next board opens.
+The plugin lists the records again when the dialog opens, and the table shows the listing that the plugin holds until the new one comes.
+The dialog closes when the next board opens.
 
 The dialog asks the plugin for all that it shows and does, through the `RecordsSource` that the plugin passes to `openRecords()`.
 So it knows no backend, and the plugin holds what the controls and the dialog share, such as the listing and the open record.
@@ -305,17 +305,34 @@ Deleting the open record leaves its board on the page, and the plugin drops the 
 Upload takes one or several files, and stores each in turn as a new record:
 
 1. Upload opens the browser's file picker within the user's click, since a browser opens a file picker only there.
-2. For each file, the plugin reads the board through `core.store.read()`, which runs the checks of `core.store.check()`.
+2. For each file, the plugin checks the board through `core.store.check()`, as the store would open it.
    It skips a file that the store refuses, a file of today's stack among them.
-   It does not call `core.store.check()`, which refuses every board under the load lock.
 3. It asks `suggest_key` for a key from the file's name without `.json`, such as `sales-review-1` for `sales-review (1).json`.
    So an upload never adds a version to another record.
 4. It creates the record through `create_record`.
    Where the backend refuses the key, as where another page took it in the meantime, it skips the file.
 5. Once every file is done, the plugin lists the records again, and tells the user what it uploaded and why it skipped each file it skipped.
 
-Where the backend's capability `saving` is false, the dialog leaves out Upload and Delete.
-Under the load lock, it leaves out Load and the links, since a page under that lock opens its opening board whatever its URL names.
+If the backend's capability `saving` is false, the dialog leaves out Upload and Delete.
+
+### The dialog of versions
+
+"All versions…", the last row of the version history, opens the dialog of versions, a modal dialog of blockr.ui's components.
+Its title names the open record, as "All versions of sales-review", and it holds a table of the record's versions, and Close.
+The plugin lists the versions again through `record_versions` when the dialog opens, and the table shows the versions that the plugin holds until the new ones come.
+The dialog and the version history show the same versions.
+The dialog closes when Load opens a version, and when the next board opens.
+
+The dialog asks the plugin for all that it shows and does through the same `RecordsSource` as the dialog of records, which the plugin passes to `openVersions()`.
+
+- The table shows ten rows, the latest version first, and ten more as it scrolls to its end.
+- Each row shows the version and how long ago it was saved.
+  It has Load, the link, Download and Delete, as a version's row in the dialog of records has them.
+  The open version has no Load and no Delete, and the latest version has no Delete.
+- Delete shows only if the user owns the record, and asks first.
+  After a delete, the plugin lists the versions again.
+
+If the backend's capability `saving` is false, the dialog leaves out Delete.
 
 ### Notifications
 
@@ -328,7 +345,7 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 | `deleted` | Message | "Deleted workflow" with the record, "Deleted version" with the version, or how many records a delete of the selection deleted. |
 | `uploaded` | Message | "Uploaded" with the file and its key, or how many files an upload stored. |
 | `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message, or a file that Upload skipped since the store refused it, with the store's message. |
-| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. Where a download, a delete or an upload in the dialog of records fails, a sentence that names what failed comes first, as "The workflow sales-review was not deleted." |
+| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. Where a download, a delete or an upload in one of the dialogs fails, a sentence that names what failed comes first, as "The workflow sales-review was not deleted." |
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
@@ -348,30 +365,39 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, the dialog of records, the labels, the zip file, core's `download()`, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `store.read()` and `notifications.notify()`.
+- **Calls:** the client of the storage API, the key chooser, the dialogs, the labels, the zip file, core's `download()`, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `store.check()` and `notifications.notify()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
   [`backend.test.ts`][backend-test] covers R's reply to `backend`, the URL of "New in a new tab" and the URLs of the dialog's links.
-  The tests of the dialog of records cover what the plugin does for the dialog.
+  The tests of the dialogs cover what the plugin does for them.
 
 ### The key chooser
 
 - **Entry point:** [`srcts/chooser/index.ts`][chooser-index], which offers `chooseKey()`.
 - **Data:** while it is open, the key in its field and the failure that it shows.
-- **Calls:** React, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
+- **Calls:** React, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
 - **Tests:** [`chooser.test.tsx`][chooser-test] draws the chooser on happy-dom through blockr.ui's stubs, and drives it as the user would.
 
-### The dialog of records
+### The dialogs
 
-- **Entry point:** [`srcts/records/index.ts`][records-index], which offers `openRecords()` and `search()`.
-- **Data:** while it is open, the search, how many rows the table shows, the selection, the rows that are expanded and the versions that came for them.
-  It takes the rest from the plugin, through the `RecordsSource`.
-- **Calls:** React, the labels, and blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button` and `Tooltip`.
-- **Tests:** [`records.test.tsx`][records-test] starts the plugin as the plugin's tests do, opens the dialog through "All workflows…" and "All versions…", and drives it as the user would, through blockr.ui's stubs.
+- **Entry point:** [`srcts/records/index.ts`][records-index], which offers `openRecords()`, `openVersions()` and `search()`.
+- **Data:** while the dialog of records is open, the search, how many rows the table shows, the selection, the rows that are expanded and the versions that came for them.
+  While the dialog of versions is open, how many rows its table shows.
+  Each dialog takes the rest from the plugin, through the `RecordsSource`.
+- **Calls:** React, the labels, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button` and `Tooltip`.
+- **Tests:** [`records.test.tsx`][records-test] starts the plugin as the plugin's tests do, opens the dialogs through "All workflows…" and "All versions…", and drives them as the user would, through blockr.ui's stubs.
   It plays the browser's `IntersectionObserver`, which happy-dom leaves out, its downloads and its file picker.
+
+### The overlays
+
+- **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`.
+  The key chooser and the dialogs open through it.
+- **Data:** while an overlay is open, the element at the end of the page's body in which React draws it.
+- **Calls:** React.
+- **Tests:** [`overlay.test.tsx`][overlay-test] opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.
 
 ### The labels
 
@@ -435,6 +461,9 @@ A failure that the key chooser shows raises no notification.
 [records]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records
 [records-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/index.ts
 [records-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/records.test.tsx
+[overlay]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay
+[overlay-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts
+[overlay-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx
 [zip]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip
 [zip-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/index.ts
 [zip-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/zip.test.ts

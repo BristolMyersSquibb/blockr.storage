@@ -331,7 +331,7 @@ describe("the controls", () => {
     expect(nameless.has("avatar")).toBe(false);
   });
 
-  test("leave out under the load lock what opens a board: a status names the record, and the version history holds All versions… alone", async () => {
+  test("leave out under the load lock what opens a board: a status names the record, and no version history shows", async () => {
     const { chooser, control, controls, has, run, settle } = await started({ records: seeded(), load: true });
 
     expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "Untitled workflow" });
@@ -344,8 +344,7 @@ describe("the controls", () => {
     expect(controls().map((item) => item.id)).toEqual(["workflows", "status", "save-menu"]);
     expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "fixed-board" });
     expect(has("save-menu", "download")).toBe(true);
-    const history = control("save-menu", "versions");
-    expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["all-versions"]);
+    expect(has("save-menu", "versions")).toBe(false);
   });
 
   test("call back each minute while a frontend listens, so that the save status says how long ago anew", () => {

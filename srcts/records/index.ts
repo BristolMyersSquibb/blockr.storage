@@ -1,6 +1,8 @@
-// The dialog of records, which "All workflows…" and "All versions…" open: the
-// records with a search, each record's versions, Load, a link that opens a
-// record in a new tab, Download, Delete, a selection and Upload.
+// The dialogs of Record storage: the dialog of records, which "All workflows…"
+// opens, and the dialog of versions, which "All versions…" opens, with what
+// they ask of the plugin.
 
-export { openRecords, sameRecord, search } from "./records.tsx";
-export type { Listed, ListedVersion, RecordName, RecordsOptions, RecordsSource, RecordsState } from "./records.tsx";
+export { openRecords, search } from "./records.tsx";
+export { sameRecord } from "./source.ts";
+export type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "./source.ts";
+export { openVersions } from "./versions.tsx";

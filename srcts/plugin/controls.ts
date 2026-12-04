@@ -6,8 +6,9 @@
 // for a user who is signed in, the avatar.
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
-// "All workflows…" and "All versions…" open the dialog of records, which holds
-// what a menu cannot, such as the search.
+// "All workflows…" opens the dialog of records, which holds what a menu
+// cannot, such as the search. "All versions…" opens the dialog of versions,
+// which lists every version of the open record.
 //
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
@@ -74,8 +75,7 @@ export interface Actions {
   readonly newTab: () => Promise<void>;
   // "All workflows…": it opens the dialog of records.
   readonly all: () => Promise<void>;
-  // "All versions…": it opens the dialog of records with the open record's
-  // versions shown.
+  // "All versions…": it opens the dialog of versions.
   readonly allVersions: () => Promise<void>;
 }
 
@@ -95,8 +95,8 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 // saves, each of which opens its record in place, then "All workflows…", "New
 // workflow" and "New in a new tab". Until the listing comes, and where it
 // fails, it holds those three rows alone. Under the load lock, a status with
-// the same text takes its place, since its rows open a board or the dialog's
-// Load, or leave the app's opening board.
+// the same text takes its place, since each of its rows leads away from the
+// app's opening board.
 function workflows(view: View, actions: Actions): StorageControl {
   const label = view.open === undefined ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
   if (view.lock) return { kind: "status", id: "workflows", text: label };
@@ -153,7 +153,7 @@ function saveMenu(view: View, actions: Actions): StorageControl {
     { kind: "button", id: "save-as", label: "Save as new workflow…", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
     { kind: "button", id: "download", label: "Download", run: actions.download },
   ];
-  if (view.versioning) items.push(versionHistory(open, view, actions));
+  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 
@@ -162,9 +162,9 @@ function saveMenu(view: View, actions: Actions): StorageControl {
 // tooltip, each of which opens its version, then "All versions…". The open
 // version is marked "(Current)" and greyed out, since it opens nothing. Until
 // the versions come, the menu holds the open version alone before "All
-// versions…". Under the load lock, the menu holds "All versions…" alone.
+// versions…".
 function versionHistory(open: OpenVersion, view: View, actions: Actions): StorageControl {
-  const versions = view.lock ? [] : (view.versions ?? [{ version: open.version, saved: open.saved }]);
+  const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
   return {
     kind: "menu",
     id: "versions",

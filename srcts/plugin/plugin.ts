@@ -10,8 +10,9 @@
 // client of the storage API, the backend's capabilities and user, the
 // listing, the open record with its versions, and the board object and the
 // board's text that the plugin opened or saved last.
-// "All workflows…" and "All versions…" open the dialog of records, through
-// which the plugin opens, downloads, deletes and uploads records too.
+// "All workflows…" opens the dialog of records, and "All versions…" the
+// dialog of versions. Through them the plugin opens, downloads, deletes and
+// uploads records too.
 //
 // The plugin starts in these steps:
 // 1. Its load() sends the request backend, which core lets through before any
@@ -45,7 +46,7 @@ import type { KeyChoice } from "../chooser/index.ts";
 import { createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
 import { recordLabel } from "../labels/index.ts";
-import { openRecords, sameRecord } from "../records/index.ts";
+import { openRecords, openVersions, sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "../records/index.ts";
 import { downloadZip } from "../zip/index.ts";
 import type { ZipEntry } from "../zip/index.ts";
@@ -72,9 +73,8 @@ export interface RecordStorageOptions {
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
   /**
    * The page's window, in which "New in a new tab" opens a tab, whose URL the
-   * links of the dialog of records name a record in, and through whose
-   * document Download downloads a file and the dialog of records draws, the
-   * page's unless given.
+   * links of the dialogs name a record in, and through whose document
+   * Download downloads a file and the dialogs draw, the page's unless given.
    */
   readonly window?: Window;
   /** The time now, as the clock gives it unless given. */
@@ -125,12 +125,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let user: UserReply | undefined;
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
-  // counts.
+  // counts, and whether the plugin waits for that reply.
   let records: readonly Listed[] | undefined;
   let listings = 0;
   let listing = false;
   let versions: readonly ListedVersion[] | undefined;
   let versionings = 0;
+  let listingVersions = false;
 
   // The open record, and the board object and the board's text that the
   // plugin opened or saved last.
@@ -141,14 +142,15 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let busy: "saving" | "opening" | undefined;
   let choosing = false;
 
-  // Whether the dialog of records is open, and what it shows, which the
-  // plugin makes anew as it calls back through subscribe().
+  // Whether the dialog of records or the dialog of versions is open, and what
+  // the dialogs show, which the plugin makes anew as it calls back through
+  // subscribe().
   let browsing = false;
   let shown: RecordsState | undefined;
 
-  // What draws the controls and the dialog of records again, and what calls it
-  // back each minute, while a frontend or the dialog listens, so that they say
-  // how long ago anew.
+  // What draws the controls and the dialogs again, and what calls it back
+  // each minute, while a frontend or a dialog listens, so that they say how
+  // long ago anew.
   const listeners = new Set<() => void>();
   let ticker: ReturnType<typeof setInterval> | undefined;
   // What withdraws the notifications that hold for each kind of what the
@@ -258,21 +260,28 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     );
   }
 
-  // Lists the versions of the open record, as it opens and after each save.
+  // Lists the versions of the open record, when it opens, after each save,
+  // and when the dialog of versions opens. If the listing fails, the versions
+  // that came before stay.
   function listVersions(): void {
     const record = open;
     if (client === undefined || record === undefined || capabilities?.versioning === false) return;
     const call = ++versionings;
+    listingVersions = true;
+    emit();
     client.recordVersions({ owner: record.owner, key: record.key }).then(
       (reply) => {
         if (call !== versionings) return;
+        listingVersions = false;
         versions = reply.versions;
         notice("versions");
         emit();
       },
       (error: unknown) => {
         if (call !== versionings) return;
+        listingVersions = false;
         notice("versions", failure(error));
+        emit();
       },
     );
   }
@@ -283,6 +292,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = undefined;
       versionings += 1;
+      listingVersions = false;
     }
     open = record;
     last = { board, text };
@@ -295,6 +305,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     last = undefined;
     versions = undefined;
     versionings += 1;
+    listingVersions = false;
     emit();
   }
 
@@ -536,21 +547,21 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     return core;
   }
 
-  // "All workflows…" opens the dialog of records, and "All versions…" opens it
-  // with the versions of the record given shown. The plugin lists the records
-  // again as the dialog opens. The dialog closes as the next board opens.
-  async function browse(shownFirst?: RecordName): Promise<void> {
+  // "All workflows…" opens the dialog of records, and "All versions…" the
+  // dialog of versions, one dialog at a time. The plugin lists the records, or
+  // the versions of the open record, again when the dialog opens. Each dialog
+  // closes when the next board opens, as the signal given to `opens` aborts.
+  async function browse(opens: (aborts: AbortSignal) => Promise<void>): Promise<void> {
     if (signal === undefined || browsing) return;
     browsing = true;
-    if (client !== undefined) listRecords(client);
     try {
-      await openRecords(dialog, { versionsOf: shownFirst }, signal, page().document);
+      await opens(signal);
     } finally {
       browsing = false;
     }
   }
 
-  // The versions of a record, which the dialog of records shows as the
+  // The versions of a record, which the dialog of records shows when the
   // record's row expands.
   async function recordVersions(record: RecordName): Promise<readonly ListedVersion[]> {
     const made = client;
@@ -594,8 +605,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
-  // Download of a version in the dialog of records gives it as the backend
-  // stores it, in a file named after the key and the version.
+  // Download of a version in a dialog gives it as the backend stores it, in a
+  // file named after the key and the version.
   async function downloadVersion(record: RecordName, version: Version): Promise<void> {
     const made = client;
     if (made === undefined) return;
@@ -652,14 +663,11 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 
   // Upload stores each file in turn as a new record, under the key that
   // suggest_key makes from the file's name without .json, so that an upload
-  // never adds a version to another record. It stores a file only once the
-  // store reads the board in it, as it would open it, and skips any other, a
-  // file of today's stack among them, with a notification that names the file
-  // and why. It skips a file whose key the backend still refuses, as where
-  // another page took the key in the meantime, in the same way.
-  // The plugin reads the board through core.store.read(), which runs the
-  // checks of core.store.check() under the load lock too, where check()
-  // refuses every board.
+  // never adds a version to another record. It stores a file only once
+  // core.store.check() passes the board in it, and skips any other, a file of
+  // today's stack among them, with a notification that names the file and
+  // why. It skips a file whose key the backend still refuses, as when another
+  // page took the key in the meantime, in the same way.
   async function upload(files: readonly File[]): Promise<void> {
     const made = client;
     if (made === undefined || files.length === 0) return;
@@ -675,7 +683,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         continue;
       }
       try {
-        await current().store.read(text, { notifier: () => undefined });
+        await current().store.check(text);
       } catch (error) {
         raised.push({ severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage(error)}` });
         continue;
@@ -697,22 +705,23 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     notice("upload", ...raised);
   }
 
-  // What the dialog of records asks of the plugin.
-  const dialog: RecordsSource = {
+  // What the dialogs ask of the plugin.
+  const dialogs: RecordsSource = {
     state: () =>
       (shown ??= {
         records,
         listing: listing || (client === undefined && asked !== undefined),
         user: user?.owner,
         open,
+        versions,
+        listingVersions,
         busy: busy !== undefined,
         saving: capabilities?.saving !== false,
         versioning: capabilities?.versioning !== false,
-        lock: core?.lock.load ?? false,
         now: now(),
       }),
     subscribe: listen,
-    versions: recordVersions,
+    recordVersions,
     load: (record, version) => {
       void openRecord(record.owner, record.key, version);
     },
@@ -731,8 +740,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     open: openRecord,
     newBoard,
     newTab,
-    all: () => browse(),
-    allVersions: () => browse(open),
+    all: () =>
+      browse((aborts) => {
+        if (client !== undefined) listRecords(client);
+        return openRecords(dialogs, aborts, page().document);
+      }),
+    allVersions: () =>
+      browse((aborts) => {
+        listVersions();
+        return openVersions(dialogs, aborts, page().document);
+      }),
   };
 
   return {
