@@ -139,22 +139,30 @@ Each code has a status of its own:
 | `not_found` | 404 | The record or the version does not exist, or the user may not open it. |
 | `key_taken` | 409 | A record of the user holds the key already. |
 | `invalid_key` | 422 | The backend does not take the key. The message says which keys it takes. |
-| `forbidden` | 403 | The user may not change the record. |
+| `forbidden` | 403 | The user may not change the record, or may not create records. |
 | `unauthorized` | 401 | Nobody is signed in, and the operation needs a user. The failure may carry the URL of the service’s sign-in in `sign_in`. |
 | `unsupported` | 501 | The backend’s capabilities do not give the operation. |
 | `invalid` | 400 | The args do not fit the operation, or the call is no JSON. |
+| `failed` | 500 | The backend could not carry out the operation, for a reason that no other code names. The message says why. |
 
-Every operation can fail with `invalid` and `unauthorized`. An operation
-that a capability gives can also fail with `unsupported`. The table of
-the operations below gives the other failures of each.
+Every operation can fail with `invalid`, `unauthorized` and `failed`. An
+operation that a capability gives can also fail with `unsupported`. The
+table of the operations below gives the other failures of each.
+
+A service replies `failed` if no other code names why the operation
+failed, such as a database that does not answer. The user reads its
+message, as with every failure. So the message should not hold the text
+of the service’s own errors, since that text may name internal paths or
+hosts.
 
 The client checks that a failure carries the code of its status. It
 takes any other status, and a reply that is no such JSON, for a failure
-of its own code, `failed`. So a failure whose code does not fit its
-status reaches the user as `failed`, without the service’s message. A
-reply of the status 401 that holds no failure is the one exception. The
-client takes it for `unauthorized`, since such a 401 still says that
-nobody is signed in ([On Posit Connect](#on-posit-connect)).
+of the code `failed`, with a message of its own. So a failure whose code
+does not fit its status reaches the user as `failed`, without the
+service’s message. A reply of the status 401 that holds no failure is
+the one exception. The client takes it for `unauthorized`, since such a
+401 still says that nobody is signed in ([On Posit
+Connect](#on-posit-connect)).
 
 ## The operations
 
@@ -171,7 +179,7 @@ marked `?` may be left out.
 | `record_versions` | `{ owner, key }` | `{ versions }`, each of `versions` `{ version, saved }` | `not_found` |
 | `read_version` | `{ owner, key, version? }` | `{ version, saved, board }` | `not_found` |
 | `suggest_key` | `{ name }` | `{ key }` |  |
-| `create_record` | `{ key }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key` |
+| `create_record` | `{ key }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key`, `forbidden` |
 | `add_version` | `{ owner, key }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
 | `delete_version` | `{ owner, key, version }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
 | `delete_record` | `{ owner, key }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
@@ -275,7 +283,8 @@ where the user may not open it. In the reply of `list_records`,
 may add versions to each of their own records. They may also add
 versions to a record that is shared with them `writable`, directly or
 through a group. Where the user may not, `add_version` refuses with
-`forbidden`.
+`forbidden`. If the user may not create records at all, `create_record`
+refuses with `forbidden` too.
 
 ### The board
 

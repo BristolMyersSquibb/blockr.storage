@@ -209,8 +209,50 @@ at. R never falls back to the app's own key, on which every visitor
 would save under the publisher's account. Where Connect gives no key,
 the request fails with Connect's answer. Since `pins_backend` asks for
 the visitor's key, each failure names what is missing, rather than
-leaving the plugin without a backend. The endpoint serves no operation
-on Connect yet.
+leaving the plugin without a backend.
+
+## The Connect backend
+
+On Posit Connect, R serves every operation of the storage API through
+Connect's API, on the visitor's own key, so that a visitor reaches only
+what that key reaches. A record is a pin, a content item of the category
+`pin`, named by the record's key, which Connect keeps unique among its
+owner's content. Each version of a record is a bundle of that content
+item, named by the bundle's id. R writes the files of a version itself,
+in pins' own format: the board's text as the file `<key>.json`, the
+pin's metadata in `data.txt`, with the key as the pin's title and the
+pin tag `blockr-board`, an `index.html` that links the board's file, and
+a `manifest.json` for static content. So
+[`pins::pin_download()`](https://pins.rstudio.com/reference/pin_download.html)
+reads every record that R saved. A pin without the tag `blockr-board`
+holds no record, so reading it fails with `not_found`.
+
+Connect takes a key of 3 to 64 letters, digits, periods, hyphens and
+underscores, and `create_record` fails with `invalid_key` for any other.
+The operation `suggest_key` makes a key as the folder backend does, but
+adds `-workflow` to a key shorter than 3 characters and cuts one longer
+than 64. The operation `create_record` fails with `key_taken` if the
+visitor owns a content item of that name. The operation `delete_version`
+refuses the version that Connect serves, the record's latest, with
+`invalid`. If Connect refuses a call, the operation fails with
+`not_found` for a 404, `forbidden` for a 403 and `unauthorized` for a
+401. For any other failure of Connect, such as a deploy that Connect
+fails, the operation fails with `failed` and Connect's message.
+
+The backend gives every capability, and R does not ask Connect what the
+visitor's key may do. Connect refuses an operation that the key may not
+make, and the operation then fails with `forbidden` and Connect's
+message. The key holds the lesser of the visitor's role and the role
+that the app's Visitor API Key integration caps keys at.
+
+A share makes a user or a group a viewer of the record, or a
+collaborator if the share is `writable`, who may then add versions on a
+key that may save. The blockr option `storage_tag` names a Connect tag,
+by its name or by its path, as `Category/Name`. The workflows menu then
+lists only the records that carry the tag, and `create_record` applies
+it to each new record. A category of Connect's tags filters the list
+too, but Connect applies no category to content, so R applies none. A
+save fails with `failed` if Connect does not have the tag.
 
 ## Examples
 

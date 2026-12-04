@@ -41,7 +41,7 @@ The key that the backend makes from the name.
 ## CreateRecordArgs
 
 Defined in:
-[srcts/client/client.ts:105](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L105)
+[srcts/client/client.ts:105](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L105)
 
 The args of `createRecord()`. The client sends the board alone as the
 body of the request, and the key in the URL’s query.
@@ -50,8 +50,8 @@ body of the request, and the key in the URL’s query.
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:107](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L107) |
-|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:112](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L112) |
+|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:107](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L107) |
+|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:112](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L112) |
 
 ------------------------------------------------------------------------
 
@@ -77,7 +77,7 @@ The record that the operation created, with its first version.
 ## AddVersionArgs
 
 Defined in:
-[srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L120)
+[srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L120)
 
 The args of `addVersion()`. The client sends the board alone as the body
 of the request, and the owner and the key in the URL’s query.
@@ -86,9 +86,9 @@ of the request, and the owner and the key in the URL’s query.
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:122](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L122) |
-|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:124](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L124) |
-|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:129](https://github.com/BristolMyersSquibb/blockr.storage/blob/cc6e7b8283390a9fa2a873bab3adbf10a2c4cb49/srcts/client/client.ts#L129) |
+|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:122](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L122) |
+|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:124](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L124) |
+|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:129](https://github.com/BristolMyersSquibb/blockr.storage/blob/a8871ee6455456b491937d05fc881efc28affae0/srcts/client/client.ts#L129) |
 
 ------------------------------------------------------------------------
 

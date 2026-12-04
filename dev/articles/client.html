@@ -175,10 +175,11 @@
 </ol></section><section class="level3"><h3 id="failures">Failures<a class="anchor" aria-label="anchor" href="#failures"></a>
 </h3>
 <p>A method rejects with a <code>StorageError</code>, whose <code>code</code> is the code of the backend’s failure, such as <code>not_found</code>. Its <code>message</code> is the failure’s message, which is for the user to read. A failure of the code <code>unauthorized</code> may carry the URL of the service’s sign-in, in <code>signIn</code>.</p>
-<p>The code <code>failed</code> stands for a failure that the backend did not report:</p>
+<p>A backend fails with the code <code>failed</code> if no other code names why the operation failed. On Connect, R fails with <code>failed</code> and Connect’s message for a failure of Connect that no other code stands for (<a href="#the-connect-backend">The Connect backend</a>).</p>
+<p>The client gives the code <code>failed</code>, with a message of its own, to a failure that the backend did not report:</p>
 <ul>
 <li>A backend that could not be reached.</li>
-<li>A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives. R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.</li>
+<li>A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives. R replies with the status 500 and the error’s text, rather than a failure, to an operation that fails for a fault of its own, such as a folder that it cannot write. The text of an error of R may name internal paths, so the client does not show it.</li>
 </ul>
 <p>A reply of the status 401 that holds no failure of the API rejects with <code>unauthorized</code> instead. Such a 401 still says that nobody is signed in. Posit Connect gives such a reply itself, with a page of HTML, to a call without a sign-in to an API that only signed-in users may open. A proxy that signs users in does the same. The error then carries a message of the client’s own, and no <code>signIn</code>. A 401 with the failure of another code still rejects with <code>failed</code>.</p>
 <p>The client checks that a reply is a JSON object, and that a board in a reply is one too. It does not check each member of a reply against the description.</p>
@@ -220,8 +221,113 @@
 <li>It posts the visitor’s session token, from the header <code>Posit-Connect-User-Session-Token</code> of the HTTP request that opened the session, to <code>/__api__/v1/oauth/integrations/credentials</code>. The call is a token exchange of <a href="https://datatracker.ietf.org/doc/html/rfc8693" class="external-link">RFC 8693</a> that requests <code>urn:posit:connect:api-key</code>, sent as a form, as connectapi’s <code>get_oauth_credentials()</code> sends it. Where the app has other integrations too, it names the Visitor API Key integration in <code>audience</code>, which needs Connect 2025.07.0, while the exchange needs 2025.01.0.</li>
 <li>It keeps the key under the session token, registers R’s endpoint, and replies <code>connect</code>.</li>
 </ol>
-<p>Each exchange gives a new key, which Connect binds to the R process that asked for it, and deletes as that process exits. So R keeps each key in its process, and exchanges a session token once for each process. The function of each operation takes the key that the process keeps under the session’s token, and exchanges the token itself where the process keeps none. The key holds the lesser of the visitor’s role and the role that the integration caps it at. R never falls back to the app’s own key, on which every visitor would save under the publisher’s account. Where Connect gives no key, the request fails with Connect’s status and error. Since <code>pins_backend</code> asks for the visitor’s key, each failure names what is missing, and R never answers that there is no backend. The endpoint serves no operation on Connect yet.</p>
+<p>Each exchange gives a new key, which Connect binds to the R process that asked for it, and deletes as that process exits. So R keeps each key in its process, and exchanges a session token once for each process. The function of each operation takes the key that the process keeps under the session’s token, and exchanges the token itself where the process keeps none. The key holds the lesser of the visitor’s role and the role that the integration caps it at. R never falls back to the app’s own key, on which every visitor would save under the publisher’s account. Where Connect gives no key, the request fails with Connect’s status and error. Since <code>pins_backend</code> asks for the visitor’s key, each failure names what is missing, and R never answers that there is no backend.</p>
 <p>The tests of the exchange run against fixtures of Connect’s replies, in <a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect" class="external-link"><code>tests/testthat/_fixtures/connect/</code></a>. A run of the tests records them where the environment variables <code>CONNECT_SERVER</code> and <code>CONNECT_API_KEY_A</code> name a Connect server and a key on it. Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of <a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api" class="external-link"><code>tests/testthat/connect-api/</code></a> to the server, which makes the calls from inside Connect, and deletes it as the run ends. For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds. One of the template <code>anthropic</code> with a made-up key will do, since the run never uses it.</p>
+</section><section class="level3"><h3 id="the-connect-backend">The Connect backend<a class="anchor" aria-label="anchor" href="#the-connect-backend"></a>
+</h3>
+<p>Once R holds the visitor’s key, its endpoint serves each operation of the storage API through Connect’s API, on that key. So a visitor reaches only the records that their own key reaches. The function <code>connect_operations()</code> in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-backend.R" class="external-link"><code>R/connect-backend.R</code></a> makes the operations, and <code>connect_perform()</code> in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-api.R" class="external-link"><code>R/connect-api.R</code></a> makes each call to Connect. The <a href="../reference/new_record_storage_plugin.html">R reference</a> says what a visitor sees on Connect: records as pins, keys, failures, capabilities, shares and the Connect tag.</p>
+<p>A record is a pin, a content item of the category <code>pin</code> that the record’s key names, and each version of the record is a bundle of that content item. Each operation on a record first finds its content item through <code>GET /v1/content?name=&lt;key&gt;&amp;include=owner</code>, as the pin of that name that the record’s owner owns. Then R makes these calls, at paths under <code>/__api__</code> but for the files of a version:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Operation</th>
+<th>What R calls</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>capabilities</code></td>
+<td>None. R gives every capability, and Connect refuses an operation that the visitor’s key may not make</td>
+</tr>
+<tr class="even">
+<td><code>user</code></td>
+<td><code>GET /v1/user</code></td>
+</tr>
+<tr class="odd">
+<td><code>list_records</code></td>
+<td>
+<code>GET /v1/content?include=owner</code>, or <code>GET /v1/search/content?q=tag:"&lt;tag&gt;"&amp;include=owner</code> page by page if the Connect tag is set. R keeps the pins whose <code>app_role</code> is not <code>none</code>
+</td>
+</tr>
+<tr class="even">
+<td><code>record_versions</code></td>
+<td>
+<code>GET /v1/content/{guid}/bundles</code>, page by page</td>
+</tr>
+<tr class="odd">
+<td><code>read_version</code></td>
+<td>The version’s <code>data.txt</code>, then the file that it names, from the path <code>/content/{guid}/_rev&lt;version&gt;/</code>
+</td>
+</tr>
+<tr class="even">
+<td><code>suggest_key</code></td>
+<td>
+<code>GET /v1/user</code>, then <code>GET /v1/content?name=&lt;key&gt;&amp;include=owner</code> for each key that R tries, until the visitor owns no content item of that name</td>
+</tr>
+<tr class="odd">
+<td><code>create_record</code></td>
+<td>
+<code>GET /v1/user</code> for the visitor’s username, <code>POST /v1/content</code>, then <code>GET /v1/tags</code> and <code>POST /v1/content/{guid}/tags</code> if the Connect tag is set. Then R uploads and deploys the first version as <code>add_version</code> does. If a call after <code>POST /v1/content</code> fails, <code>DELETE /v1/content/{guid}</code> frees the key again</td>
+</tr>
+<tr class="even">
+<td><code>add_version</code></td>
+<td>
+<code>POST /v1/content/{guid}/bundles</code> with the version’s bundle, <code>POST /v1/content/{guid}/deploy</code>, then <code>GET /v1/tasks/{id}</code> until the deploy finishes. If the deploy fails, <code>DELETE /v1/content/{guid}/bundles/{id}</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>delete_version</code></td>
+<td><code>DELETE /v1/content/{guid}/bundles/{version}</code></td>
+</tr>
+<tr class="even">
+<td><code>delete_record</code></td>
+<td><code>DELETE /v1/content/{guid}</code></td>
+</tr>
+<tr class="odd">
+<td><code>access</code></td>
+<td>
+<code>GET /v1/content/{guid}/permissions</code>, then <code>GET /v1/users/{guid}</code> or <code>GET /v1/groups/{guid}</code> for the name of each share</td>
+</tr>
+<tr class="even">
+<td><code>set_access</code></td>
+<td><code>PATCH /v1/content/{guid}</code></td>
+</tr>
+<tr class="odd">
+<td><code>share</code></td>
+<td>
+<code>GET /v1/content/{guid}/permissions</code>, then <code>PUT /v1/content/{guid}/permissions/{id}</code> on the principal’s permission, or <code>POST /v1/content/{guid}/permissions</code> if the principal holds none</td>
+</tr>
+<tr class="even">
+<td><code>unshare</code></td>
+<td>
+<code>GET /v1/content/{guid}/permissions</code>, then <code>DELETE /v1/content/{guid}/permissions/{id}</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>find_users</code></td>
+<td>
+<code>GET /v1/users?prefix=&lt;query&gt;</code>, page by page</td>
+</tr>
+<tr class="even">
+<td><code>find_groups</code></td>
+<td>
+<code>GET /v1/groups?prefix=&lt;query&gt;</code>, page by page</td>
+</tr>
+</tbody>
+</table>
+<p>R writes the files of each version itself, with <code>write_bundle()</code> in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-bundle.R" class="external-link"><code>R/connect-bundle.R</code></a>, rather than through pins. A save through pins makes at least six calls to Connect, and a read through pins makes at least six. R makes at least four for a save, and three for a read. The files follow pins’ own format, so <code><a href="https://pins.rstudio.com/reference/pin_download.html" class="external-link">pins::pin_download()</a></code> reads every record that R saved.</p>
+<p>The function <code>connect_fail()</code> maps Connect’s failures to the codes of the storage API, for the calls to Connect’s API and for the reads of a version’s files alike:</p>
+<ul>
+<li>A 404 gives <code>not_found</code>, a 403 <code>forbidden</code>, and a 401 <code>unauthorized</code>.</li>
+<li>A 409 with Connect’s code 26 gives <code>key_taken</code>.</li>
+<li>A 400 with Connect’s code 5 gives <code>invalid_key</code>.</li>
+<li>Any other failure gives <code>failed</code>, with a message that says what R asked of Connect and what Connect answered.</li>
+</ul>
+<p>R also fails with <code>failed</code> if Connect fails to deploy a version, or if Connect does not have the Connect tag that the blockr option <code>storage_tag</code> names (<a href="#failures">Failures</a>).</p>
+<p>The tests of the operations, in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/test-connect-backend.R" class="external-link"><code>test-connect-backend.R</code></a>, call them through R’s endpoint, as the client does, against fixtures of the calls that R makes to Connect. A fixture holds the calls of one test in order: each call’s method, URL and body, and Connect’s reply. A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the visitor’s. A run of the tests records the fixtures if <code>CONNECT_SERVER</code> and <code>CONNECT_API_KEY_A</code> name a Connect server and a key on it, as it records those of the exchange. That run calls Connect from the R that runs the tests, with <code>CONNECT_API_KEY_A</code> as the visitor’s key. It creates the records that each test needs, and deletes them as the test ends. A fixture keeps only the test’s own records and the account of that key. The run puts made-up values in place of the server’s address and of the account’s names, email and GUID.</p>
+<p>Some cases need what the run cannot make with a key of the Publisher role: a Connect tag, a group, a share with another user, a refusal with 403, and a deploy that fails. Their tests build Connect’s replies from the description of Connect’s API instead, with <code>built_call()</code> and <code>share_calls()</code> in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/helper-connect.R" class="external-link"><code>helper-connect.R</code></a>.</p>
 </section></section><section class="level2"><h2 id="record-storage">Record storage<a class="anchor" aria-label="anchor" href="#record-storage"></a>
 </h2>
 <p>The package lists the plugin’s class in its <code>._BLOCKR_MODULES_</code>, with the module <code>js/record-storage.js</code>. So core runs the plugin in every app wherever blockr.storage is installed, in place of its own storage plugin. The module’s default export is the class without its id: its <code>storage</code>, which gives the plugin’s <code>controls()</code>, <code>subscribe()</code> and <code><a href="https://rdrr.io/r/base/load.html" class="external-link">load()</a></code>, and its <code>start</code>. The class keeps no state, so the board holds nothing for it.</p>

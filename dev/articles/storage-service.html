@@ -189,7 +189,7 @@ Content-Type: application/json
 <tr class="even">
 <td style="text-align: left;"><code>forbidden</code></td>
 <td style="text-align: left;">403</td>
-<td style="text-align: left;">The user may not change the record.</td>
+<td style="text-align: left;">The user may not change the record, or may not create records.</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><code>unauthorized</code></td>
@@ -206,23 +206,29 @@ Content-Type: application/json
 <td style="text-align: left;">400</td>
 <td style="text-align: left;">The args do not fit the operation, or the call is no JSON.</td>
 </tr>
+<tr class="even">
+<td style="text-align: left;"><code>failed</code></td>
+<td style="text-align: left;">500</td>
+<td style="text-align: left;">The backend could not carry out the operation, for a reason that no other code names. The message says why.</td>
+</tr>
 </tbody>
 </table>
 </div>
 </div>
-<p>Every operation can fail with <code>invalid</code> and <code>unauthorized</code>. An operation that a capability gives can also fail with <code>unsupported</code>. The table of the operations below gives the other failures of each.</p>
-<p>The client checks that a failure carries the code of its status. It takes any other status, and a reply that is no such JSON, for a failure of its own code, <code>failed</code>. So a failure whose code does not fit its status reaches the user as <code>failed</code>, without the service’s message. A reply of the status 401 that holds no failure is the one exception. The client takes it for <code>unauthorized</code>, since such a 401 still says that nobody is signed in (<a href="#on-posit-connect">On Posit Connect</a>).</p>
+<p>Every operation can fail with <code>invalid</code>, <code>unauthorized</code> and <code>failed</code>. An operation that a capability gives can also fail with <code>unsupported</code>. The table of the operations below gives the other failures of each.</p>
+<p>A service replies <code>failed</code> if no other code names why the operation failed, such as a database that does not answer. The user reads its message, as with every failure. So the message should not hold the text of the service’s own errors, since that text may name internal paths or hosts.</p>
+<p>The client checks that a failure carries the code of its status. It takes any other status, and a reply that is no such JSON, for a failure of the code <code>failed</code>, with a message of its own. So a failure whose code does not fit its status reaches the user as <code>failed</code>, without the service’s message. A reply of the status 401 that holds no failure is the one exception. The client takes it for <code>unauthorized</code>, since such a 401 still says that nobody is signed in (<a href="#on-posit-connect">On Posit Connect</a>).</p>
 </section><section class="level2"><h2 id="the-operations">The operations<a class="anchor" aria-label="anchor" href="#the-operations"></a>
 </h2>
 <p>Every backend gives the first ten operations, five of them only where its capability <code>saving</code> says so. It gives the last six where its capabilities say so (<a href="#the-capabilities">The capabilities</a>). A member marked <code>?</code> may be left out.</p>
 <div class="cell">
 <div class="cell-output-display">
-<table class="table caption-top" style="width:100%;">
+<table class="table caption-top">
 <colgroup>
 <col style="width: 9%">
-<col style="width: 30%">
-<col style="width: 45%">
-<col style="width: 14%">
+<col style="width: 28%">
+<col style="width: 42%">
+<col style="width: 20%">
 </colgroup>
 <thead><tr class="header">
 <th style="text-align: left;">Operation</th>
@@ -277,7 +283,7 @@ Content-Type: application/json
 <code>{ key }</code> in the query, and the board as the body</td>
 <td style="text-align: left;"><code>{ owner, key, version, saved }</code></td>
 <td style="text-align: left;">
-<code>key_taken</code>, <code>invalid_key</code>
+<code>key_taken</code>, <code>invalid_key</code>, <code>forbidden</code>
 </td>
 </tr>
 <tr class="even">
@@ -420,7 +426,7 @@ Content-Type: application/json
 <p>Where the service keeps no versions, its capability <code>versioning</code> is false. A record then holds one version, which <code>add_version</code> replaces.</p>
 </section><section class="level3"><h3 id="who-may-open-and-save-a-record">Who may open and save a record<a class="anchor" aria-label="anchor" href="#who-may-open-and-save-a-record"></a>
 </h3>
-<p>The service replies <code>not_found</code> where a record does not exist, and also where the user may not open it. In the reply of <code>list_records</code>, <code>writable</code> says whether the user may add versions to a record. The user may add versions to each of their own records. They may also add versions to a record that is shared with them <code>writable</code>, directly or through a group. Where the user may not, <code>add_version</code> refuses with <code>forbidden</code>.</p>
+<p>The service replies <code>not_found</code> where a record does not exist, and also where the user may not open it. In the reply of <code>list_records</code>, <code>writable</code> says whether the user may add versions to a record. The user may add versions to each of their own records. They may also add versions to a record that is shared with them <code>writable</code>, directly or through a group. Where the user may not, <code>add_version</code> refuses with <code>forbidden</code>. If the user may not create records at all, <code>create_record</code> refuses with <code>forbidden</code> too.</p>
 </section><section class="level3"><h3 id="the-board">The board<a class="anchor" aria-label="anchor" href="#the-board"></a>
 </h3>
 <p>The operations <code>create_record</code> and <code>add_version</code> take the JSON board alone as the body of the request, and their other args in the URL’s query. So a service can store the board as it came, without reading it. This is how the client adds a version to the record <code>sales-review</code> of the user <code>jane</code>:</p>
