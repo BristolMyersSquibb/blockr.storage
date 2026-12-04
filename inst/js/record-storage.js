@@ -214,6 +214,9 @@ function serviceSender(url) {
     const code = codeOf(response.status);
     const failed = failure(json);
     if (code !== void 0 && failed?.code === code) throw failed;
+    if (code === "unauthorized" && failed === void 0) {
+      throw new StorageError("unauthorized", "Sign in to open and save workflows (401: unauthorized).");
+    }
     throw new StorageError(
       "failed",
       code === void 0 ? `The storage service replied to ${operation} with the status ${String(response.status)}.` : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`

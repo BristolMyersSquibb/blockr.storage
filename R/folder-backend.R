@@ -1,15 +1,15 @@
-# The folder backend: R serves the storage API on a pins folder, the one that
-# the blockr option `storage_folder` names, or else `pins::board_local()`, as
-# the section The folder backend of The storage API has it
-# (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1).
+# The folder backend: R serves the storage API on a pins folder, the folder
+# board that the blockr option `pins_backend` gives, or else
+# `pins::board_local()`, as the section The folder backend of The storage API
+# has it (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1).
 # Each operation is a function of its args, which the endpoint reads from the
 # body of the HTTP request (see `serve_operation()`).
 # It gives the JSON of its reply, or ends with a failure of the storage API.
 
-# The operations on the pins folder `folder`, or on `pins::board_local()`
-# where `folder` is `NULL`, by name.
-# R opens the board as each operation runs, so that the app creates the folder
-# only once an operation needs it.
+# The operations on the pins folder board `folder`, or on
+# `pins::board_local()` where `folder` is `NULL`, by name.
+# R opens the local board as each operation runs, so that the app creates its
+# folder only once an operation needs it.
 folder_operations <- function(folder) {
 
   board <- function() folder_board(folder)
@@ -74,7 +74,7 @@ folder_board <- function(folder) {
     return(pins::board_local())
   }
 
-  pins::board_folder(folder)
+  folder
 }
 
 # The pin tag under which R writes each version of a record, and by which it

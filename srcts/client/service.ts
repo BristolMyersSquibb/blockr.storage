@@ -13,8 +13,10 @@
 // 2. The service replies with the status 200 and the reply, or with the
 //    status of a failure's code and the failure.
 // 3. The client resolves with the reply, or rejects with the failure. It
-//    rejects with the code `failed` where the service could not be reached,
-//    or replied with another status or with no such JSON.
+//    rejects with the code `unauthorized` where the service replied with the
+//    status 401 but with no failure. It rejects with the code `failed` where
+//    the service could not be reached, or replied with another status or with
+//    no such JSON.
 
 import { StorageError } from "./errors.ts";
 import { codeOf, errorMessage, failure, isJsonObject, parsed } from "./reply.ts";
@@ -63,6 +65,13 @@ export function serviceSender(url: string): Send {
     const code = codeOf(response.status);
     const failed = failure(json);
     if (code !== undefined && failed?.code === code) throw failed;
+    // A 401 that holds no failure still says that nobody is signed in. Posit
+    // Connect gives such a reply itself, with a page of HTML, to a call
+    // without a sign-in to an API that only signed-in users may open. A proxy
+    // that signs users in does the same.
+    if (code === "unauthorized" && failed === undefined) {
+      throw new StorageError("unauthorized", "Sign in to open and save workflows (401: unauthorized).");
+    }
     throw new StorageError(
       "failed",
       code === undefined

@@ -19,6 +19,7 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     blockr.core (>= 0.2.0),
+    httr2 (>= 1.2.0),
     pins (>= 1.4.0),
     shiny (>= 1.14.0),
     stringi,
@@ -27,8 +28,10 @@ Suggests:
     blockr.dock (>= 0.2.1),
     jsonlite,
     knitr,
+    plumber,
     quarto,
     rmarkdown,
+    rsconnect,
     testthat (>= 3.0.0),
     withr
 Remotes:

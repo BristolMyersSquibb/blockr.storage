@@ -3,13 +3,16 @@
 # after the section Choosing the backend of The storage API
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.1).
 # They come as a list of the service's URL in `url`, which is `NULL` where R
-# serves pins, the pins folder in `folder` and the Connect tag in `tag`.
-# Nothing is guessed: R refuses a value that it would not use, so that a
-# setting that would do nothing stops the app rather than being ignored.
+# serves pins, the pins backend in `pins` and the Connect tag in `tag`.
+# The pins backend is a pins folder board, `"connect"` for Connect's pins on
+# the visitor's own key, or `NULL` for `pins::board_local()` off Connect.
+# Nothing is guessed: where R runs decides only what R refuses, and R refuses
+# a value that it would not use, so that a setting that would do nothing stops
+# the app rather than being ignored.
 storage_options <- function() {
 
   backend <- blockr_option("storage_backend", "pins")
-  folder <- blockr_option("storage_folder", NULL)
+  pins <- blockr_option("pins_backend", NULL)
   tag <- blockr_option("storage_tag", NULL)
 
   if (!is_text(backend) ||
@@ -24,20 +27,7 @@ storage_options <- function() {
 
   url <- if (!identical(backend, "pins")) backend
 
-  if (not_null(folder) && !is_text(folder)) {
-    blockr_abort(
-      "The blockr option `storage_folder` is the path of a folder.",
-      class = "storage_folder_invalid"
-    )
-  }
-
-  if (not_null(folder) && not_null(url)) {
-    blockr_abort(
-      "The blockr option `storage_folder` names a pins folder for R to ",
-      "serve, while `storage_backend` names a service, so R serves none.",
-      class = "storage_folder_invalid"
-    )
-  }
+  check_pins_backend(pins, url)
 
   if (not_null(tag) && !is_text(tag)) {
     blockr_abort(
@@ -46,27 +36,60 @@ storage_options <- function() {
     )
   }
 
-  if (not_null(tag)) {
-
-    reason <- if (not_null(url)) {
-      "`storage_backend` names a service"
-    } else if (not_null(folder)) {
-      "`storage_folder` names a pins folder"
-    } else if (!on_connect()) {
-      "R runs off Posit Connect"
-    }
-
-    if (not_null(reason)) {
-      blockr_abort(
-        "The blockr option `storage_tag` names a Connect tag for the ",
-        "records that R serves on Posit Connect, but R serves none there, ",
-        "since {reason}.",
-        class = "storage_tag_invalid"
-      )
-    }
+  if (not_null(tag) && !identical(pins, "connect")) {
+    blockr_abort(
+      "The blockr option `storage_tag` names a Connect tag for the records ",
+      "that R serves on Posit Connect, which it does only where the blockr ",
+      "option `pins_backend` is \"connect\".",
+      class = "storage_tag_invalid"
+    )
   }
 
-  list(url = url, folder = folder, tag = tag)
+  list(url = url, pins = pins, tag = tag)
+}
+
+# Checks the pins backend `pins`, beside the service's URL `url`: a pins folder
+# board, such as `pins::board_folder()` gives, wherever R runs, or
+# `"connect"` on Connect, or `NULL` off Connect, while R refuses any pins
+# backend beside a service.
+check_pins_backend <- function(pins, url) {
+
+  if (not_null(pins) && !identical(pins, "connect") &&
+        !inherits(pins, "pins_board_folder")) {
+    blockr_abort(
+      "The blockr option `pins_backend` is \"connect\", for Connect's pins on ",
+      "the visitor's own key, or a pins folder board, such as ",
+      "`pins::board_folder()` gives.",
+      class = "pins_backend_invalid"
+    )
+  }
+
+  if (not_null(pins) && not_null(url)) {
+    blockr_abort(
+      "The blockr option `pins_backend` names a pins backend for R to serve, ",
+      "while `storage_backend` names a service, so R serves none.",
+      class = "pins_backend_invalid"
+    )
+  }
+
+  if (identical(pins, "connect") && !on_connect()) {
+    blockr_abort(
+      "The blockr option `pins_backend` is \"connect\", for Connect's pins ",
+      "on the visitor's own key, while R runs off Posit Connect.",
+      class = "pins_backend_invalid"
+    )
+  }
+
+  if (is.null(pins) && is.null(url) && on_connect()) {
+    blockr_abort(
+      "On Posit Connect, the blockr option `pins_backend` names the pins ",
+      "backend: \"connect\", for Connect's pins on the visitor's own key, or ",
+      "a pins folder board, such as `pins::board_folder()` gives.",
+      class = "pins_backend_invalid"
+    )
+  }
+
+  invisible(pins)
 }
 
 # Whether `x` is a string that is not empty.

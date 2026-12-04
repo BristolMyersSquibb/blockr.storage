@@ -1,0 +1,44 @@
+{
+  "type": "list",
+  "attributes": {
+    "names": {
+      "type": "character",
+      "attributes": {},
+      "value": ["status", "body"]
+    }
+  },
+  "value": [
+    {
+      "type": "integer",
+      "attributes": {},
+      "value": [200]
+    },
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["access_token", "issued_token_type", "token_type"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["visitor-key"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["urn:posit:connect:api-key"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["Key"]
+        }
+      ]
+    }
+  ]
+}

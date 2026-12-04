@@ -42,10 +42,9 @@ test_that("core finds the plugin's class in the package's listing", {
   )
 })
 
-test_that("backend registers the endpoint of a pins folder, and names it", {
+test_that("backend registers the endpoint of a folder board, and names it", {
 
-  folder <- file.path(withr::local_tempdir(), "records")
-  local_storage_options(folder = folder)
+  local_storage_options(pins = pins::board_folder(withr::local_tempdir()))
 
   reqs <- plugin_requests(new_record_storage_plugin())
   session <- fake_session()
@@ -59,17 +58,15 @@ test_that("backend registers the endpoint of a pins folder, and names it", {
     )
   )
   expect_identical(ls(session$endpoints), endpoint_name())
-  expect_false(dir.exists(folder))
 
   ctx <- list(endpoint = session$endpoints[[endpoint_name()]])
 
   expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
-  expect_true(dir.exists(folder))
 })
 
 test_that("backend fails outside a Shiny session", {
 
-  local_storage_options(folder = withr::local_tempdir())
+  local_storage_options(pins = pins::board_folder(withr::local_tempdir()))
 
   expect_error(
     plugin_requests(new_record_storage_plugin())$backend(),
@@ -77,11 +74,11 @@ test_that("backend fails outside a Shiny session", {
   )
 })
 
-test_that("R serves the folder of storage_folder on Posit Connect too", {
+test_that("R serves a folder board on Posit Connect too", {
 
   for (product in c("POSIT_PRODUCT", "RSTUDIO_PRODUCT")) {
 
-    local_storage_options(folder = withr::local_tempdir())
+    local_storage_options(pins = pins::board_folder(withr::local_tempdir()))
     withr::local_envvar(set_names(list("CONNECT"), product))
 
     reqs <- plugin_requests(new_record_storage_plugin())
@@ -91,29 +88,61 @@ test_that("R serves the folder of storage_folder on Posit Connect too", {
   }
 })
 
-test_that("R serves a local pins board off Connect without storage_folder", {
+test_that("R serves the local board off Connect without pins_backend", {
+
+  folder <- file.path(withr::local_tempdir(), "records")
 
   local_storage_options()
-
-  reqs <- plugin_requests(new_record_storage_plugin())
-
-  expect_named(reqs, "backend")
-  expect_identical(send_backend(reqs)$backend, "folder")
-})
-
-test_that("backend fails on Connect without storage_folder", {
-
-  local_storage_options(connect = TRUE)
+  local_mocked_bindings(
+    board_local = function(...) pins::board_folder(folder),
+    .package = "pins"
+  )
 
   reqs <- plugin_requests(new_record_storage_plugin())
   session <- fake_session()
 
   expect_named(reqs, "backend")
+  expect_identical(send_backend(reqs, session)$backend, "folder")
+  expect_false(dir.exists(folder))
+
+  ctx <- list(endpoint = session$endpoints[[endpoint_name()]])
+
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
+  expect_true(dir.exists(folder))
+})
+
+test_that("R refuses to start on Posit Connect without pins_backend", {
+
+  for (product in c("POSIT_PRODUCT", "RSTUDIO_PRODUCT")) {
+
+    local_storage_options()
+    withr::local_envvar(set_names(list("CONNECT"), product))
+
+    expect_error(
+      plugin_requests(new_record_storage_plugin()),
+      class = "pins_backend_invalid"
+    )
+  }
+})
+
+test_that("R serves Connect's pins where pins_backend is \"connect\"", {
+
+  local_storage_options(pins = "connect", connect = TRUE)
+
+  reqs <- plugin_requests(new_record_storage_plugin())
+
+  expect_named(reqs, "backend")
+  expect_identical(reqs[["backend"]], connect_backend)
+})
+
+test_that("R refuses pins_backend \"connect\" off Posit Connect", {
+
+  local_storage_options(pins = "connect")
+
   expect_error(
-    send_backend(reqs, session),
-    class = "storage_backend_unavailable"
+    plugin_requests(new_record_storage_plugin()),
+    class = "pins_backend_invalid"
   )
-  expect_length(ls(session$endpoints), 0L)
 })
 
 test_that("backend names the service that storage_backend gives", {
@@ -156,6 +185,24 @@ test_that("environment variables set the blockr options too", {
     plugin_requests(new_record_storage_plugin()),
     class = "storage_backend_invalid"
   )
+
+  withr::local_envvar(
+    BLOCKR_STORAGE_BACKEND = NA,
+    BLOCKR_PINS_BACKEND = "connect",
+    POSIT_PRODUCT = "CONNECT"
+  )
+
+  expect_identical(
+    plugin_requests(new_record_storage_plugin())[["backend"]],
+    connect_backend
+  )
+
+  withr::local_envvar(BLOCKR_PINS_BACKEND = withr::local_tempdir())
+
+  expect_error(
+    plugin_requests(new_record_storage_plugin()),
+    class = "pins_backend_invalid"
+  )
 })
 
 test_that("R refuses a storage_backend other than \"pins\" or a URL", {
@@ -177,25 +224,36 @@ test_that("R refuses a storage_backend other than \"pins\" or a URL", {
   }
 })
 
-test_that("R refuses a storage_folder beside a URL, or one that is no path", {
+test_that("R refuses a pins_backend beside a URL, or one of another kind", {
 
-  local_storage_options(
-    backend = "https://example.com/storage",
-    folder = withr::local_tempdir()
-  )
+  for (pins in list(pins::board_folder(withr::local_tempdir()), "connect")) {
 
-  expect_error(
-    plugin_requests(new_record_storage_plugin()),
-    class = "storage_folder_invalid"
-  )
-
-  for (value in list("", NA_character_, c("a", "b"), 1, list())) {
-
-    local_storage_options(folder = value)
+    local_storage_options(
+      backend = "https://example.com/storage",
+      pins = pins,
+      connect = TRUE
+    )
 
     expect_error(
       plugin_requests(new_record_storage_plugin()),
-      class = "storage_folder_invalid"
+      class = "pins_backend_invalid"
+    )
+  }
+
+  values <- list(
+    "", NA_character_, "Connect", "folder", withr::local_tempdir(),
+    c("connect", "connect"), 1, list(),
+    structure(list(), class = c("pins_board_connect", "pins_board")),
+    structure(list(), class = c("pins_board_s3", "pins_board"))
+  )
+
+  for (value in values) {
+
+    local_storage_options(pins = value)
+
+    expect_error(
+      plugin_requests(new_record_storage_plugin()),
+      class = "pins_backend_invalid"
     )
   }
 })
@@ -204,7 +262,7 @@ test_that("R refuses a storage_tag where it serves no Connect backend", {
 
   cases <- list(
     list(backend = "https://example.com/storage", connect = TRUE),
-    list(folder = withr::local_tempdir(), connect = TRUE),
+    list(pins = pins::board_folder(withr::local_tempdir()), connect = TRUE),
     list(connect = FALSE)
   )
 
@@ -220,7 +278,7 @@ test_that("R refuses a storage_tag where it serves no Connect backend", {
 
   for (value in list("", NA_character_, 1)) {
 
-    local_storage_options(tag = value, connect = TRUE)
+    local_storage_options(tag = value, pins = "connect", connect = TRUE)
 
     expect_error(
       plugin_requests(new_record_storage_plugin()),
@@ -229,9 +287,9 @@ test_that("R refuses a storage_tag where it serves no Connect backend", {
   }
 })
 
-test_that("R takes a storage_tag on Connect without storage_folder", {
+test_that("R takes a storage_tag where pins_backend is \"connect\"", {
 
-  local_storage_options(tag = "blockr", connect = TRUE)
+  local_storage_options(tag = "blockr", pins = "connect", connect = TRUE)
 
   expect_named(plugin_requests(new_record_storage_plugin()), "backend")
 })

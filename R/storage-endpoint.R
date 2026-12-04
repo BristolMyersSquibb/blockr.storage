@@ -26,6 +26,16 @@ endpoint_name <- function() {
 # its URL, relative to the page.
 # Registering it again replaces the endpoint of the session.
 register_endpoint <- function(operations) {
+  request_session()$registerDataObj(
+    endpoint_name(),
+    operations,
+    serve_operation
+  )
+}
+
+# The Shiny session in which the request `backend` runs, which core gives the
+# plugin's requests.
+request_session <- function() {
 
   session <- get_session()
 
@@ -37,11 +47,7 @@ register_endpoint <- function(operations) {
     )
   }
 
-  session$registerDataObj(
-    endpoint_name(),
-    operations,
-    serve_operation
-  )
+  session
 }
 
 # Answers the HTTP request `req` with the operation that its path names, as
@@ -130,17 +136,7 @@ request_args <- function(req, operation) {
   }
 
   args <- tryCatch(
-    yyjsonr::read_json_raw(
-      body,
-      opts = yyjsonr::opts_read_json(
-        obj_of_arrs_to_df = FALSE,
-        arr_of_objs_to_df = FALSE,
-        arr_of_arrs_to_matrix = FALSE,
-        int64 = "double",
-        num_specials = "string",
-        length1_array_asis = TRUE
-      )
-    ),
+    json_value(body, num_specials = "string", length1_array_asis = TRUE),
     error = function(e) NULL
   )
 
@@ -245,6 +241,22 @@ failure_status <- function(code) {
 
 json_response <- function(status, content) {
   shiny::httpResponse(status, "application/json; charset=UTF-8", content)
+}
+
+# The value of the JSON `x`, a raw vector, with each object as a list by name,
+# and each array of objects or of arrays as a list without names.
+# The args `...` give further options of yyjsonr's reading.
+json_value <- function(x, ...) {
+  yyjsonr::read_json_raw(
+    x,
+    opts = yyjsonr::opts_read_json(
+      obj_of_arrs_to_df = FALSE,
+      arr_of_objs_to_df = FALSE,
+      arr_of_arrs_to_matrix = FALSE,
+      int64 = "double",
+      ...
+    )
+  )
 }
 
 # The JSON text of `x`, with every vector of length one written as a scalar,

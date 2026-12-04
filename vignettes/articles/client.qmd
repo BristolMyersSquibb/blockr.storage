@@ -63,7 +63,6 @@ Git ignores those copies as well.
 The plugin makes the client with `createStorageClient()`, from R's reply to its request `backend`, which names the backend and the URL to send each operation to.
 Where the reply names a service, the URL is the service's.
 Where it names `connect` or `folder`, the URL is that of R's endpoint, at which R serves the storage API on Connect or on a pins folder.
-A reply of `none` makes no client.
 The client sends each operation to the URL in the same way, whoever serves the API there.
 
 Each method takes the operation's args as one object, and resolves with its reply, as `listRecords()` sends `list_records`.
@@ -96,6 +95,13 @@ The code `failed` stands for a failure that the backend did not report:
 - A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.
   R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.
 
+A reply of the status 401 that holds no failure of the API rejects with `unauthorized` instead.
+Such a 401 still says that nobody is signed in.
+Posit Connect gives such a reply itself, with a page of HTML, to a call without a sign-in to an API that only signed-in users may open.
+A proxy that signs users in does the same.
+The error then carries a message of the client's own, and no `signIn`.
+A 401 with the failure of another code still rejects with `failed`.
+
 The client checks that a reply is a JSON object, and that a board in a reply is one too.
 It does not check each member of a reply against the description.
 
@@ -110,16 +116,47 @@ R answers `backend` as core answers every request, with each value as an array o
 | Where | Reply |
 |---|---|
 | The blockr option `storage_backend` gives the URL of a service | `{ "backend": "service", "url": ... }`, with that URL |
-| R serves the storage API on a pins folder, as off Posit Connect, or on Connect where the blockr option `storage_folder` names a folder | `{ "backend": "folder", "url": ... }`, with the URL of R's endpoint |
+| The blockr option `pins_backend` gives a pins folder board, or is unset off Posit Connect | `{ "backend": "folder", "url": ... }`, with the URL of R's endpoint |
+| The blockr option `pins_backend` is `"connect"`, and R holds the visitor's key ([The visitor's key](#the-visitors-key)) | `{ "backend": "connect", "url": ... }`, with the URL of R's endpoint |
 
-To serve a pins folder, the request registers R's endpoint on the page's Shiny session, with `session$registerDataObj()`.
+To serve a pins folder, or Connect once it holds the visitor's key, the request registers R's endpoint on the page's Shiny session, with `session$registerDataObj()`.
 Shiny hands the endpoint the whole HTTP request, inside the session, so that R answers each operation there as a service does.
 The URL is relative to the page, and holds a query of Shiny's, which the client keeps as it appends the operation's name to the path.
 The endpoint lives as long as the page's Shiny session.
-On Connect without `storage_folder`, the request fails.
 
 R writes the body of `create_record` and `add_version`, the board's text, to the pin as it came, without reading it.
 It writes the reply of `read_version` around that text, without reading the board either, so that R holds no board state.
+
+### The visitor's key
+
+On Posit Connect, where the blockr option `pins_backend` is `"connect"`, R serves the storage API with the visitor's own key of Connect's API, so that each visitor saves under their own account.
+R gets the key from Connect in exchange for the visitor's session token, and keeps it, so that no reply carries it to the browser.
+The request `backend` takes these steps, each call on the app's own key, `CONNECT_API_KEY`, at the address that `CONNECT_SERVER` gives:
+
+1. It lists the integrations that Connect associates with the app, through `GET /v1/content/{guid}/oauth/integrations/associations`, with the app's GUID from `CONNECT_CONTENT_GUID`.
+   Where none of them has the template `connect`, the Visitor API Key integration, the request fails.
+   Connect associates none with an app that is open to anyone without a login.
+2. Where the page's Shiny session names no user, the request fails.
+   Shiny takes the user from the header `Shiny-Server-Credentials`, which Connect sets for a visitor who is signed in.
+3. It posts the visitor's session token, from the header `Posit-Connect-User-Session-Token` of the HTTP request that opened the session, to `/__api__/v1/oauth/integrations/credentials`.
+   The call is a token exchange of [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) that requests `urn:posit:connect:api-key`, sent as a form, as connectapi's `get_oauth_credentials()` sends it.
+   Where the app has other integrations too, it names the Visitor API Key integration in `audience`, which needs Connect 2025.07.0, while the exchange needs 2025.01.0.
+4. It keeps the key under the session token, registers R's endpoint, and replies `connect`.
+
+Each exchange gives a new key, which Connect binds to the R process that asked for it, and deletes as that process exits.
+So R keeps each key in its process, and exchanges a session token once for each process.
+The function of each operation takes the key that the process keeps under the session's token, and exchanges the token itself where the process keeps none.
+The key holds the lesser of the visitor's role and the role that the integration caps it at.
+R never falls back to the app's own key, on which every visitor would save under the publisher's account.
+Where Connect gives no key, the request fails with Connect's status and error.
+Since `pins_backend` asks for the visitor's key, each failure names what is missing, and R never answers that there is no backend.
+The endpoint serves no operation on Connect yet.
+
+The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
+A run of the tests records them where the environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it.
+Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
+For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds.
+One of the template `anthropic` with a made-up key will do, since the run never uses it.
 
 ## Record storage
 
@@ -309,3 +346,5 @@ A failure that the key chooser shows raises no notification.
 [build-ts]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/build.ts
 [assets-ts]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/build/assets.ts
 [openapi-config]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts
+[fixtures]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect
+[connect-api]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api
