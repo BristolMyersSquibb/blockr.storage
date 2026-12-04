@@ -6,7 +6,7 @@
 // A test replaces one of its methods to make an operation fail.
 
 import { StorageError } from "../client/index.ts";
-import type { Owner, StorageClient, Time, UserReply } from "../client/index.ts";
+import type { Access, CapabilitiesReply, Empty, FindGroupsReply, FindUsersReply, Owner, Principal, StorageClient, Time, UserReply } from "../client/index.ts";
 
 /** A version that the backend keeps, with the text of its board. */
 export interface StoredVersion {
@@ -16,6 +16,18 @@ export interface StoredVersion {
   readonly saved: Time;
   /** The text of its board, as the client sent it. */
   readonly board: string;
+}
+
+/** A user or a group that a record is shared with, as the backend keeps it. */
+export interface StoredShare {
+  /** The user or the group. */
+  readonly principal: Principal;
+  /** The name of the user or the group. */
+  readonly name: string;
+  /** Whether the principal is a group. */
+  readonly group: boolean;
+  /** Whether the user or the group's members may add versions to the record. */
+  writable: boolean;
 }
 
 /** A record that the backend keeps. */
@@ -28,6 +40,10 @@ export interface StoredRecord {
   writable: boolean;
   /** Its versions, the latest first. */
   readonly versions: StoredVersion[];
+  /** Who may open it, `acl` unless given. */
+  access?: Access;
+  /** The users and groups that it is shared with, none unless given. */
+  shares?: StoredShare[];
 }
 
 /** What `memoryBackend()` makes. */
@@ -39,23 +55,61 @@ export interface MemoryBackend {
 }
 
 /**
- * A backend in memory for the user given, whose capabilities give saving and
- * versioning, and which stamps each version that it adds with the time given.
- * The operations that delete and share fail with `unsupported`, since the
- * plugin's controls call none of them yet.
+ * The users that the backend knows, which `find_users` searches: one with an
+ * email, one without, and two whose names start alike.
  */
-export function memoryBackend(user: UserReply, saved: Time, records: StoredRecord[] = []): MemoryBackend {
+export const KNOWN_USERS: FindUsersReply["users"] = [
+  { principal: "user-john", name: "John Smith", email: "john@example.com", username: "john" },
+  { principal: "user-johanna", name: "Johanna Berg", username: "jberg" },
+  { principal: "user-mary", name: "Mary Major", email: "mary@example.com", username: "mary" },
+];
+
+/** The groups that the backend knows, which `find_groups` searches. */
+export const KNOWN_GROUPS: FindGroupsReply["groups"] = [
+  { principal: "group-journal", name: "Journal club" },
+  { principal: "group-analysts", name: "Analysts" },
+];
+
+/**
+ * A backend in memory for the user given, whose capabilities give saving and
+ * versioning unless `capabilities` says otherwise, and which stamps each
+ * version that it adds with the time given.
+ * It shares only the user's own records, with the users and the groups that
+ * it knows, `KNOWN_USERS` and `KNOWN_GROUPS`.
+ * An operation that its capabilities do not give fails with `unsupported`, and
+ * so do the operations that delete, since the plugin calls none of them yet.
+ */
+export function memoryBackend(user: UserReply, saved: Time, records: StoredRecord[] = [], capabilities: Partial<CapabilitiesReply> = {}): MemoryBackend {
   let count = 100;
+  const given: CapabilitiesReply = {
+    api: 1,
+    saving: true,
+    versioning: true,
+    sharing: false,
+    visibility: false,
+    user_discovery: false,
+    group_discovery: false,
+    ...capabilities,
+  };
 
   const find = (owner: Owner, key: string): StoredRecord | undefined => records.find((record) => record.owner === owner && record.key === key);
   const fail = <T>(code: StorageError["code"], message: string): Promise<T> => Promise.reject(new StorageError(code, message));
   const missing = <T>(owner: Owner, key: string): Promise<T> => fail("not_found", `No workflow ${owner}/${key} exists.`);
-  const unsupported = <T>(): Promise<T> => fail("unsupported", "The tests of the plugin delete and share nothing.");
+  const unsupported = <T>(operation: string): Promise<T> => fail("unsupported", `The backend in memory does not give ${operation}.`);
   const added = (board: string): StoredVersion => ({ version: String(++count), saved, board });
+  const named = (name: string, query: string): boolean => name.toLowerCase().startsWith(query.toLowerCase());
+
+  // Changes who may open the user's own record, through `apply`, or refuses
+  // as the storage API has it.
+  const onOwn = (owner: Owner, key: string, apply: (record: StoredRecord) => Promise<Empty>): Promise<Empty> => {
+    const record = find(owner, key);
+    if (record === undefined) return missing(owner, key);
+    if (owner !== user.owner) return fail("forbidden", `You may not share ${owner}/${key}.`);
+    return apply(record);
+  };
 
   const client: StorageClient = {
-    capabilities: () =>
-      Promise.resolve({ api: 1, saving: true, versioning: true, sharing: false, visibility: false, user_discovery: false, group_discovery: false }),
+    capabilities: () => Promise.resolve(given),
     user: () => Promise.resolve(user),
     listRecords: () =>
       Promise.resolve({
@@ -94,14 +148,51 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
       record.versions.unshift(version);
       return Promise.resolve({ version: version.version, saved: version.saved });
     },
-    deleteVersion: unsupported,
-    deleteRecord: unsupported,
-    access: unsupported,
-    setAccess: unsupported,
-    share: unsupported,
-    unshare: unsupported,
-    findUsers: unsupported,
-    findGroups: unsupported,
+    deleteVersion: () => unsupported("delete_version"),
+    deleteRecord: () => unsupported("delete_record"),
+    access: ({ owner, key }) => {
+      if (!given.visibility) return unsupported("access");
+      const record = find(owner, key);
+      if (record === undefined) return missing(owner, key);
+      return Promise.resolve({ access: record.access ?? "acl", shares: (record.shares ?? []).map((share) => ({ ...share })) });
+    },
+    setAccess: ({ owner, key, access }) => {
+      if (!given.visibility) return unsupported("set_access");
+      return onOwn(owner, key, (record) => {
+        record.access = access;
+        return Promise.resolve({});
+      });
+    },
+    share: ({ owner, key, principal, group, writable }) => {
+      if (!given.sharing) return unsupported("share");
+      return onOwn(owner, key, (record) => {
+        const known = (group ? KNOWN_GROUPS : KNOWN_USERS).find((found) => found.principal === principal);
+        if (known === undefined) return fail("not_found", `No ${group ? "group" : "user"} ${principal} exists.`);
+        const shares = (record.shares ??= []);
+        const held = shares.find((share) => share.principal === principal);
+        if (held === undefined) shares.push({ principal, name: known.name, group, writable });
+        else held.writable = writable;
+        return Promise.resolve({});
+      });
+    },
+    unshare: ({ owner, key, principal }) => {
+      if (!given.sharing) return unsupported("unshare");
+      return onOwn(owner, key, (record) => {
+        const shares = record.shares ?? [];
+        const at = shares.findIndex((share) => share.principal === principal);
+        if (at === -1) return fail("not_found", `The workflow ${owner}/${key} is not shared with ${principal}.`);
+        shares.splice(at, 1);
+        return Promise.resolve({});
+      });
+    },
+    findUsers: ({ query }) => {
+      if (!given.user_discovery) return unsupported("find_users");
+      return Promise.resolve({ users: KNOWN_USERS.filter((found) => named(found.name, query)) });
+    },
+    findGroups: ({ query }) => {
+      if (!given.group_discovery) return unsupported("find_groups");
+      return Promise.resolve({ groups: KNOWN_GROUPS.filter((found) => named(found.name, query)) });
+    },
   };
 
   return { client, records };

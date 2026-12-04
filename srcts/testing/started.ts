@@ -5,15 +5,17 @@
 // R answers the plugin's request backend, and the client of the storage API
 // reaches a backend in memory (./backend.ts). The key chooser is a stand-in
 // that the test drives, as the user would: it picks a key or closes the
-// chooser.
+// chooser. The sharing settings are a stand-in too, which records what the
+// plugin opened them with.
 
 import type { Json, JsonBoard, PluginClassId, StorageControl } from "@blockr/core";
 import { HELLO, stubCore } from "@blockr/core/stubs";
 import type { StubCore } from "@blockr/core/stubs";
 import type { KeyChoice } from "../chooser/index.ts";
-import type { StorageClient, Time, UserReply } from "../client/index.ts";
+import type { CapabilitiesReply, StorageClient, Time, UserReply } from "../client/index.ts";
 import { recordStorage } from "../plugin/index.ts";
 import type { RecordStorage } from "../plugin/index.ts";
+import type { Sharing } from "../sharing/index.ts";
 import { memoryBackend } from "./backend.ts";
 import type { MemoryBackend, StoredRecord } from "./backend.ts";
 
@@ -88,6 +90,16 @@ export interface Chooser {
   readonly pick: (key: string) => Promise<string | undefined>;
 }
 
+/** Sharing settings that are open, which the stand-in recorded. */
+export interface OpenSharing {
+  /** What the plugin opened the settings with. */
+  readonly sharing: Sharing;
+  /** The signal that closes the settings. */
+  readonly signal: AbortSignal;
+  /** Closes the settings, as the user closes them. */
+  readonly close: () => void;
+}
+
 /** What `started()` takes. */
 export interface StartedOptions {
   /** The records that the backend keeps, none unless given. */
@@ -107,6 +119,11 @@ export interface StartedOptions {
   readonly load?: boolean;
   /** The user whom the backend knows, USER unless given. */
   readonly user?: UserReply;
+  /**
+   * The backend's capabilities that differ from those of the backend in
+   * memory, which gives saving and versioning.
+   */
+  readonly capabilities?: Partial<CapabilitiesReply>;
   /** The client that the plugin makes, the backend's own unless given. */
   readonly client?: (backend: MemoryBackend) => StorageClient;
 }
@@ -119,6 +136,8 @@ export interface Started {
   readonly backend: MemoryBackend;
   /** The stand-in for the key chooser. */
   readonly chooser: Chooser;
+  /** Each time the plugin opened the sharing settings, in order. */
+  readonly sharings: readonly OpenSharing[];
   /** The plugin's class without its id, as its module gives it. */
   readonly made: RecordStorage;
   /** The id of the plugin's class. */
@@ -157,9 +176,10 @@ export function stopAll(): void {
  * plugin.
  */
 export async function started(options: StartedOptions = {}): Promise<Started> {
-  const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? []);
+  const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? [], options.capabilities);
   const client = options.client?.(backend) ?? backend.client;
   const chooser = standIn();
+  const sharings: OpenSharing[] = [];
   const opened: string[] = [];
   const page = {
     location: { href: "https://example.com/app/?id=sales-review&user=john&version=7&view=main" },
@@ -169,7 +189,16 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
       return null;
     },
   } as unknown as Window;
-  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, window: page, now: () => NOW });
+  const made = recordStorage({
+    client: () => client,
+    chooseKey: chooser.chooseKey,
+    openSharing: (sharing, signal) =>
+      new Promise((resolve) => {
+        sharings.push({ sharing, signal, close: resolve });
+      }),
+    window: page,
+    now: () => NOW,
+  });
   const reply = options.backend ?? FOLDER;
   const stub = await stubCore({
     hello: helloWith(options.load),
@@ -207,6 +236,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     stub,
     backend,
     chooser,
+    sharings,
     made,
     plugin,
     opened,

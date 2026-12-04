@@ -48,6 +48,8 @@ import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
+import { openSharing } from "../sharing/index.ts";
+import type { Sharing } from "../sharing/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
@@ -70,6 +72,12 @@ export interface RecordStorageOptions {
    * The key chooser of blockr.storage unless given.
    */
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
+  /**
+   * Opens the sharing settings of a record, until the signal aborts, as the
+   * next board opens.
+   * The sharing settings of blockr.storage unless given.
+   */
+  readonly openSharing?: (sharing: Sharing, signal: AbortSignal) => Promise<void>;
   /**
    * The page's window, in which "New in a new tab" opens a tab, and through
    * whose document Download downloads a file, the page's unless given.
@@ -97,6 +105,7 @@ const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "
 export function recordStorage(options: RecordStorageOptions = {}): RecordStorage {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice: KeyChoice, signal: AbortSignal) => chooseKey(choice, signal));
+  const settings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
   const page = (): Window => options.window ?? window;
   const now = options.now ?? (() => new Date());
 
@@ -520,6 +529,17 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
+  // "Share…" opens the sharing settings of the open record, which the user
+  // owns, through the client and with the capabilities of the backend. They
+  // close as the next board opens.
+  async function share(): Promise<void> {
+    const made = client;
+    const record = open;
+    const given = capabilities;
+    if (made === undefined || record === undefined || given === undefined || signal === undefined || record.owner !== user?.owner) return;
+    await settings({ owner: record.owner, key: record.key, capabilities: given, client: made }, signal);
+  }
+
   // The CoreApi of the board that is open.
   function current(): CoreApi {
     if (core === undefined) throw new Error("No board is open.");
@@ -533,6 +553,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     open: openRecord,
     newBoard,
     newTab,
+    share,
   };
 
   return {
@@ -550,6 +571,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
             versions,
             versioning: capabilities?.versioning !== false,
             saving: capabilities?.saving !== false,
+            sharing: capabilities?.sharing === true,
+            visibility: capabilities?.visibility === true,
             now: now(),
           },
           actions,

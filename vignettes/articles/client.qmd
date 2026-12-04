@@ -4,10 +4,10 @@ title: "The client of blockr.storage"
 
 The client of blockr.storage is the TypeScript in `srcts/`, which the package runs in the browser.
 It holds the package's storage plugin, Record storage, and the client of the storage API, through which the plugin reaches every backend.
-The plugin's controls and its key chooser call that client alone, so that they know no backend.
+The plugin's controls, its key chooser and its sharing settings call that client alone, so that they know no backend.
 R serves the storage API at an endpoint of the page's Shiny session, which the plugin's one request, `backend`, names ([What R serves](#what-r-serves)).
 
-This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards ([Record storage](#record-storage)).
+This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user shares a record ([Record storage](#record-storage)).
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
 The [TypeScript reference](typescript/index.html) holds the signatures.
 
@@ -21,7 +21,8 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | [`modules/`][modules] | The module of the plugin's class, which the build bundles into `inst/js/record-storage.js`. |
 | [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, and what outlives the opening of a board. |
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
-| [`overlay/`][overlay] | How the key chooser opens at the end of the page's body, and closes. |
+| [`sharing/`][sharing] | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
+| [`overlay/`][overlay] | How the key chooser and the sharing settings open at the end of the page's body, and close. |
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | [`testing/`][testing] | What the tests of the plugin share: a backend in memory, and the plugin started on core's `CoreApi` for tests. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
@@ -258,12 +259,14 @@ They call a record a workflow, as today's do.
 |---|---|---|
 | `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then "New workflow" and "New in a new tab". The menu is named after the open record's key, or "Untitled workflow" while no record is open. |
 | `status` | Status | The save status: "Not saved" while no record is open, "Saving…" while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
-| `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download and the menu "Version history", which holds the last three versions. |
+| `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download, the menu "Version history", which holds the last three versions, and "Share…", which opens the sharing settings. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user's name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as `jane/q3-cohorts`.
 The rows of the version history mark the open version "(Current)", and grey it out.
 Save and "Save as new workflow…" carry the shortcuts `Mod+S` and `Mod+Shift+S`, which every frontend binds.
+"Share…" shows only on the user's own records.
+It shows only where the backend's capabilities give `sharing` or `visibility`, and the folder backend's give neither.
 The plugin's `subscribe()` calls back each minute, so that the save status says how long ago anew.
 
 Under the load lock, the controls leave out what opens a board.
@@ -323,6 +326,42 @@ A board that opens without the plugin's call, as where another plugin calls `cor
 
 Download gives the open version as the backend stores it, in a file named after the key, as `sales-review.json`.
 
+### The sharing settings
+
+"Share…" opens the sharing settings of the open record, a modal dialog of blockr.ui's components, whose title names the record, as "Share sales-review".
+The plugin passes `openSharing()` the record, the backend's capabilities and the plugin's client of the storage API.
+The settings close when the user closes them, and when the next board opens.
+
+The settings have three parts:
+
+- The access says who may open the record, as four radios: Private, Restricted, Logged-in and Public.
+  Private is the access `acl` with no shares, Restricted is `acl` with shares, Logged-in is `logged_in`, and Public is `all`.
+  Picking a radio sets the access through `set_access`.
+  Picking Private also removes every share through `unshare`.
+- The shares are the users and groups that the record is shared with, as `access` gives them, collaborators on Connect included.
+  Each share has a select of "Can view" and "Can edit", which sets the share's `writable` through `share`, and Remove, which calls `unshare`.
+  A group's row says "Group" after its name.
+- The search is a field in which the user types the start of a name.
+  Once the user pauses, the settings send `find_users` and `find_groups`, and list the users and groups that they find.
+  Each user shows their email, or else their username, after their name, and each group shows "Group".
+  Picking a user or a group shares the record with them through `share`, as "Can view".
+  The list leaves out each user or group that holds a share already, since `share` would set that share to "Can view".
+
+The shares and the search show under every access but Private, since a share that can edit lets its user save the record whatever the access.
+When the user removes the last share under Restricted, the settings keep Restricted picked, so that the search stays and the user can add another share.
+
+The settings read the access through `access` when they open, and show "Loading…" until it comes.
+They run one change at a time, and read the access again after each change, whether the change worked or not.
+So they show what the backend holds.
+If a change or a search fails, the settings show the failure's message, and raise no notification.
+
+The settings leave out what the backend's capabilities do not give:
+
+- Without `visibility`, the settings cannot call `access`, so they leave out the access and the shares, and show the search alone.
+- Without `sharing`, they leave out the shares and the search.
+  Since they can then neither add a share nor remove one, Private and Restricted are one radio: Restricted if the record has shares, and Private otherwise.
+- Without `user_discovery`, the search leaves out users, and without `group_discovery`, it leaves out groups.
+
 ### A backend that the plugin does not use
 
 The plugin does not use the backend that R's reply names in two cases:
@@ -361,7 +400,7 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
 Core withdraws every notification as the next board opens.
-A failure that the key chooser shows raises no notification.
+A failure that the key chooser or the sharing settings show raises no notification.
 
 ## The modules
 
@@ -376,13 +415,14 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, `CoreApi`, and `download()` of `@blockr/core/util`.
+- **Calls:** the client of the storage API, the key chooser, the sharing settings, `CoreApi`, and `download()` of `@blockr/core/util`.
   It calls these members of `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
-  A stand-in for the key chooser picks keys as the user would.
+  A stand-in for the key chooser picks keys as the user would, and a stand-in for the sharing settings keeps what the plugin passes them.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
+  [`sharing.test.ts`][plugin-sharing-test] covers where "Share…" shows, and what the plugin passes the sharing settings.
   [`without-backend.test.ts`][without-backend-test] covers a backend that the plugin does not use, in each case, and one that saves nothing.
   [`labels.test.ts`][labels-test] and [`backend.test.ts`][backend-test] cover the text of the controls, R's reply to `backend`, and the URL of "New in a new tab".
 
@@ -393,10 +433,20 @@ A failure that the key chooser shows raises no notification.
 - **Calls:** React, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
 - **Tests:** [`chooser.test.tsx`][chooser-test] draws the chooser on happy-dom through blockr.ui's stubs, and drives it as the user would.
 
+### The sharing settings
+
+- **Entry point:** [`srcts/sharing/index.ts`][sharing-index], which offers `openSharing()`.
+- **Data:** while the settings are open, the access and the shares that `access` last gave, whether a change runs, and the failure that they show.
+  The search holds what the user typed, the users and groups that it found, and its own failure.
+- **Calls:** React, `openOverlay()`, the client of the storage API that the plugin passes, `errorMessage()` of `@blockr/core/util`, and blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `Select`, `SelectItem`, `ComboBox`, `ComboBoxItem`, `Text` and `Button`.
+- **Tests:** [`sharing.test.tsx`][sharing-test] draws the settings on happy-dom through blockr.ui's stubs, over a backend in memory, and drives them as the user would.
+  It covers each access, the shares, the search, failures and each capability left out.
+  Random runs of changes check after each change that the settings show what the backend holds.
+
 ### The overlays
 
 - **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`.
-  The key chooser opens through it.
+  The key chooser and the sharing settings open through it.
 - **Data:** while an overlay is open, the element at the end of the page's body in which React draws it.
 - **Calls:** React.
 - **Tests:** [`overlay.test.tsx`][overlay-test] opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.
@@ -436,6 +486,10 @@ A failure that the key chooser shows raises no notification.
 [chooser]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser
 [chooser-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/index.ts
 [chooser-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/chooser.test.tsx
+[sharing]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/sharing
+[sharing-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/index.ts
+[sharing-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/sharing.test.tsx
+[plugin-sharing-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/sharing.test.ts
 [overlay]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay
 [overlay-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts
 [overlay-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx
