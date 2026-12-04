@@ -4,10 +4,12 @@
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.2).
 # The file setup.R sets the flag `connect_test_recording` where the
 # environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a server
-# and a key on it, and the names that recording replaces in
-# `connect_test_substitutions`.
+# and a key on it, the names that recording replaces in
+# `connect_test_substitutions`, and the account of that key in
+# `connect_test_me`.
 connect_test_recording <- FALSE
 connect_test_substitutions <- character()
+connect_test_me <- NULL
 
 # The fixture `name`, which the function `record` records where
 # `connect_test_recording` is set, and which the test skips where it is not
@@ -15,10 +17,11 @@ connect_test_substitutions <- character()
 # Recording replaces the names of `connect_test_substitutions`, longest first,
 # and normalizes GUIDs, numeric ids and times, so that a fixture names no
 # account or server, and a second recording changes as little as it can.
+# It rounds each time down to its day, unless `round` is `FALSE`.
 # The function `cleanup` runs as the frame `envir` ends, by default the
 # caller's.
 connect_fixture <- function(name, record = NULL, cleanup = NULL,
-                            envir = parent.frame()) {
+                            envir = parent.frame(), round = TRUE) {
 
   fixtures_dir <- testthat::test_path("_fixtures", "connect")
   json_path <- file.path(fixtures_dir, paste0(name, ".json"))
@@ -44,7 +47,7 @@ connect_fixture <- function(name, record = NULL, cleanup = NULL,
     val <- record()
 
     json_text <- fixture_substitute(
-      jsonlite::serializeJSON(fixture_normalize_obj(val), pretty = TRUE)
+      jsonlite::serializeJSON(fixture_normalize_obj(val, round), pretty = TRUE)
     )
 
     writeLines(fixture_normalize_json(json_text), json_path)
@@ -93,9 +96,9 @@ fixture_format_ts <- function(x) {
 }
 
 # Shifts every time in `x` so that the earliest falls on 2020-01-01, in UTC,
-# rounds each down to its day, and freezes the times that move from one
-# recording to the next, such as a user's `active_time`.
-fixture_normalize_obj <- function(x) {
+# rounds each down to its day if `round` is set, and freezes the times that
+# move from one recording to the next, such as a user's `active_time`.
+fixture_normalize_obj <- function(x, round = TRUE) {
 
   timestamps <- fixture_collect_ts(x)
 
@@ -106,7 +109,10 @@ fixture_normalize_obj <- function(x) {
   anchor <- 1577836800 # 2020-01-01 00:00:00 UTC
 
   x <- fixture_shift_ts(x, anchor - min(timestamps))
-  x <- fixture_round_ts(x)
+
+  if (round) {
+    x <- fixture_round_ts(x)
+  }
 
   fixture_stabilize_volatile_ts(x)
 }
@@ -725,4 +731,477 @@ associations_path <- function() {
 
 endpoint_url <- function() {
   paste0("session/0123abcd/dataobj/", endpoint_name(), "?w=&nonce=1f2e3d")
+}
+
+# The tests of the Connect backend call its operations through R's endpoint,
+# as the client does, for a visitor whose key the process keeps already, so
+# that no operation exchanges a session token.
+# Each test runs against a fixture of the calls that R makes to Connect and of
+# Connect's replies, which a run of the tests against a Connect server records
+# if `connect_test_recording` is set (see `connect_fixture()`).
+# Recording calls Connect on the key `CONNECT_API_KEY_A` as the visitor's.
+
+# The context of a test's operations, for the duration of the frame `env`:
+# the function of the Connect backend's endpoint in `endpoint`, and the
+# visitor's username in `owner`.
+# Against the server, if `live` is set, the visitor is the account of
+# `CONNECT_API_KEY_A`, on that key.
+# Against a fixture, the visitor is user_a, on the key `visitor-key`, and
+# Connect runs at `https://connect.example.com`, as in `local_connect()`.
+local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
+
+  local_visitor_keys(env)
+
+  if (live) {
+    key <- Sys.getenv("CONNECT_API_KEY_A")
+    owner <- connect_test_me[["username"]]
+  } else {
+    withr::local_envvar(
+      CONNECT_SERVER = "https://connect.example.com",
+      CONNECT_API_KEY = "content-key",
+      CONNECT_CONTENT_GUID = content_guid(),
+      .local_envir = env
+    )
+    key <- "visitor-key"
+    owner <- "user_a"
+  }
+
+  assign("session-token", key, envir = visitor_keys)
+
+  session <- fake_session( # nolint: object_usage_linter.
+    user = owner,
+    token = "session-token"
+  )
+  operations <- connect_operations(session, tag)
+
+  list(
+    endpoint = function(req) serve_operation(operations, req),
+    owner = owner
+  )
+}
+
+# Runs `run`, a function of a test's context (see `local_connect_context()`)
+# that calls the operations of the Connect backend, against the fixture
+# `name`, and gives what `run` gives.
+# The fixture holds each call that R made to Connect, in order: its method,
+# its URL without the server's address, its body, and the status, the content
+# type and the body of Connect's reply.
+# When it records, it deletes the records of the keys `keys` that the account
+# of `CONNECT_API_KEY_A` owns, runs `setup`, a function of the context, and
+# then `run` against the server, while it records the fixture.
+# It deletes those records again as the calling test ends.
+# Then, as without recording, it runs `run` against the fixture, which R's
+# calls have to match (see `replay_connect_calls()`), so that the test checks
+# what the fixture gives in either case.
+with_connect_calls <- function(name, run, keys = character(), tag = NULL,
+                               setup = NULL, env = parent.frame()) {
+
+  connect_fixture(
+    name,
+    function() {
+
+      recording_delete_records(keys)
+
+      ctx <- local_connect_context(live = TRUE, tag = tag)
+
+      if (!is.null(setup)) {
+        setup(ctx)
+      }
+
+      record_connect_calls(ctx, run, keys)
+    },
+    cleanup = function() recording_delete_records(keys),
+    envir = env,
+    round = FALSE
+  )
+
+  replay_connect_calls(connect_calls(name), run, tag)
+}
+
+# The calls of the fixture `name`, as `with_connect_calls()` records them.
+# The test skips if the fixture is missing.
+connect_calls <- function(name) {
+
+  path <- testthat::test_path("_fixtures", "connect", paste0(name, ".json"))
+
+  if (!file.exists(path)) {
+    testthat::skip(paste0("Connect fixture '", name, "' not found"))
+  }
+
+  jsonlite::unserializeJSON(readLines(path, warn = FALSE))
+}
+
+# Runs `run` with the context `ctx` against the server, and gives each call
+# that R made, with Connect's reply.
+# The replies that list content items keep only the records of the keys
+# `keys` that the account of `CONNECT_API_KEY_A` owns, and those that list
+# users or groups only that account, so that no fixture names another account
+# or another content item.
+# R gets the replies as the fixture holds them.
+record_connect_calls <- function(ctx, run, keys) {
+
+  recorded <- new.env(parent = emptyenv())
+  recorded$calls <- list()
+
+  httr2::local_mocked_responses(
+    function(req) {
+
+      call <- own_replies(
+        recorded_call(req, httr2::req_perform(req, mock = NULL)),
+        keys
+      )
+
+      recorded$calls <- c(recorded$calls, list(call))
+
+      connect_call_response(call)
+    }
+  )
+
+  run(ctx)
+
+  normalize_calls(recorded$calls)
+}
+
+# Runs `run` against the calls `calls`, as a fixture holds them, and gives
+# what `run` gives.
+# R's calls have to be those of `calls`, in order, each with the same method,
+# URL and body, and each on the key that the process keeps for the visitor.
+# Each call gets the reply of its counterpart in `calls`.
+replay_connect_calls <- function(calls, run, tag = NULL) {
+
+  ctx <- local_connect_context(live = FALSE, tag = tag)
+
+  replay <- new.env(parent = emptyenv())
+  replay$n <- 0L
+  replay$problems <- character()
+
+  httr2::local_mocked_responses(
+    function(req) {
+
+      replay$n <- replay$n + 1L
+      problem <- call_problem(calls, replay$n, req)
+
+      if (not_null(problem)) {
+        replay$problems <- c(replay$problems, problem)
+        stop(problem, call. = FALSE)
+      }
+
+      connect_call_response(calls[[replay$n]])
+    }
+  )
+
+  value <- run(ctx)
+
+  if (replay$n < length(calls)) {
+    replay$problems <- c(
+      replay$problems,
+      paste0("R made ", replay$n, " of the ", length(calls), " calls.")
+    )
+  }
+
+  if (length(replay$problems)) {
+    testthat::fail(paste(replay$problems, collapse = "\n"))
+  } else {
+    testthat::succeed()
+  }
+
+  value
+}
+
+# What is wrong with R's call `req`, the `n`-th, against the calls `calls`,
+# or `NULL` if it matches its counterpart.
+call_problem <- function(calls, n, req) {
+
+  sent <- paste(httr2::req_get_method(req), call_url(req))
+
+  if (n > length(calls)) {
+    return(paste0("R makes a call beyond those of the fixture: ", sent))
+  }
+
+  call <- calls[[n]]
+  expected <- paste(call$method, call$url)
+
+  if (!identical(sent, expected)) {
+    return(
+      paste0("R's call ", n, " is ", sent, ", but the fixture's is ", expected)
+    )
+  }
+
+  if (!identical(call_body(req), call$body)) {
+    return(paste0("R's call ", n, ", ", sent, ", sends another body"))
+  }
+
+  auth <- httr2::req_get_headers(req, "reveal")[["Authorization"]]
+
+  if (!identical(auth, paste("Key", visitor_keys[["session-token"]]))) {
+    return(paste0("R's call ", n, ", ", sent, ", carries another key"))
+  }
+
+  NULL
+}
+
+# R's call `req` and Connect's reply `resp`, as a fixture holds them.
+recorded_call <- function(req, resp) {
+
+  type <- if (httr2::resp_has_body(resp)) httr2::resp_content_type(resp)
+
+  if (!is_text(type)) {
+    type <- ""
+  }
+
+  reply <- if (identical(type, "application/json")) {
+    jsonlite::parse_json(httr2::resp_body_string(resp))
+  } else if (httr2::resp_has_body(resp)) {
+    httr2::resp_body_string(resp)
+  }
+
+  list(
+    method = httr2::req_get_method(req),
+    url = call_url(req),
+    body = call_body(req),
+    status = httr2::resp_status(resp),
+    type = type,
+    reply = reply
+  )
+}
+
+# The URL of the call `req` without the server's address.
+call_url <- function(req) {
+  sub("^[a-z]+://[^/]+", "", httr2::req_get_url(req))
+}
+
+# The body of the call `req`: its JSON as R gives it, or for a bundle, the
+# names of the files that it holds, in their order.
+call_body <- function(req) {
+  switch(
+    httr2::req_get_body_type(req),
+    empty = NULL,
+    file = list(
+      files = utils::untar(httr2::req_get_body(req), list = TRUE,
+                           tar = "internal")
+    ),
+    httr2::req_get_body(req)
+  )
+}
+
+# Connect's reply to the call `call`, as httr2 gives it.
+connect_call_response <- function(call) {
+
+  if (is.null(call$reply)) {
+    return(httr2::response(call$status))
+  }
+
+  text <- if (identical(call$type, "application/json")) {
+    jsonlite::toJSON(call$reply, auto_unbox = TRUE, null = "null", digits = NA)
+  } else {
+    call$reply
+  }
+
+  httr2::response(
+    call$status,
+    headers = list(`Content-Type` = call$type),
+    body = charToRaw(enc2utf8(as.character(text)))
+  )
+}
+
+# The call `call` with only the content items of the keys `keys` that the
+# account of `CONNECT_API_KEY_A` owns, and only that account's user, in
+# Connect's reply, if it lists them, and a `total` that counts only those.
+# Recording creates no group, so a listing of groups keeps none.
+own_replies <- function(call, keys) {
+
+  me <- connect_test_me[["guid"]]
+  path <- sub("\\?.*$", "", call$url)
+
+  own_item <- function(x) {
+    identical(x[["owner_guid"]], me) && isTRUE(x[["name"]] %in% keys)
+  }
+
+  own_user <- function(x) identical(x[["guid"]], me)
+
+  if (identical(path, "/__api__/v1/content") && is.null(names(call$reply))) {
+    call$reply <- Filter(own_item, call$reply)
+  }
+
+  keep <- switch(
+    path,
+    `/__api__/v1/search/content` = own_item,
+    `/__api__/v1/users` = own_user,
+    `/__api__/v1/groups` = function(x) FALSE,
+    NULL
+  )
+
+  if (not_null(keep) && is.list(call$reply[["results"]])) {
+    call$reply[["results"]] <- Filter(keep, call$reply[["results"]])
+    call$reply[["total"]] <- length(call$reply[["results"]])
+  }
+
+  call
+}
+
+# The calls `calls` with the ids of Connect's tasks numbered as `task-1` and
+# on, and the time of each save in a `data.txt` set to 2020-01-01, so that a
+# second recording changes as little as it can.
+normalize_calls <- function(calls) {
+
+  tasks <- character()
+
+  for (call in calls) {
+    if (is.list(call$reply) && is_string(call$reply[["task_id"]])) {
+      tasks <- union(tasks, call$reply[["task_id"]])
+    }
+  }
+
+  for (i in seq_along(tasks)) {
+    calls <- replace_text(calls, tasks[i], paste0("task-", i), fixed = TRUE)
+  }
+
+  replace_text(
+    calls,
+    "created: [0-9]{8}T[0-9]{6}Z",
+    "created: 20200101T000000Z"
+  )
+}
+
+# The list `x` with `pattern` replaced in each string that it holds.
+replace_text <- function(x, pattern, replacement, ...) {
+
+  if (is.character(x)) {
+    return(gsub(pattern, replacement, x, ...))
+  }
+
+  if (is.list(x)) {
+    x[] <- lapply(x, replace_text, pattern, replacement, ...)
+  }
+
+  x
+}
+
+# Each call of `calls` as its method and its URL, with each GUID as `{guid}`,
+# each id of a bundle, a permission, a tag or a task as `{id}`, and the time
+# that a query carries as is.
+call_paths <- function(calls) {
+
+  urls <- chr_xtr(calls, "url")
+  urls <- gsub("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+               "{guid}", urls)
+  urls <- gsub("/(task-)?[0-9]+(/|\\?|$)", "/{id}\\2", urls)
+  urls <- gsub("_rev[0-9]+/", "_rev{id}/", urls)
+
+  paste(chr_xtr(calls, "method"), urls)
+}
+
+# Deletes the content items named by the keys `keys` that the account of
+# `CONNECT_API_KEY_A` owns, as recording cleans up the records of a test.
+recording_delete_records <- function(keys) {
+
+  for (key in keys) {
+
+    found <- recording_call("GET", "v1", "content", query = list(name = key))
+
+    if (found$status != 200L || !is.null(names(found$body))) {
+      next
+    }
+
+    for (item in found$body) {
+      if (identical(item$owner_guid, connect_test_me[["guid"]])) {
+        recording_call("DELETE", "v1", "content", item$guid)
+      }
+    }
+  }
+}
+
+# The fixture's calls `calls`, with the reply of the call at the position
+# `i` changed by the function `change`, as a test builds Connect's reply to a
+# case that recording cannot make.
+change_reply <- function(calls, i, change) {
+  calls[[i]]$reply <- change(calls[[i]]$reply)
+  calls
+}
+
+# A call that R makes to Connect, with Connect's reply `reply`, as a test
+# builds it from Connect's API description if recording cannot make it.
+built_call <- function(method, url, reply = NULL, status = 200L, body = NULL,
+                       type = if (is.null(reply)) "" else "application/json") {
+  list(
+    method = method,
+    url = url,
+    body = body,
+    status = status,
+    type = type,
+    reply = reply
+  )
+}
+
+# Writes the pin `name` with pins itself, on the key `CONNECT_API_KEY_A`, as
+# another package writes a pin, which carries no record tag.
+# Its cache goes into a temporary directory.
+recording_pin_write <- function(name) {
+
+  withr::local_options(pins.quiet = TRUE)
+
+  board <- pins::board_connect(
+    auth = "manual",
+    server = Sys.getenv("CONNECT_SERVER"),
+    key = Sys.getenv("CONNECT_API_KEY_A"),
+    cache = withr::local_tempdir()
+  )
+
+  pins::pin_write(board, list(answer = 42L), name, type = "json")
+}
+
+# Shares with a user and a group, built from Connect's API description on the
+# recorded record, since recording on one account can share with neither.
+share_calls <- function() {
+
+  recorded <- connect_calls("set_access")
+  find <- recorded[[1L]]
+  guid <- find$reply[[1L]]$guid
+  permissions_url <- paste0("/__api__/v1/content/", guid, "/permissions")
+
+  permission <- function(id, principal, type, role) {
+    list(
+      id = id,
+      content_guid = guid,
+      principal_guid = principal,
+      principal_type = type,
+      role = role
+    )
+  }
+
+  list(
+    find = find,
+    url = permissions_url,
+    alice = "00000000-0000-4000-d000-000000000001",
+    group = "00000000-0000-4000-d000-000000000002",
+    permissions = function(...) {
+      built_call("GET", permissions_url, list(...))
+    },
+    permission = permission,
+    user = built_call(
+      "GET", "/__api__/v1/users/00000000-0000-4000-d000-000000000001",
+      list(
+        email = "alice.martin@example.com",
+        username = "amartin",
+        first_name = "Alice",
+        last_name = "Martin",
+        user_role = "publisher",
+        created_time = "2020-01-01T00:00:00Z",
+        updated_time = "2020-01-01T00:00:00Z",
+        active_time = "2020-01-01T00:00:00Z",
+        confirmed = TRUE,
+        locked = FALSE,
+        guid = "00000000-0000-4000-d000-000000000001"
+      )
+    ),
+    group_reply = built_call(
+      "GET", "/__api__/v1/groups/00000000-0000-4000-d000-000000000002",
+      list(
+        guid = "00000000-0000-4000-d000-000000000002",
+        name = "Clinical analytics",
+        owner_guid = NULL,
+        member_count = 3L
+      )
+    )
+  )
 }

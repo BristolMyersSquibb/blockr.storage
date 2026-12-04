@@ -71,7 +71,7 @@ const OPERATIONS: readonly (readonly [string, string | undefined, readonly Code[
   ["record_versions", undefined, ["not_found"]],
   ["read_version", undefined, ["not_found"]],
   ["suggest_key", "saving", []],
-  ["create_record", "saving", ["key_taken", "invalid_key"]],
+  ["create_record", "saving", ["key_taken", "invalid_key", "forbidden"]],
   ["add_version", "saving", ["not_found", "forbidden"]],
   ["delete_version", "saving", ["not_found", "forbidden", "invalid"]],
   ["delete_record", "saving", ["not_found", "forbidden"]],
@@ -141,7 +141,7 @@ describe.each(OPERATIONS)("the operation %s", (name, capability, fails) => {
 
   test("fails with the codes of the table, and with those of every operation", () => {
     const codes = failures.map(([, response]) => response.$ref?.replace("#/components/responses/", ""));
-    const every: Code[] = capability === undefined ? ["unauthorized", "invalid"] : ["unauthorized", "unsupported", "invalid"];
+    const every: Code[] = capability === undefined ? ["unauthorized", "invalid", "failed"] : ["unauthorized", "unsupported", "invalid", "failed"];
     expect(new Set(codes)).toEqual(new Set([...fails, ...every]));
   });
 

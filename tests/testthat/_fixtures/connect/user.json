@@ -1,0 +1,113 @@
+{
+  "type": "list",
+  "attributes": {},
+  "value": [
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["method", "url", "body", "status", "type", "reply"]
+        }
+      },
+      "value": [
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["GET"]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["/__api__/v1/user"]
+        },
+        {
+          "type": "NULL"
+        },
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [200]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["application/json"]
+        },
+        {
+          "type": "list",
+          "attributes": {
+            "names": {
+              "type": "character",
+              "attributes": {},
+              "value": ["email", "username", "first_name", "last_name", "user_role", "created_time", "updated_time", "active_time", "confirmed", "locked", "external_id", "guid"]
+            }
+          },
+          "value": [
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user_a@example.com"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user_a"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["User"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["A"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["administrator"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T00:00:00Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-16T11:55:36Z"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["2020-01-01T00:00:00Z"]
+            },
+            {
+              "type": "logical",
+              "attributes": {},
+              "value": [true]
+            },
+            {
+              "type": "logical",
+              "attributes": {},
+              "value": [false]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["user-a"]
+            },
+            {
+              "type": "character",
+              "attributes": {},
+              "value": ["00000000-0000-4000-a000-000000000001"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
