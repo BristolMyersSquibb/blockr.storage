@@ -94,6 +94,7 @@ The code `failed` stands for a failure that the backend did not report:
 - A backend that could not be reached.
 - A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.
   R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.
+  On Connect, R does the same for a failure of Connect that no code stands for ([The Connect backend](#the-connect-backend)).
 
 A reply of the status 401 that holds no failure of the API rejects with `unauthorized` instead.
 Such a 401 still says that nobody is signed in.
@@ -150,13 +151,68 @@ The key holds the lesser of the visitor's role and the role that the integration
 R never falls back to the app's own key, on which every visitor would save under the publisher's account.
 Where Connect gives no key, the request fails with Connect's status and error.
 Since `pins_backend` asks for the visitor's key, each failure names what is missing, and R never answers that there is no backend.
-The endpoint serves no operation on Connect yet.
 
 The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
 A run of the tests records them where the environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it.
 Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
 For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds.
 One of the template `anthropic` with a made-up key will do, since the run never uses it.
+
+### The Connect backend
+
+Once R holds the visitor's key, its endpoint serves each operation of the storage API through Connect's API, on that key.
+So a visitor reaches only the records that their own key reaches.
+The function `connect_operations()` in [`R/connect-backend.R`][connect-backend] makes the operations, and `connect_perform()` in [`R/connect-api.R`][connect-api-r] makes each call to Connect.
+The [R reference](../reference/new_record_storage_plugin.html) says what a visitor sees on Connect: records as pins, keys, failures, capabilities, shares and the Connect tag.
+
+A record is a pin, a content item of the category `pin` that the record's key names, and each version of the record is a bundle of that content item.
+Each operation on a record first finds its content item through `GET /v1/content?name=<key>&include=owner`, as the pin of that name that the record's owner owns.
+Then R makes these calls, at paths under `/__api__` but for the files of a version:
+
+| Operation | What R calls |
+|---|---|
+| `capabilities` | `GET /v1/roles` for the role of the visitor's key, then `GET /v1/roles/{name}/permissions`. Connect has no roles API before its release 2026.09.0, and answers 404. R then takes Connect's default permissions for the lesser of two roles: the visitor's, from `GET /v1/user`, and the one that the app's Visitor API Key integration caps keys at, from `GET /v1/oauth/integrations/{guid}` on the app's own key. If the role holds `groups:read`, R also calls `GET /v1/groups?page_size=1`, which fails if Connect has groups turned off, for `group_discovery` |
+| `user` | `GET /v1/user` |
+| `list_records` | `GET /v1/content?include=owner`, or `GET /v1/search/content?q=tag:"<tag>"&include=owner` page by page if the Connect tag is set. R keeps the pins whose `app_role` is not `none` |
+| `record_versions` | `GET /v1/content/{guid}/bundles`, page by page |
+| `read_version` | The version's `data.txt`, then the file that it names, from the path `/content/{guid}/_rev<version>/` |
+| `suggest_key` | `GET /v1/user`, then `GET /v1/content?name=<key>&include=owner` for each key that R tries, until the visitor owns no content item of that name |
+| `create_record` | `GET /v1/user` for the visitor's username, `POST /v1/content`, then `GET /v1/tags` and `POST /v1/content/{guid}/tags` if the Connect tag is set. Then R uploads and deploys the first version as `add_version` does. If a call after `POST /v1/content` fails, `DELETE /v1/content/{guid}` frees the key again |
+| `add_version` | `POST /v1/content/{guid}/bundles` with the version's bundle, `POST /v1/content/{guid}/deploy`, then `GET /v1/tasks/{id}` until the deploy finishes. If the deploy fails, `DELETE /v1/content/{guid}/bundles/{id}` |
+| `delete_version` | `DELETE /v1/content/{guid}/bundles/{version}` |
+| `delete_record` | `DELETE /v1/content/{guid}` |
+| `access` | `GET /v1/content/{guid}/permissions`, then `GET /v1/users/{guid}` or `GET /v1/groups/{guid}` for the name of each share |
+| `set_access` | `PATCH /v1/content/{guid}` |
+| `share` | `GET /v1/content/{guid}/permissions`, then `PUT /v1/content/{guid}/permissions/{id}` on the principal's permission, or `POST /v1/content/{guid}/permissions` if the principal holds none |
+| `unshare` | `GET /v1/content/{guid}/permissions`, then `DELETE /v1/content/{guid}/permissions/{id}` |
+| `find_users` | `GET /v1/users?prefix=<query>`, page by page |
+| `find_groups` | `GET /v1/groups?prefix=<query>`, page by page |
+
+R writes the files of each version itself, with `write_bundle()` in [`R/connect-bundle.R`][connect-bundle], rather than through pins.
+A save through pins makes at least six calls to Connect, and a read through pins makes at least six.
+R makes at least four for a save, and three for a read.
+The files follow pins' own format, so `pins::pin_download()` reads every record that R saved.
+
+The function `connect_fail()` maps Connect's failures to the codes of the storage API, for the calls to Connect's API and for the reads of a version's files alike:
+
+- A 404 gives `not_found`, a 403 `forbidden`, and a 401 `unauthorized`.
+- A 409 with Connect's code 26 gives `key_taken`.
+- A 400 with Connect's code 5 gives `invalid_key`.
+
+Any other failure is an error of R.
+The endpoint logs it with Connect's message, and answers with the status 500, which the client rejects with `failed` and a message of its own ([Failures](#failures)).
+
+The tests of the operations, in [`test-connect-backend.R`][connect-backend-test], call them through R's endpoint, as the client does, against fixtures of the calls that R makes to Connect.
+A fixture holds the calls of one test in order: each call's method, URL and body, and Connect's reply.
+A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the call needs: the visitor's, or the app's own for the read of its integration.
+A run of the tests records the fixtures if `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it, as it records those of the exchange.
+That run calls Connect from the R that runs the tests, with `CONNECT_API_KEY_A` as the visitor's key.
+It creates the records that each test needs, and deletes them as the test ends.
+A fixture keeps only the test's own records and the account of that key.
+The run puts made-up values in place of the server's address and of the account's names, email and GUID.
+
+Some cases need what a key with the Publisher role cannot make, or what a server before Connect 2026.09.0 lacks: a Connect tag, a group, a share with another user, an integration with another cap, a deploy that fails, and the roles API.
+Their tests build Connect's replies from the description of Connect's API instead, as `role_calls()`, `groups_call()` and `share_calls()` in [`helper-connect.R`][helper-connect] do.
 
 ## Record storage
 
@@ -348,3 +404,8 @@ A failure that the key chooser shows raises no notification.
 [openapi-config]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts
 [fixtures]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect
 [connect-api]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api
+[connect-backend]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-backend.R
+[connect-api-r]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-api.R
+[connect-bundle]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-bundle.R
+[connect-backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/test-connect-backend.R
+[helper-connect]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/helper-connect.R
