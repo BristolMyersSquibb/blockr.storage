@@ -28,11 +28,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -108,7 +108,7 @@ describe("starting", () => {
     await settle();
 
     expect(control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: false });
-    expect(control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+    expect(control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
   });
 
   test("lists the records once the backend's capabilities and user have come, and greys out Save until then", async () => {
@@ -134,7 +134,7 @@ describe("starting", () => {
 
     expect(calls).toEqual(["listRecords"]);
     expect(control("save-menu", "save")).toMatchObject({ disabled: false });
-    expect(control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+    expect(control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
   });
 
   test("under the load lock, sends the request as its start runs, since core calls no load()", async () => {
@@ -190,8 +190,8 @@ describe("the controls", () => {
         id: "workflows",
         label: "Untitled workflow",
         items: [
-          { kind: "button", id: "open-1", label: "sales-review", tooltip: "Saved 5 mins ago", disabled: false },
-          { kind: "button", id: "open-2", label: "john/q3-cohorts", tooltip: "Saved 1 hour ago", disabled: false },
+          { kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
+          { kind: "button", id: "open-2", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
         ],
@@ -246,19 +246,60 @@ describe("the controls", () => {
     expect(control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
   });
 
-  test("hold the ten records of the latest saves", async () => {
+  test("leave the open record out of the menu's rows", async () => {
+    const { control, run, settle } = await started({ records: seeded() });
+    const rows = (): unknown[] => {
+      const menu = control("workflows");
+      return menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : [];
+    };
+
+    await run("workflows", "open-1");
+    await settle();
+
+    expect(rows()).toEqual([{ kind: "button", id: "open-1", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false }]);
+
+    await run("workflows", "open-1");
+    await settle();
+
+    expect(control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(rows()).toEqual([{ kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false }]);
+  });
+
+  test("tell apart by their keys two records whose boards have the same name", async () => {
+    const records = seeded();
+    records.push({ owner: "jane", key: "sales-review-copy", writable: true, versions: [{ version: "9", saved: before(120), name: "Sales review", board: boardText("Sales review") }] });
+    const { control } = await started({ records });
+
+    const menu = control("workflows");
+    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : []).toEqual([
+      { kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review-copy · Saved 2 mins ago", disabled: false },
+      { kind: "button", id: "open-2", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
+      { kind: "button", id: "open-3", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
+    ]);
+  });
+
+  test("hold the ten records of the latest saves other than the open one", async () => {
     const records: StoredRecord[] = Array.from({ length: 12 }, (_, i) => ({
       owner: "jane",
       key: `board-${String(i + 1)}`,
       writable: true,
-      versions: [{ version: "1", saved: before((i + 1) * 60), board: boardText(`Board ${String(i + 1)}`) }],
+      versions: [{ version: "1", saved: before((i + 1) * 60), name: `Board ${String(i + 1)}`, board: boardText(`Board ${String(i + 1)}`) }],
     }));
-    const { control } = await started({ records });
+    const { control, run, settle } = await started({ records });
+    const labels = (): string[] => {
+      const menu = control("workflows");
+      if (menu.kind !== "menu") throw new Error("The workflows menu is no menu.");
+      expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "new", "new-tab"]);
+      return menu.items.slice(0, 10).map((item) => ("label" in item ? item.label : ""));
+    };
 
-    const menu = control("workflows");
-    if (menu.kind !== "menu") throw new Error("The workflows menu is no menu.");
-    expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "new", "new-tab"]);
-    expect(menu.items.slice(0, 10).map((item) => ("label" in item ? item.label : ""))).toEqual(Array.from({ length: 10 }, (_, i) => `board-${String(i + 1)}`));
+    expect(labels()).toEqual(Array.from({ length: 10 }, (_, i) => `Board ${String(i + 1)}`));
+
+    await run("workflows", "open-1");
+    await settle();
+
+    expect(control("workflows")).toMatchObject({ label: "board-1" });
+    expect(labels()).toEqual(Array.from({ length: 10 }, (_, i) => `Board ${String(i + 2)}`));
   });
 
   test("hold New and New in a new tab alone where the listing fails, with a notification of why", async () => {
@@ -288,7 +329,7 @@ describe("the controls", () => {
       ["failed", "The capabilities could not be read."],
       ["failed", "The user could not be read."],
     ]);
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "jane/sales-review" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review", tooltip: "jane/sales-review · Saved 5 mins ago" });
 
     void s.run("save-menu", "save");
     expect(s.chooser.last().choice.taken("sales-review")).toBe(false);
@@ -316,7 +357,13 @@ describe("the controls", () => {
     await s.settle();
 
     expect(calls).toBe(2);
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "iris-review" });
+    const menu = s.control("workflows");
+    expect(menu.kind === "menu" ? menu.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
+      "Sales review",
+      "Q3 cohorts",
+      "New workflow",
+      "New in a new tab",
+    ]);
   });
 
   test("leave out the version history where the backend keeps no versions", async () => {

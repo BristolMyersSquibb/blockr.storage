@@ -255,12 +255,15 @@ They call a record a workflow, as today's do.
 
 | Id | Kind | What it holds |
 |---|---|---|
-| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then "New workflow" and "New in a new tab". The menu is named after the open record's key, or "Untitled workflow" while no record is open. |
+| `workflows` | Menu | The ten records of the latest saves other than the open one, each of which opens its record in place, then "New workflow" and "New in a new tab". A record's row says the name of the board in the record's latest version, with the record's key and how long ago it was saved as its tooltip. The menu is named after the open record's key, or "Untitled workflow" while no record is open. |
 | `status` | Status | The save status: "Not saved" while no record is open, "Saving…" while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
 | `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download and the menu "Version history", which holds the last three versions. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user's name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as `jane/q3-cohorts`.
+So the tooltip of that record's row reads `jane/q3-cohorts · Saved 2 days ago`.
+Two records may hold boards of the same name, as after "Save as new workflow…", and their keys tell them apart.
+Core's basic frontend and the dock draw the tooltip of a menu's row as a line below the row's label, so the user sees the key without hovering.
 The rows of the version history mark the open version "(Current)", and grey it out.
 Save and "Save as new workflow…" carry the shortcuts `Mod+S` and `Mod+Shift+S`, which every frontend binds.
 The plugin's `subscribe()` calls back each minute, so that the save status says how long ago anew.
@@ -287,6 +290,9 @@ Save takes these steps:
 "Save as new workflow…" opens the key chooser as well.
 The key chooser creates the record through `create_record`, and the plugin holds that record as open, with no reload.
 So "Save as new workflow…" opens nothing, since the board on the page is the one that the new record holds.
+
+Both `create_record` and `add_version` take the board's name beside the board, and the backend keeps the name with the record.
+So `list_records` gives the name of the board in each record's latest version, without reading the board, and the workflows menu shows it.
 
 The key chooser is a modal dialog of blockr.ui's components, with the field "Workflow ID":
 

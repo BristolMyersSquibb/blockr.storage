@@ -28,11 +28,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -120,11 +120,11 @@ describe("opening a record", () => {
 
   test("leaves the board and the record as they were where the store refuses the board, and core tells the user why", async () => {
     const records = seeded();
-    records.push({ owner: "jane", key: "broken", writable: true, versions: [{ version: "1", saved: before(60), board: "{}" }] });
+    records.push({ owner: "jane", key: "broken", writable: true, versions: [{ version: "1", saved: before(60), name: "Broken", board: "{}" }] });
     const s = await started({ records });
     await s.run("workflows", "open-2");
     await s.settle();
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "broken" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Broken" });
 
     await s.run("workflows", "open-1");
     await s.settle();

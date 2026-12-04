@@ -121,7 +121,10 @@ Where \code{pins_backend} is unset, R creates the folder of
 Every visitor of the app shares the folder.
 R writes each version of a record as a version of a pin, named by the
 record's key, which holds the board's text as the file \verb{<key>.json}.
-The version carries the pin tag \code{blockr-board}, and the key as its title.
+The version carries the pin tag \code{blockr-board}, and the board's name as its
+title, which the client sends beside the board.
+So \code{list_records} gives each record's name from the title of its latest
+version, without reading the board.
 R lists and reads only the pins whose latest version carries that tag.
 So a pin whose latest version lacks that tag is no record, and reading it
 fails with \code{not_found}, with a message that says that the pin holds no

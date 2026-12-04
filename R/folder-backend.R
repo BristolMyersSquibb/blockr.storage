@@ -44,12 +44,12 @@ folder_operations <- function(folder) {
       folder_suggest_key(board(), args$name)
     },
     create_record = function(args) {
-      args <- take_args(args, "create_record", c("key", "board"))
-      folder_create_record(board(), args$key, args$board)
+      args <- take_args(args, "create_record", c("key", "name", "board"))
+      folder_create_record(board(), args$key, args$name, args$board)
     },
     add_version = function(args) {
-      args <- take_args(args, "add_version", c("owner", "key", "board"))
-      folder_add_version(board(), args$owner, args$key, args$board)
+      args <- take_args(args, "add_version", c("owner", "key", "name", "board"))
+      folder_add_version(board(), args$owner, args$key, args$name, args$board)
     },
     delete_version = function(args) {
       args <- take_args(args, "delete_version", c("owner", "key", "version"))
@@ -108,15 +108,16 @@ folder_user <- function() {
 }
 
 # Every record in the folder, the latest save first: each pin whose latest
-# version carries the record tag.
+# version carries the record tag, with the name of the board in that version.
 folder_list_records <- function(board) {
 
   keys <- as.character(pins::pin_list(board))
-  saved <- lapply(keys, latest_save, board = board)
-  held <- lgl_ply(saved, not_null)
+  latest <- lapply(keys, latest_save, board = board)
+  held <- lgl_ply(latest, not_null)
 
   keys <- keys[held]
-  saved <- .POSIXct(dbl_ply(saved[held], as.numeric), tz = "UTC")
+  latest <- latest[held]
+  saved <- .POSIXct(dbl_ply(lst_xtr(latest, "saved"), as.numeric), tz = "UTC")
 
   user <- run_user()
 
@@ -128,6 +129,7 @@ folder_list_records <- function(board) {
           list(
             owner = user,
             key = keys[i],
+            name = latest[[i]]$name,
             saved = time_text(saved[i]),
             writable = TRUE
           )
@@ -137,14 +139,21 @@ folder_list_records <- function(board) {
   )
 }
 
-# The time of the latest version of the pin `key`, or `NULL` where the pin
-# holds no record.
+# The latest version of the pin `key`, as the time of its save, `saved`, and
+# the name of its board, `name`, which R wrote as the pin's title, or `NULL`
+# if the pin holds no record.
 latest_save <- function(key, board) {
 
   versions <- latest_first(board, key)
 
-  if (nrow(versions) && holds_record(board, key, versions$version[1L])) {
-    versions$created[1L]
+  if (!nrow(versions)) {
+    return(NULL)
+  }
+
+  meta <- record_meta(board, key, versions$version[1L])
+
+  if (not_null(meta)) {
+    list(saved = versions$created[1L], name = meta[["title"]])
   }
 }
 
@@ -196,7 +205,7 @@ folder_suggest_key <- function(board, name) {
   json_text(list(key = key))
 }
 
-folder_create_record <- function(board, key, text) {
+folder_create_record <- function(board, key, name, text) {
 
   if (!is_pin_name(key)) {
     storage_fail(
@@ -227,7 +236,7 @@ folder_create_record <- function(board, key, text) {
   }
 
   added <- tryCatch(
-    write_version(board, key, text),
+    write_version(board, key, name, text),
     error = function(e) {
       unlink(path, recursive = TRUE)
       stop(e)
@@ -244,10 +253,10 @@ folder_create_record <- function(board, key, text) {
   )
 }
 
-folder_add_version <- function(board, owner, key, text) {
+folder_add_version <- function(board, owner, key, name, text) {
 
   find_record(board, owner, key)
-  added <- write_version(board, key, text)
+  added <- write_version(board, key, name, text)
 
   json_text(
     list(version = added$version, saved = time_text(added$created))
@@ -339,25 +348,34 @@ latest_first <- function(board, key) {
 }
 
 # Whether the version of the pin `key` carries the record tag.
-# A version whose metadata pins cannot read holds no record.
 holds_record <- function(board, key, version) {
+  not_null(record_meta(board, key, version))
+}
+
+# The metadata of the version of the pin `key`, or `NULL` if the version does
+# not carry the record tag.
+# A version whose metadata pins cannot read holds no record.
+record_meta <- function(board, key, version) {
 
   meta <- tryCatch(
     pins::pin_meta(board, key, version),
     error = function(e) NULL
   )
 
-  record_tag() %in% meta[["tags"]]
+  if (record_tag() %in% meta[["tags"]]) {
+    meta
+  }
 }
 
 # Adds the board's text that the client sent, the raw body of the request, to
 # the pin `key` as its latest version, under the record tag, as the file
-# `<key>.json`, with the key as the pin's title, as the Connect backend writes
-# a record's bundle.
+# `<key>.json`, as the Connect backend writes a record's bundle.
+# The pin's title is the board's name `name`, which the client sent beside the
+# board.
 # R writes the text as it came, without reading it, so that R holds no board
 # state.
 # It gives the version that it added, with the time that its name gives.
-write_version <- function(board, key, text) {
+write_version <- function(board, key, name, text) {
 
   dir <- tempfile("record-")
   dir.create(dir)
@@ -384,7 +402,7 @@ write_version <- function(board, key, text) {
     board,
     path,
     key,
-    title = key,
+    title = name,
     tags = record_tag(),
     versioned = TRUE
   )

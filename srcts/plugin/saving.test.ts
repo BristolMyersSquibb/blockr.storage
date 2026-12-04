@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
 import { before, boardText, started, stopAll } from "../testing/index.ts";
-import type { Started, StoredRecord } from "../testing/index.ts";
+import type { Started, StoredRecord, StoredVersion } from "../testing/index.ts";
 
 afterEach(() => {
   stopAll();
@@ -27,11 +27,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -64,10 +64,15 @@ async function withOpen(row: string, records = seeded()): Promise<Started> {
   return s;
 }
 
+// The version that the backend keeps last of a record.
+function latestVersion(s: Started, owner: string, key: string): StoredVersion | undefined {
+  return s.backend.records.find((record) => record.owner === owner && record.key === key)?.versions[0];
+}
+
 // The text of the board of the version that the backend keeps last of a
 // record.
 function latest(s: Started, owner: string, key: string): string | undefined {
-  return s.backend.records.find((record) => record.owner === owner && record.key === key)?.versions[0]?.board;
+  return latestVersion(s, owner, key)?.board;
 }
 
 describe("a first save", () => {
@@ -83,12 +88,17 @@ describe("a first save", () => {
     await saving;
     await s.settle();
 
-    expect(latest(s, "jane", "iris-review")).toBe(s.stub.core.store.save());
+    expect(latestVersion(s, "jane", "iris-review")).toMatchObject({ name: "Iris review", board: s.stub.core.store.save() });
     expect(s.control("workflows")).toMatchObject({ label: "iris-review" });
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "iris-review", tooltip: "Saved just now" });
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Just now", tooltip: "Saved at 09:24" });
     expect(s.control("save-menu", "versions", "version-1")).toMatchObject({ label: "Just now (Current)", disabled: true });
     expect(notices(s)).toEqual([{ code: "saved", message: "Saved workflow iris-review", severity: "message" }]);
+
+    await s.run("workflows", "open-1");
+    await s.settle();
+
+    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Iris review", tooltip: "iris-review · Saved just now" });
   });
 
   test("says where the user holds a record of the key, as the listing gives it", async () => {
@@ -131,7 +141,7 @@ describe("Save", () => {
     await s.run("save-menu", "save");
     await s.settle();
 
-    expect(latest(s, "jane", "sales-review")).toBe(s.stub.core.store.save());
+    expect(latestVersion(s, "jane", "sales-review")).toMatchObject({ name: "Sales review, revised", board: s.stub.core.store.save() });
     expect(s.control("status")).toMatchObject({ text: "Just now" });
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
@@ -298,7 +308,7 @@ describe("Save", () => {
       expect(s.control(...path)).toMatchObject({ disabled: true });
     }
     expect(s.control("workflows", "new-tab")).not.toHaveProperty("disabled");
-    await s.run("workflows", "open-2");
+    await s.run("workflows", "open-1");
     await s.run("save-menu", "save-as");
     expect(s.stub.core.store.board().name).toBe("Sales review, revised");
     expect(s.chooser.opened).toHaveLength(0);

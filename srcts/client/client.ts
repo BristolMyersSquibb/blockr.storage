@@ -107,12 +107,17 @@ export interface Backend {
 
 /**
  * The args of `createRecord()`.
- * The client sends the board alone as the body of the request, and the key in
- * the URL's query.
+ * The client sends the board alone as the body of the request, and the key
+ * and the board's name in the URL's query.
  */
 export interface CreateRecordArgs {
   /** The key to create the record under. */
   readonly key: Key;
+  /**
+   * The board's name, which the backend keeps with the record, so that
+   * `listRecords()` gives it without reading the board.
+   */
+  readonly name: string;
   /**
    * The board of the record's first version, as the text of its JSON, as
    * `core.store.save()` writes it.
@@ -122,14 +127,19 @@ export interface CreateRecordArgs {
 
 /**
  * The args of `addVersion()`.
- * The client sends the board alone as the body of the request, and the owner
- * and the key in the URL's query.
+ * The client sends the board alone as the body of the request, and the owner,
+ * the key and the board's name in the URL's query.
  */
 export interface AddVersionArgs {
   /** The record's owner. */
   readonly owner: Owner;
   /** The record's key. */
   readonly key: Key;
+  /**
+   * The board's name, which the backend keeps with the record in place of the
+   * one before, so that `listRecords()` gives it without reading the board.
+   */
+  readonly name: string;
   /**
    * The board of the new version, as the text of its JSON, as
    * `core.store.save()` writes it.
@@ -170,7 +180,8 @@ export interface StorageClient {
   user(): Promise<UserReply>;
   /**
    * Sends `list_records`, which every backend gives: every record that the
-   * user may open, the latest save first.
+   * user may open, the latest save first, each with the name of the board in
+   * its latest version.
    */
   listRecords(): Promise<ListRecordsReply>;
   /**
@@ -193,16 +204,18 @@ export interface StorageClient {
   /**
    * Sends `create_record`, which the capability `saving` gives: it creates a
    * record under the key, with the board, the text that `core.store.save()`
-   * wrote, as its first version. It fails with `key_taken` if a record of the
-   * user holds the key already, with `invalid_key` if the backend does not
-   * take the key, and with `forbidden` if the user may not create records.
+   * wrote, as its first version, and keeps the board's name with the record.
+   * It fails with `key_taken` if a record of the user holds the key already,
+   * with `invalid_key` if the backend does not take the key, and with
+   * `forbidden` if the user may not create records.
    */
   createRecord(args: CreateRecordArgs): Promise<CreateRecordReply>;
   /**
    * Sends `add_version`, which the capability `saving` gives: it adds the
    * board, the text that `core.store.save()` wrote, to the record as its
-   * latest version. It fails with `not_found`, and with `forbidden` where the
-   * user may not add versions to the record.
+   * latest version, and keeps the board's name with the record. It fails with
+   * `not_found`, and with `forbidden` if the user may not add versions to the
+   * record.
    */
   addVersion(args: AddVersionArgs): Promise<AddVersionReply>;
   /**

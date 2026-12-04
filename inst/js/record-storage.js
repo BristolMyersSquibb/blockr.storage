@@ -354,15 +354,17 @@ function controlsOf(view, actions) {
   return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
 }
 function workflows(view, actions) {
-  const label = view.open === void 0 ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
+  const { open } = view;
+  const label = open === void 0 ? "Untitled workflow" : recordLabel(open, view.user?.owner);
   if (view.lock) return { kind: "status", id: "workflows", text: label };
   const opens = view.busy !== void 0;
-  const records = (view.records ?? []).slice(0, RECORDS).map(
+  const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
+  const records = others.slice(0, RECORDS).map(
     (record, i) => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: recordLabel(record, view.user?.owner),
-      ...tooltip(savedAgo(record.saved, view.now)),
+      label: record.name,
+      tooltip: recordTooltip(record, view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key)
     })
@@ -377,6 +379,11 @@ function workflows(view, actions) {
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab }
     ]
   };
+}
+function recordTooltip(record, view) {
+  const label = recordLabel(record, view.user?.owner);
+  const when = savedAgo(record.saved, view.now);
+  return when === void 0 ? label : `${label} \xB7 ${when}`;
 }
 function saveStatus(view) {
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
@@ -609,7 +616,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
+      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
       if (started === boards) hold({ ...record, version: reply.version, saved: reply.saved }, board, text);
       notice("save", saved(record));
     } catch (error) {
@@ -673,7 +680,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, board: text });
+      const reply = await made.createRecord({ key, name: board.name, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) hold(record, board, text);
       notice("save", saved(record));

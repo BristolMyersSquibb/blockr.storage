@@ -337,7 +337,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
+      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
       if (started === boards) hold({ ...record, version: reply.version, saved: reply.saved }, board, text);
       notice("save", saved(record));
     } catch (error) {
@@ -421,7 +421,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, board: text });
+      const reply = await made.createRecord({ key, name: board.name, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) hold(record, board, text);
       notice("save", saved(record));

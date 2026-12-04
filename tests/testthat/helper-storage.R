@@ -84,6 +84,11 @@ example_board <- function() {
   board_text(api_args("create_record")[["board"]])
 }
 
+# The example board's name, which the client sends beside the board.
+example_name <- function() {
+  api_args("create_record")[["name"]]
+}
+
 # Sets the blockr options of blockr.storage as R options, with the pins
 # backend `pins`, unsets their environment variables, and puts R on Posit
 # Connect or off it, for the duration of the calling test.
@@ -239,8 +244,8 @@ storage_reply <- function(ctx, operation, ..., board = NULL) {
 # Creates the record of the description's example, sales-review, or another
 # under the key `key`, and gives the reply of create_record.
 create_example <- function(ctx, key = "sales-review",
-                           board = example_board()) {
-  storage_reply(ctx, "create_record", key = key, board = board)
+                           board = example_board(), name = example_name()) {
+  storage_reply(ctx, "create_record", key = key, name = name, board = board)
 }
 
 # The shape of a JSON value: each member of an object with its shape, by
