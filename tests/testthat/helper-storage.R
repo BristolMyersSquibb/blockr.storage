@@ -173,7 +173,8 @@ local_endpoint <- function(user = "jane", env = parent.frame()) {
 
 # Sends the operation to the endpoint as the client sends it: a POST of the
 # args as JSON, or for an operation that carries a board, a POST of the
-# board's text alone, with the other args in the URL's query.
+# board's text alone, with the other args in the URL's query (see
+# `query_value()`).
 # The query always holds Shiny's own args, `w` and `nonce`, as the URL of the
 # endpoint does.
 # It gives the response's status in `status`, its text in `text`, and its
@@ -192,7 +193,7 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
         query,
         paste0(
           "&", names(args), "=",
-          chr_ply(args, utils::URLencode, reserved = TRUE),
+          chr_ply(args, query_value),
           collapse = ""
         )
       )
@@ -230,6 +231,18 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
     json = if (startsWith(res$content_type, "application/json")) {
       jsonlite::parse_json(text)
     }
+  )
+}
+
+# The text `x` as the client's URLSearchParams writes it into a URL's query:
+# a space as `+`, and every other byte of its UTF-8 but letters, digits and
+# `-._~` as `%` and the byte's hex.
+query_value <- function(x) {
+  gsub(
+    "%20",
+    "+",
+    utils::URLencode(enc2utf8(x), reserved = TRUE, repeated = TRUE),
+    fixed = TRUE
   )
 }
 

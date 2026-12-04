@@ -132,23 +132,9 @@ test_that("list_records gives each board's name as the client sent it", {
 
   ctx <- local_endpoint()
 
-  # The name as the client writes it into the query, as URLSearchParams
-  # encodes it: a space as +, and +, &, =, %, # and non-ASCII letters as
-  # their bytes.
-  res <- ctx$endpoint(
-    list(
-      REQUEST_METHOD = "POST",
-      PATH_INFO = paste0("/dataobj/", endpoint_name(), "/create_record"),
-      QUERY_STRING = paste0(
-        "?w=&nonce=1f2e3d&key=q3-cohorts&",
-        "name=Q3+%26+Q4+%3D+50%25+%2B+%231+%C3%BC"
-      ),
-      CONTENT_TYPE = "application/json",
-      rook.input = list(read = function(...) charToRaw(example_board()))
-    )
-  )
-
-  expect_identical(res$status, 200L)
+  # A name with each character that the query encodes: a space, which it
+  # carries as +, and +, &, =, %, # and a letter beyond ASCII.
+  create_example(ctx, "q3-cohorts", name = "Q3 & Q4 = 50% + #1 \u00fc")
 
   # Names that YAML, in which pins writes a pin's title, would read as a
   # number, a logical, a null, a map or more than one line, were they not
