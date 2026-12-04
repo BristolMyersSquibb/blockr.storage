@@ -38,6 +38,9 @@ export function before(seconds: number): Time {
  * R's reply to hello in an app that runs Record storage in place of core's
  * storage plugin, beside core's basic frontend and its Edit board plugin,
  * with the load lock where `load` is true.
+ * The entry of Record storage says `storage: true`, as R's reply does for a
+ * plugin whose class extends `storage_plugin` in R. Core refuses the plugin
+ * class without it.
  */
 export function helloWith(load = false): typeof HELLO {
   return {
@@ -45,7 +48,7 @@ export function helloWith(load = false): typeof HELLO {
     packages: { ...HELLO.packages, "blockr.storage": "0.2.0" },
     plugins: [
       ...HELLO.plugins.filter((plugin) => plugin.id !== "file_storage_plugin"),
-      { package: "blockr.storage", id: "record_storage_plugin", name: "Record storage", version: 1, options: [], module: "blockr.storage/js/record-storage.js" },
+      { package: "blockr.storage", id: "record_storage_plugin", name: "Record storage", version: 1, options: [], storage: true, module: "blockr.storage/js/record-storage.js" },
     ],
     lock: { ...HELLO.lock, load },
   };
