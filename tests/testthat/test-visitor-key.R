@@ -1,19 +1,21 @@
-test_that("backend replies that Connect associates no integration", {
+test_that("backend fails where Connect associates no integration", {
 
   associations <- reply_associations_none()
 
   expect_identical(associations$status, 200L)
   expect_length(associations$body, 0L)
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(associations)
   session <- fake_session(user = "user_a", token = "session-token")
 
-  expect_identical(
+  expect_error(
     send_backend(plugin_requests(new_record_storage_plugin()), session),
-    list(backend = "none", missing = "integration")
+    "Visitor API Key integration",
+    fixed = TRUE,
+    class = "storage_integration_missing"
   )
   expect_length(sent$requests, 1L)
   expect_connect_call(sent$requests[[1L]], "GET", associations_path())
@@ -21,19 +23,21 @@ test_that("backend replies that Connect associates no integration", {
   expect_length(ls(visitor_keys, all.names = TRUE), 0L)
 })
 
-test_that("backend replies that the visitor has to sign in", {
+test_that("backend fails where the visitor is not signed in", {
 
   associations <- reply_associations_visitor_key()
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(associations)
   session <- fake_session(token = "session-token")
 
-  expect_identical(
+  expect_error(
     send_backend(plugin_requests(new_record_storage_plugin()), session),
-    list(backend = "none", missing = "sign_in")
+    "not signed in",
+    fixed = TRUE,
+    class = "storage_sign_in_missing"
   )
   expect_length(sent$requests, 1L)
   expect_length(ls(session$endpoints), 0L)
@@ -56,7 +60,7 @@ test_that("backend exchanges the session token for a key, and keeps it", {
     "urn:posit:connect:api-key"
   )
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(associations, exchange)
@@ -95,7 +99,7 @@ test_that("backend exchanges each session token once for each process", {
   associations <- reply_associations_visitor_key()
   exchange <- reply_exchange_visitor_key()
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(
@@ -144,7 +148,7 @@ test_that("the exchange names the integration where the app has others", {
 
   expect_length(integration, 1L)
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(associations, exchange)
@@ -186,7 +190,7 @@ test_that("backend fails where Connect gives no key, and keeps none", {
 
   expect_identical(refused$status, 500L)
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   sent <- local_connect(associations, refused)
@@ -231,7 +235,7 @@ test_that("backend fails where Connect refuses to list the integrations", {
 
   expect_identical(refused$status, 401L)
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
 
   local_connect(refused)
@@ -252,7 +256,7 @@ test_that("backend fails where Connect refuses to list the integrations", {
 
 test_that("backend fails where Connect sets none of its variables", {
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
 
   sent <- local_connect()
   reqs <- plugin_requests(new_record_storage_plugin())
@@ -274,7 +278,7 @@ test_that("backend fails where Connect sets none of its variables", {
 
 test_that("backend fails outside a Shiny session on Connect", {
 
-  local_storage_options(connect = TRUE)
+  local_storage_options(pins = "connect", connect = TRUE)
 
   sent <- local_connect()
 

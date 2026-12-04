@@ -81,7 +81,6 @@ import { serviceSender } from "./service.ts";
  * the URL to which the client sends each operation.
  * A service of the deployment's own serves the storage API there, or R, at an
  * endpoint of the page's Shiny session, on Connect or on a pins folder.
- * A reply that names no backend, `none`, makes no client.
  */
 export interface Backend {
   /**

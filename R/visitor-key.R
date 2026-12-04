@@ -1,8 +1,9 @@
 # The visitor's key on Posit Connect, as the section The visitor's key of The
 # Connect backend has it
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.2).
-# On Connect, R serves the storage API with the visitor's own key of Connect's
-# API, so that each visitor saves under their own account.
+# On Connect, where the blockr option `pins_backend` is "connect", R serves the
+# storage API with the visitor's own key of Connect's API, so that each
+# visitor saves under their own account.
 # R gets that key by exchanging the visitor's session token for it, once for
 # each R process, and keeps it in that process, under the token.
 # No reply carries the key, so the browser never holds it.
@@ -19,28 +20,39 @@
 # process exits, so the keys here go with the process.
 visitor_keys <- new.env(parent = emptyenv())
 
-# The function of the request `backend` on Connect, where R serves the storage
-# API on pins and `storage_folder` names no folder.
+# The function of the request `backend` on Connect, where the blockr option
+# `pins_backend` is "connect".
 # It takes the steps of the section The visitor's key:
-# 1. It lists the integrations that Connect associates with the app, and
-#    replies that the app lacks one where none is the Visitor API Key
-#    integration.
-# 2. It replies that the visitor has to sign in where Shiny's session names no
-#    user.
+# 1. It lists the integrations that Connect associates with the app, and fails
+#    where none is the Visitor API Key integration.
+# 2. It fails where Shiny's session names no user.
 # 3. It exchanges the visitor's session token for a key, unless the process
 #    keeps one under that token already, and replies with the URL of R's
 #    endpoint, which serves no operation on Connect yet.
+# The option asks for Connect's pins on the visitor's own key, so the request
+# fails where R cannot get that key, rather than serving no backend.
 connect_backend <- function() {
 
   session <- request_session()
   integrations <- app_integrations()
 
   if (is.null(visitor_key_integration(integrations))) {
-    return(list(backend = "none", missing = "integration"))
+    blockr_abort(
+      "R serves records on Posit Connect with each visitor's own key, which ",
+      "a Visitor API Key integration gives, but Connect associates none with ",
+      "the app. The app's owner adds it under Integrations in the app's ",
+      "Runtime settings, which Connect allows where the app requires a login.",
+      class = "storage_integration_missing"
+    )
   }
 
   if (!signed_in(session)) {
-    return(list(backend = "none", missing = "sign_in"))
+    blockr_abort(
+      "R serves records on Posit Connect with the visitor's own key, but the ",
+      "visitor is not signed in to Connect. An app that requires a login has ",
+      "every visitor sign in.",
+      class = "storage_sign_in_missing"
+    )
   }
 
   visitor_key(session, exchange_audience(integrations))

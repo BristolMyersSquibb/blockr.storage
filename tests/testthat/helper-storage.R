@@ -84,22 +84,22 @@ example_board <- function() {
   board_text(api_args("create_record")[["board"]])
 }
 
-# Sets the blockr options of blockr.storage as R options, unsets their
-# environment variables, and puts R on Posit Connect or off it, for the
-# duration of the calling test.
-local_storage_options <- function(backend = NULL, folder = NULL, tag = NULL,
+# Sets the blockr options of blockr.storage as R options, with the pins
+# backend `pins`, unsets their environment variables, and puts R on Posit
+# Connect or off it, for the duration of the calling test.
+local_storage_options <- function(backend = NULL, pins = NULL, tag = NULL,
                                   connect = FALSE, env = parent.frame()) {
 
   withr::local_options(
     blockr.storage_backend = backend,
-    blockr.storage_folder = folder,
+    blockr.pins_backend = pins,
     blockr.storage_tag = tag,
     .local_envir = env
   )
 
   withr::local_envvar(
     BLOCKR_STORAGE_BACKEND = NA,
-    BLOCKR_STORAGE_FOLDER = NA,
+    BLOCKR_PINS_BACKEND = NA,
     BLOCKR_STORAGE_TAG = NA,
     POSIT_PRODUCT = if (connect) "CONNECT" else NA,
     RSTUDIO_PRODUCT = NA,
@@ -133,8 +133,8 @@ send_backend <- function(reqs, session = fake_session()) {
   shiny::withReactiveDomain(session, reqs[["backend"]]())
 }
 
-# The endpoint at which R serves the storage API on a pins folder, `records`
-# in a temporary directory, which the operations create once one needs it.
+# The endpoint at which R serves the storage API on a pins folder board, of
+# the folder `records` in a temporary directory.
 # The user under whom R runs is `user`, the owner that the description's
 # examples name.
 # It gives the reply to the request backend in `backend`, the folder's path in
@@ -143,7 +143,7 @@ local_endpoint <- function(user = "jane", env = parent.frame()) {
 
   folder <- file.path(withr::local_tempdir(.local_envir = env), "records")
 
-  local_storage_options(folder = folder, env = env)
+  local_storage_options(pins = pins::board_folder(folder), env = env)
   testthat::local_mocked_bindings(run_user = function() user, .env = env)
 
   session <- fake_session()

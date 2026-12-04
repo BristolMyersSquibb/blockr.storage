@@ -33,11 +33,9 @@
 #'   endpoint's URL, relative to the page.
 #' * Where R serves the storage API on Posit Connect, with the visitor's own
 #'   key, the request registers the endpoint once R holds that key, and the
-#'   reply is `{ "backend": "connect", "url": ... }` (see the section The
+#'   reply is `{ "backend": "connect", "url": ... }`.
+#'   Where R cannot get that key, the request fails (see the section The
 #'   visitor's key).
-#'   Where Connect associates no Visitor API Key integration with the app, the
-#'   reply is `{ "backend": "none", "missing": "integration" }`, and where the
-#'   visitor is not signed in, `{ "backend": "none", "missing": "sign_in" }`.
 #'
 #' The client sends each operation to that URL as it sends it to a service:
 #' a POST of the args as JSON, with the operation's name appended to the URL's
@@ -59,20 +57,24 @@
 #'   serves the storage API on pins, or the URL of a service that speaks the
 #'   API.
 #'   The URL is absolute, as `"https://example.com/storage"`.
-#' * The blockr option `storage_folder` is the path of the pins folder on which
-#'   R serves the API, wherever R runs, Posit Connect included.
-#'   R refuses it where `storage_backend` gives a service's URL.
+#' * The blockr option `pins_backend` is the pins backend on which R serves
+#'   the API, where `storage_backend` is `"pins"`:
+#'   a pins folder board, such as [pins::board_folder()] gives, wherever R
+#'   runs, Posit Connect included, or `"connect"`, for Connect's pins on the
+#'   visitor's own key (see the section The visitor's key).
+#'   Unset, it is [pins::board_local()] off Connect, while on Connect R
+#'   refuses to start without it, so that where R runs decides only what R
+#'   refuses.
+#'   R refuses `"connect"` off Connect, any pins backend beside a service's
+#'   URL, and any other value, a board of another kind included.
+#'   A board goes only into an R option, since an environment variable is a
+#'   string.
 #' * The blockr option `storage_tag` is the Connect tag of the records that R
 #'   serves on Posit Connect.
-#'   R refuses it where it serves no records on Connect: where
-#'   `storage_backend` gives a service's URL, where `storage_folder` names a
-#'   folder, and where R runs off Connect.
+#'   R refuses it where `pins_backend` is not `"connect"`.
 #'
-#' Where `storage_backend` is `"pins"`, R serves the API on the folder that
-#' `storage_folder` names, or else, off Connect, on [pins::board_local()].
-#' R creates the folder once an operation needs it.
-#' On Connect without `storage_folder`, R serves the API with the visitor's
-#' own key.
+#' Where `pins_backend` is unset, R creates the folder of
+#' [pins::board_local()] once an operation needs it.
 #'
 #' @section The folder backend:
 #' Every visitor of the app shares the folder.
@@ -116,19 +118,19 @@
 #' `sales-review-1`.
 #'
 #' @section The visitor's key:
-#' On Posit Connect, R serves the storage API with the visitor's own key of
-#' Connect's API, so that each visitor saves under their own account.
+#' On Posit Connect, where `pins_backend` is `"connect"`, R serves the storage
+#' API with the visitor's own key of Connect's API, so that each visitor saves
+#' under their own account.
 #' The request `backend` takes these steps, each call on the content's own
 #' key, `CONNECT_API_KEY`, at the address that `CONNECT_SERVER` gives:
 #'
 #' 1. It lists the integrations that Connect associates with the app, which
 #'    `CONNECT_CONTENT_GUID` names.
 #'    Where none of them is the Visitor API Key integration, of the template
-#'    `connect`, it replies that the integration is missing.
+#'    `connect`, the request fails.
 #'    Connect associates none with an app that is open to anyone without a
 #'    login.
-#' 2. Where the page's Shiny session names no user, it replies that the
-#'    visitor has to sign in.
+#' 2. Where the page's Shiny session names no user, the request fails.
 #'    Shiny takes the user from the header `Shiny-Server-Credentials`, which
 #'    Connect sets for a visitor who is signed in.
 #' 3. It exchanges the visitor's session token for a key, through a token
@@ -149,6 +151,8 @@
 #' R never falls back to the app's own key, on which every visitor would save
 #' under the publisher's account.
 #' Where Connect gives no key, the request fails with Connect's answer.
+#' Since `pins_backend` asks for the visitor's key, each failure names what is
+#' missing, rather than leaving the plugin without a backend.
 #' The endpoint serves no operation on Connect yet.
 #'
 #' @param x The plugin
@@ -190,11 +194,11 @@ plugin_requests.record_storage_plugin <- function(x, ...) {
     return(list(backend = function() list(backend = "service", url = url)))
   }
 
-  if (is.null(opts[["folder"]]) && on_connect()) {
+  if (identical(opts[["pins"]], "connect")) {
     return(list(backend = connect_backend))
   }
 
-  operations <- folder_operations(opts[["folder"]])
+  operations <- folder_operations(opts[["pins"]])
 
   list(
     backend = function() {

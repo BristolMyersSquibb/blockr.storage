@@ -54,11 +54,9 @@ The reply is then \verb{\{ "backend": "folder", "url": ... \}}, with the
 endpoint's URL, relative to the page.
 \item Where R serves the storage API on Posit Connect, with the visitor's own
 key, the request registers the endpoint once R holds that key, and the
-reply is \verb{\{ "backend": "connect", "url": ... \}} (see the section The
+reply is \verb{\{ "backend": "connect", "url": ... \}}.
+Where R cannot get that key, the request fails (see the section The
 visitor's key).
-Where Connect associates no Visitor API Key integration with the app, the
-reply is \verb{\{ "backend": "none", "missing": "integration" \}}, and where the
-visitor is not signed in, \verb{\{ "backend": "none", "missing": "sign_in" \}}.
 }
 
 The client sends each operation to that URL as it sends it to a service:
@@ -82,21 +80,25 @@ stops the app where one of them has a value that R would not use (see
 serves the storage API on pins, or the URL of a service that speaks the
 API.
 The URL is absolute, as \code{"https://example.com/storage"}.
-\item The blockr option \code{storage_folder} is the path of the pins folder on which
-R serves the API, wherever R runs, Posit Connect included.
-R refuses it where \code{storage_backend} gives a service's URL.
+\item The blockr option \code{pins_backend} is the pins backend on which R serves
+the API, where \code{storage_backend} is \code{"pins"}:
+a pins folder board, such as \code{\link[pins:board_folder]{pins::board_folder()}} gives, wherever R
+runs, Posit Connect included, or \code{"connect"}, for Connect's pins on the
+visitor's own key (see the section The visitor's key).
+Unset, it is \code{\link[pins:board_local]{pins::board_local()}} off Connect, while on Connect R
+refuses to start without it, so that where R runs decides only what R
+refuses.
+R refuses \code{"connect"} off Connect, any pins backend beside a service's
+URL, and any other value, a board of another kind included.
+A board goes only into an R option, since an environment variable is a
+string.
 \item The blockr option \code{storage_tag} is the Connect tag of the records that R
 serves on Posit Connect.
-R refuses it where it serves no records on Connect: where
-\code{storage_backend} gives a service's URL, where \code{storage_folder} names a
-folder, and where R runs off Connect.
+R refuses it where \code{pins_backend} is not \code{"connect"}.
 }
 
-Where \code{storage_backend} is \code{"pins"}, R serves the API on the folder that
-\code{storage_folder} names, or else, off Connect, on \code{\link[pins:board_local]{pins::board_local()}}.
-R creates the folder once an operation needs it.
-On Connect without \code{storage_folder}, R serves the API with the visitor's
-own key.
+Where \code{pins_backend} is unset, R creates the folder of
+\code{\link[pins:board_local]{pins::board_local()}} once an operation needs it.
 }
 
 \section{The folder backend}{
@@ -145,19 +147,19 @@ So "Sales review" gives \code{sales-review}, and \code{sales-review (1)} gives
 
 \section{The visitor's key}{
 
-On Posit Connect, R serves the storage API with the visitor's own key of
-Connect's API, so that each visitor saves under their own account.
+On Posit Connect, where \code{pins_backend} is \code{"connect"}, R serves the storage
+API with the visitor's own key of Connect's API, so that each visitor saves
+under their own account.
 The request \code{backend} takes these steps, each call on the content's own
 key, \code{CONNECT_API_KEY}, at the address that \code{CONNECT_SERVER} gives:
 \enumerate{
 \item It lists the integrations that Connect associates with the app, which
 \code{CONNECT_CONTENT_GUID} names.
 Where none of them is the Visitor API Key integration, of the template
-\code{connect}, it replies that the integration is missing.
+\code{connect}, the request fails.
 Connect associates none with an app that is open to anyone without a
 login.
-\item Where the page's Shiny session names no user, it replies that the
-visitor has to sign in.
+\item Where the page's Shiny session names no user, the request fails.
 Shiny takes the user from the header \code{Shiny-Server-Credentials}, which
 Connect sets for a visitor who is signed in.
 \item It exchanges the visitor's session token for a key, through a token
@@ -179,6 +181,8 @@ integration caps it at.
 R never falls back to the app's own key, on which every visitor would save
 under the publisher's account.
 Where Connect gives no key, the request fails with Connect's answer.
+Since \code{pins_backend} asks for the visitor's key, each failure names what is
+missing, rather than leaving the plugin without a backend.
 The endpoint serves no operation on Connect yet.
 }
 
