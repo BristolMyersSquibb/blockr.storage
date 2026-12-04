@@ -1160,7 +1160,7 @@
                 },
                 "name": {
                   "type": "string",
-                  "description": "The name of the board in the record's latest version, which the client sent with that save."
+                  "description": "The name of the board in the record's latest version, which the client sent with that save. A backend that cannot keep that name gives the record's key instead."
                 },
                 "saved": {
                   "$ref": "#/components/schemas/Time",

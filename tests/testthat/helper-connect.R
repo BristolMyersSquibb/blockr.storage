@@ -831,6 +831,14 @@ connect_calls <- function(name) {
   jsonlite::unserializeJSON(readLines(path, warn = FALSE))
 }
 
+# The calls of the fixture add_version, up to the end of the deploy of its
+# version, without those of the record_versions that follows it.
+add_version_calls <- function() {
+  calls <- connect_calls("add_version")
+  tasks <- startsWith(call_paths(calls), "GET /__api__/v1/tasks/")
+  calls[seq_len(max(which(tasks)))]
+}
+
 # Runs `run` with the context `ctx` against the server, and gives each call
 # that R made, with Connect's reply.
 # The replies that list content items keep only the records of the keys

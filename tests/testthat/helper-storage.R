@@ -315,23 +315,31 @@ renamed_board <- function(name) {
   board_text(board)
 }
 
+# Adds a version to the visitor's record `key`, with the example board under
+# the name `name`, and gives the response as `storage_call()` gives it.
+add_renamed <- function(ctx, name = "Sales review, second draft",
+                        key = "sales-review") {
+  storage_call(
+    ctx,
+    "add_version",
+    owner = ctx$owner,
+    key = key,
+    name = name,
+    board = renamed_board(name)
+  )
+}
+
 # A function of a test's context that creates the record `key` with the
 # example board, and adds a second version a second later if `second` is
 # set, as a test's setup.
 record_setup <- function(key = "sales-review", second = FALSE) {
   function(ctx) {
 
-    created <- create_example(ctx, key)
+    create_example(ctx, key)
 
     if (second) {
       wait_next_second()
-      storage_reply(
-        ctx,
-        "add_version",
-        owner = created$owner,
-        key = key,
-        board = renamed_board("Sales review, second draft")
-      )
+      testthat::expect_identical(add_renamed(ctx, key = key)$status, 200L)
     }
   }
 }

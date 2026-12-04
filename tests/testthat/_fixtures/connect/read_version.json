@@ -62,7 +62,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["sales.review"]
+                  "value": ["Sales review, second draft"]
                 },
                 {
                   "type": "character",
@@ -319,7 +319,7 @@
         {
           "type": "character",
           "attributes": {},
-          "value": ["file: sales.review.json\nfile_size: 243\npin_hash: a867761feeb32e05\ntype: file\ntitle: sales.review\ndescription: ~\ntags:\n- blockr-board\nurls: ~\ncreated: 20200101T000000Z\napi_version: 1\n"]
+          "value": ["file: sales.review.json\nfile_size: 243\npin_hash: a867761feeb32e05\ntype: file\ntitle: Sales review, second draft\ndescription: ~\ntags:\n- blockr-board\nurls: ~\ncreated: 20200101T000000Z\napi_version: 1\n"]
         }
       ]
     },
@@ -529,7 +529,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["sales.review"]
+                  "value": ["Sales review, second draft"]
                 },
                 {
                   "type": "character",
@@ -1061,7 +1061,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["sales.review"]
+                  "value": ["Sales review, second draft"]
                 },
                 {
                   "type": "character",
@@ -1318,7 +1318,7 @@
         {
           "type": "character",
           "attributes": {},
-          "value": ["file: sales.review.json\nfile_size: 229\npin_hash: 41c4f742482e7d16\ntype: file\ntitle: sales.review\ndescription: ~\ntags:\n- blockr-board\nurls: ~\ncreated: 20200101T000000Z\napi_version: 1\n"]
+          "value": ["file: sales.review.json\nfile_size: 229\npin_hash: 41c4f742482e7d16\ntype: file\ntitle: Sales review\ndescription: ~\ntags:\n- blockr-board\nurls: ~\ncreated: 20200101T000000Z\napi_version: 1\n"]
         }
       ]
     },

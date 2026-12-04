@@ -99,7 +99,7 @@ test_that("list_records gives the visitor's records, the latest save first", {
     setup = function(ctx) {
       create_example(ctx, "sales-review")
       wait_next_second()
-      create_example(ctx, "q3-review")
+      create_example(ctx, "q3-review", renamed_board("Q3 review"), "Q3 review")
     }
   )
 
@@ -107,6 +107,10 @@ test_that("list_records gives the visitor's records, the latest save first", {
   expect_identical(
     chr_xtr(reply$records, "key"),
     c("q3-review", "sales-review")
+  )
+  expect_identical(
+    chr_xtr(reply$records, "name"),
+    c("Q3 review", "Sales review")
   )
   expect_identical(chr_xtr(reply$records, "owner"), c("user_a", "user_a"))
   expect_identical(lgl_xtr(reply$records, "writable"), c(TRUE, TRUE))
@@ -121,6 +125,26 @@ test_that("list_records gives the visitor's records, the latest save first", {
   reversed <- change_reply(calls, 1L, rev)
 
   expect_identical(replay_connect_calls(reversed, list_records), reply)
+})
+
+# A content item without a title, as another tool may create one, built from
+# the recorded listing.
+test_that("list_records names a record by its key if its item has no title", {
+
+  calls <- change_reply(connect_calls("list_records"), 1L, function(items) {
+    items[[1L]]["title"] <- list(NULL)
+    items
+  })
+
+  reply <- replay_connect_calls(
+    calls,
+    function(ctx) storage_reply(ctx, "list_records")
+  )
+
+  expect_identical(
+    chr_xtr(reply$records, "name"),
+    c("q3-review", "Sales review")
+  )
 })
 
 # Connect's listing with items of other kinds, built from the recorded items.
@@ -282,7 +306,7 @@ test_that("operations on a record that does not exist fail with not_found", {
   args <- list(
     record_versions = list(),
     read_version = list(),
-    add_version = list(board = example_board()),
+    add_version = list(name = example_name(), board = example_board()),
     delete_version = list(version = "1"),
     delete_record = list(),
     access = list(),
@@ -371,6 +395,7 @@ test_that("read_version reads a version's board from its files", {
         "add_version",
         owner = created$owner,
         key = "sales.review",
+        name = "Sales review, second draft",
         board = second
       )
     }
@@ -536,7 +561,7 @@ test_that("create_record saves the first version of a record", {
 
   expect_identical(
     calls[[2L]]$body,
-    list(name = "sales-review", title = "sales-review", access_type = "acl")
+    list(name = "sales-review", title = "Sales review", access_type = "acl")
   )
   expect_identical(
     calls[[3L]]$body,
@@ -545,6 +570,56 @@ test_that("create_record saves the first version of a record", {
     )
   )
   expect_identical(calls[[4L]]$body, list(bundle_id = reply$version))
+})
+
+test_that("connect_title gives the key for a name that Connect refuses", {
+
+  key <- "sales-review"
+  taken <- c(
+    "Q3 review",
+    "abc",
+    "\u65e5\u672c\u8a9e",
+    strrep("a", 1024L),
+    strrep("\u00fc", 512L)
+  )
+  refused <- c(
+    "",
+    "Q3",
+    "\u65e5\u672c",
+    strrep("a", 1025L),
+    strrep("\u00fc", 513L)
+  )
+
+  for (name in taken) {
+    expect_identical(connect_title(name, key), name)
+  }
+
+  for (name in refused) {
+    expect_identical(connect_title(name, key), key)
+  }
+})
+
+# A board whose name Connect refuses as a title, built from the recorded save.
+test_that("create_record titles the item by the key for a short name", {
+
+  calls <- connect_calls("create_record")
+  calls[[2L]]$body$title <- "sales-review"
+  calls[[2L]]$reply$title <- "sales-review"
+
+  res <- replay_connect_calls(
+    calls,
+    function(ctx) {
+      storage_call(
+        ctx,
+        "create_record",
+        key = "sales-review",
+        name = "Q3",
+        board = renamed_board("Q3")
+      )
+    }
+  )
+
+  expect_identical(res$status, 200L)
 })
 
 test_that("create_record fails with key_taken for a key of the visitor", {
@@ -556,6 +631,7 @@ test_that("create_record fails with key_taken for a key of the visitor", {
         ctx,
         "create_record",
         key = "sales-review",
+        name = example_name(),
         board = example_board()
       )
     },
@@ -581,7 +657,13 @@ test_that("create_record fails with invalid_key for a name Connect refuses", {
       lapply(
         c(short = "ab", spaced = "sales review"),
         function(key) {
-          storage_call(ctx, "create_record", key = key, board = example_board())
+          storage_call(
+            ctx,
+            "create_record",
+            key = key,
+            name = example_name(),
+            board = example_board()
+          )
         }
       )
     },
@@ -607,6 +689,7 @@ test_that("create_record deletes the record if the Connect tag is missing", {
         ctx,
         "create_record",
         key = "sales-review",
+        name = example_name(),
         board = example_board()
       )
     },
@@ -718,6 +801,7 @@ test_that("create_record deletes the record if its deploy fails", {
         ctx,
         "create_record",
         key = "sales-review",
+        name = example_name(),
         board = example_board()
       )
     }
@@ -752,6 +836,7 @@ test_that("create_record fails with forbidden if Connect refuses it", {
         ctx,
         "create_record",
         key = "sales-review",
+        name = example_name(),
         board = example_board()
       )
     }
@@ -768,7 +853,7 @@ test_that("create_record fails with forbidden if Connect refuses it", {
   )
 })
 
-test_that("add_version saves a version of a record", {
+test_that("add_version saves a version of a record under the board's name", {
 
   reply <- with_connect_calls(
     "add_version",
@@ -779,6 +864,7 @@ test_that("add_version saves a version of a record", {
         "add_version",
         owner = ctx$owner,
         key = "sales-review",
+        name = "Sales review, second draft",
         board = renamed_board("Sales review, second draft")
       )
 
@@ -799,12 +885,107 @@ test_that("add_version saves a version of a record", {
   expect_length(reply$versions, 2L)
   expect_identical(reply$versions[[1L]], reply$added)
 
+  calls <- connect_calls("add_version")
+
   expect_identical(
-    call_paths(connect_calls("add_version"))[1:3],
+    call_paths(calls)[1:4],
     c(
       "GET /__api__/v1/content?name=sales-review&include=owner",
+      "PATCH /__api__/v1/content/{guid}",
       "POST /__api__/v1/content/{guid}/bundles",
       "POST /__api__/v1/content/{guid}/deploy"
+    )
+  )
+  expect_identical(
+    calls[[2L]]$body,
+    list(title = "Sales review, second draft")
+  )
+})
+
+# A save that keeps the board's name, built from the recorded save without its
+# change of the title.
+test_that("add_version keeps the title if the board's name is the same", {
+
+  res <- replay_connect_calls(
+    add_version_calls()[-2L],
+    function(ctx) add_renamed(ctx, "Sales review")
+  )
+
+  expect_identical(res$status, 200L)
+})
+
+# A record whose board's name Connect refused as a title, built from the
+# recorded save without its change of the title.
+test_that("add_version keeps the key as the title for a short name", {
+
+  calls <- add_version_calls()[-2L]
+  calls[[1L]]$reply[[1L]]$title <- "sales-review"
+
+  res <- replay_connect_calls(calls, function(ctx) add_renamed(ctx, "Q3"))
+
+  expect_identical(res$status, 200L)
+})
+
+# A refusal of Connect, as it answers a key whose role may not change the
+# content, built from the recorded save.
+test_that("add_version saves nothing if Connect refuses the title", {
+
+  calls <- add_version_calls()[1:2]
+  calls[[2L]]$status <- 403L
+  calls[[2L]]$reply <- list(
+    code = 22L,
+    error = "You don't have permission to perform this operation.",
+    payload = NULL
+  )
+
+  expect_storage_failure(
+    replay_connect_calls(calls, add_renamed),
+    "forbidden",
+    paste(
+      "Posit Connect refused to save the workflow sales-review, and answered",
+      "with the status 403: You don't have permission to perform this",
+      "operation."
+    )
+  )
+})
+
+# A deploy that fails, built from the recorded save, since R writes no bundle
+# that Connect fails to deploy.
+test_that("add_version sets the title back if its deploy fails", {
+
+  recorded <- add_version_calls()
+  item <- recorded[[1L]]$reply[[1L]]
+  bundle <- recorded[[3L]]$reply$id
+
+  calls <- change_reply(recorded, length(recorded), function(x) {
+    x$code <- 1L
+    x$error <- "The bundle holds no index.html."
+    x
+  })
+
+  calls <- c(
+    calls,
+    list(
+      built_call(
+        "DELETE",
+        paste0("/__api__/v1/content/", item$guid, "/bundles/", bundle),
+        status = 204L
+      ),
+      built_call(
+        "PATCH",
+        paste0("/__api__/v1/content/", item$guid),
+        utils::modifyList(recorded[[2L]]$reply, list(title = item$title)),
+        body = list(title = "Sales review")
+      )
+    )
+  )
+
+  expect_storage_failure(
+    replay_connect_calls(calls, add_renamed),
+    "failed",
+    paste(
+      "Posit Connect failed to deploy the version of the workflow",
+      "sales-review: The bundle holds no index.html."
     )
   )
 })

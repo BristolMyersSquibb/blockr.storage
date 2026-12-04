@@ -177,12 +177,18 @@
 #' what that key reaches.
 #' A record is a pin, a content item of the category `pin`, named by the
 #' record's key, which Connect keeps unique among its owner's content.
+#' The content item's title is the name of the board in the record's latest
+#' version, which the client sends with each save, and which `list_records`
+#' gives.
+#' Connect takes a title of 3 to 1024 characters, so for a board's name of any
+#' other length, such as "Q3", the title is the record's key.
 #' Each version of a record is a bundle of that content item, named by the
 #' bundle's id.
 #' R writes the files of a version itself, in pins' own format: the board's
 #' text as the file `<key>.json`, the pin's metadata in `data.txt`, with the
-#' key as the pin's title and the pin tag `blockr-board`, an `index.html` that
-#' links the board's file, and a `manifest.json` for static content.
+#' board's name as the pin's title and the pin tag `blockr-board`, an
+#' `index.html` that links the board's file, and a `manifest.json` for static
+#' content.
 #' So [pins::pin_download()] reads every record that R saved.
 #' A pin without the tag `blockr-board` holds no record, so reading it fails
 #' with `not_found`.
