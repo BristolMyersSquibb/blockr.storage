@@ -1,0 +1,20 @@
+{
+  "type": "list",
+  "attributes": {
+    "names": {
+      "type": "character",
+      "attributes": {},
+      "value": ["status", "body"]
+    }
+  },
+  "value": [
+    {
+      "type": "integer",
+      "attributes": {},
+      "value": [500]
+    },
+    {
+      "type": "NULL"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "type": "list",
+  "attributes": {
+    "names": {
+      "type": "character",
+      "attributes": {},
+      "value": ["status", "body"]
+    }
+  },
+  "value": [
+    {
+      "type": "integer",
+      "attributes": {},
+      "value": [401]
+    },
+    {
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["code", "error", "payload"]
+        }
+      },
+      "value": [
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [24]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["Invalid API key. Provide a valid API key to authenticate."]
+        },
+        {
+          "type": "NULL"
+        }
+      ]
+    }
+  ]
+}
