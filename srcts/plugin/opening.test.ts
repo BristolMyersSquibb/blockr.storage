@@ -212,6 +212,9 @@ describe("New", () => {
 
   test("New in a new tab opens the app's URL without a record in a new tab, before it awaits anything", async () => {
     const s = await started({ records: seeded() });
+    await s.run("workflows", "open-2");
+    await s.settle();
+    expect(s.url()).toBe("https://example.com/app/?view=main&id=q3-cohorts&user=john");
 
     const running = s.run("workflows", "new-tab");
 

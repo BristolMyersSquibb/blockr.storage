@@ -6,5 +6,5 @@ export { memoryBackend } from "./backend.ts";
 export { deferred } from "./deferred.ts";
 export type { Deferred } from "./deferred.ts";
 export type { MemoryBackend, StoredRecord, StoredVersion } from "./backend.ts";
-export { before, boardText, ENDPOINT, FOLDER, helloWith, NOW, started, stopAll, USER } from "./started.ts";
+export { before, boardText, ENDPOINT, FOLDER, helloWith, NOW, PAGE, started, stopAll, USER } from "./started.ts";
 export type { Chooser, Choosing, Started, StartedOptions } from "./started.ts";
