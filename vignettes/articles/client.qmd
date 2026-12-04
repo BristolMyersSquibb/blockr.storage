@@ -345,7 +345,7 @@ The settings have three parts:
   Once the user pauses, the settings send `find_users` and `find_groups`, and list the users and groups that they find.
   Each user shows their email, or else their username, after their name, and each group shows "Group".
   Picking a user or a group shares the record with them through `share`, as "Can view".
-  The list leaves out each user or group that holds a share already, since `share` would set that share to "Can view".
+  The list greys out each user or group that holds a share already, as "Already shared", since `share` would set that share to "Can view".
 
 The shares and the search show under every access but Private, since a share that can edit lets its user save the record whatever the access.
 When the user removes the last share under Restricted, the settings keep Restricted picked, so that the search stays and the user can add another share.
@@ -354,6 +354,8 @@ The settings read the access through `access` when they open, and show "Loading�
 They run one change at a time, and read the access again after each change, whether the change worked or not.
 So they show what the backend holds.
 If a change or a search fails, the settings show the failure's message, and raise no notification.
+If the read after a change fails, they show why in place of the access, the shares and the search, rather than the access as it was before the change.
+If a change fails after the user closed the settings, the plugin raises the failure as a notification, which holds until the user opens the settings again.
 
 The settings leave out what the backend's capabilities do not give:
 
@@ -401,6 +403,7 @@ Each notification holds until the plugin next does the same, such as the next sa
 So a save that works takes back why the save before it failed.
 Core withdraws every notification as the next board opens.
 A failure that the key chooser or the sharing settings show raises no notification.
+A change that fails after the user closed the sharing settings raises one, with a sentence that names the record before the failure's message.
 
 ## The modules
 
@@ -422,7 +425,7 @@ A failure that the key chooser or the sharing settings show raises no notificati
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
-  [`sharing.test.ts`][plugin-sharing-test] covers where "Share…" shows, and what the plugin passes the sharing settings.
+  [`sharing.test.ts`][plugin-sharing-test] covers where "Share…" shows, what the plugin passes the sharing settings, and the notification of a change that fails after they closed.
   [`without-backend.test.ts`][without-backend-test] covers a backend that the plugin does not use, in each case, and one that saves nothing.
   [`labels.test.ts`][labels-test] and [`backend.test.ts`][backend-test] cover the text of the controls, R's reply to `backend`, and the URL of "New in a new tab".
 
@@ -438,7 +441,7 @@ A failure that the key chooser or the sharing settings show raises no notificati
 - **Entry point:** [`srcts/sharing/index.ts`][sharing-index], which offers `openSharing()`.
 - **Data:** while the settings are open, the access and the shares that `access` last gave, whether a change runs, and the failure that they show.
   The search holds what the user typed, the users and groups that it found, and its own failure.
-- **Calls:** React, `openOverlay()`, the client of the storage API that the plugin passes, `errorMessage()` of `@blockr/core/util`, and blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `Select`, `SelectItem`, `ComboBox`, `ComboBoxItem`, `Text` and `Button`.
+- **Calls:** React, `openOverlay()`, the client of the storage API that the plugin passes, `errorMessage()` of `@blockr/core/util`, and blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `Select`, `SelectItem`, `ComboBox`, `ComboBoxItem`, `Text` and `Button`.
 - **Tests:** [`sharing.test.tsx`][sharing-test] draws the settings on happy-dom through blockr.ui's stubs, over a backend in memory, and drives them as the user would.
   It covers each access, the shares, the search, failures and each capability left out.
   Random runs of changes check after each change that the settings show what the backend holds.

@@ -96,8 +96,6 @@ export interface OpenSharing {
   readonly sharing: Sharing;
   /** The signal that closes the settings. */
   readonly signal: AbortSignal;
-  /** Closes the settings, as the user closes them. */
-  readonly close: () => void;
 }
 
 /** What `started()` takes. */
@@ -193,8 +191,8 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     client: () => client,
     chooseKey: chooser.chooseKey,
     openSharing: (sharing, signal) =>
-      new Promise((resolve) => {
-        sharings.push({ sharing, signal, close: resolve });
+      new Promise(() => {
+        sharings.push({ sharing, signal });
       }),
     window: page,
     now: () => NOW,

@@ -92,7 +92,7 @@ export type RecordStorage = Required<Pick<PluginClass, "storage" | "start">>;
 
 // What the plugin does, of which each notification that it raises holds one
 // until the plugin next does the same.
-type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download";
+type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "share";
 
 // What the plugin reports as a save adds no version.
 const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "No changes to save" };
@@ -105,7 +105,7 @@ const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "
 export function recordStorage(options: RecordStorageOptions = {}): RecordStorage {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice: KeyChoice, signal: AbortSignal) => chooseKey(choice, signal));
-  const settings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
+  const openSettings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
   const page = (): Window => options.window ?? window;
   const now = options.now ?? (() => new Date());
 
@@ -531,13 +531,26 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 
   // "Share…" opens the sharing settings of the open record, which the user
   // owns, through the client and with the capabilities of the backend. They
-  // close as the next board opens.
+  // close as the next board opens. A change that fails after the user closed
+  // them raises a notification, which holds until the user opens them again.
   async function share(): Promise<void> {
     const made = client;
     const record = open;
     const given = capabilities;
     if (made === undefined || record === undefined || given === undefined || signal === undefined || record.owner !== user?.owner) return;
-    await settings({ owner: record.owner, key: record.key, capabilities: given, client: made }, signal);
+    notice("share");
+    await openSettings(
+      {
+        owner: record.owner,
+        key: record.key,
+        capabilities: given,
+        client: made,
+        onFailureAfterClose: (error) => {
+          notice("share", failure(error, `Your change to the sharing settings of ${record.key} failed.`));
+        },
+      },
+      signal,
+    );
   }
 
   // The CoreApi of the board that is open.
@@ -608,9 +621,15 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 }
 
 // The notification of a failure of the backend, with the failure's code, or
-// `failed` for a failure that the backend did not report.
-function failure(error: unknown): Raised {
-  return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage(error) };
+// `failed` for a failure that the backend did not report, and its message,
+// after a sentence that says what failed where one is given.
+function failure(error: unknown, said?: string): Raised {
+  const message = errorMessage(error);
+  return {
+    severity: "error",
+    code: error instanceof StorageError ? error.code : "failed",
+    message: said === undefined ? message : `${said} ${message}`,
+  };
 }
 
 // Whether the backend refused a call with unauthorized, since nobody is signed

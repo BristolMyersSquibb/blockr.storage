@@ -281,8 +281,8 @@ function boardText(operation, reply) {
 }
 
 // srcts/sharing/sharing.tsx
-import { useCallback, useEffect as useEffect2, useId, useRef as useRef2, useState as useState2 } from "react";
-import { Button as Button2, ComboBox, ComboBoxItem, Dialog as Dialog2, Heading as Heading2, Modal as Modal2, Radio, RadioGroup, Select, SelectItem, Text as Text2 } from "@blockr/ui";
+import { useCallback, useEffect as useEffect2, useId, useMemo, useRef as useRef2, useState as useState2 } from "react";
+import { Button as Button2, ComboBox, ComboBoxItem, Dialog as Dialog2, GridList, GridListItem, Heading as Heading2, Modal as Modal2, Radio, RadioGroup, Select, SelectItem, Text as Text2 } from "@blockr/ui";
 import { errorMessage as errorMessage2 } from "@blockr/core/util";
 import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function openSharing(sharing, signal, doc = document) {
@@ -311,6 +311,10 @@ function choiceOf(held, restricting) {
   if (held.access !== "acl") return held.access;
   return held.shares.length > 0 || restricting ? "restricted" : "private";
 }
+function noteOf(row) {
+  if (row.shared) return "Already shared";
+  return row.group ? "Group" : row.email ?? row.username;
+}
 var PAUSE = 300;
 function SharingSettings({ sharing, onClose }) {
   const { owner, key, capabilities, client } = sharing;
@@ -324,6 +328,10 @@ function SharingSettings({ sharing, onClose }) {
   const discovery = capabilities.user_discovery || capabilities.group_discovery;
   const showsShares = capabilities.sharing && held !== void 0 && opens;
   const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== void 0 && opens : true);
+  const rows = useMemo(() => {
+    const sharedWith = new Set(held?.shares.map((share) => share.principal));
+    return search.found.map((found) => ({ ...found, shared: sharedWith.has(found.principal) }));
+  }, [search.found, held]);
   const choices = capabilities.sharing ? CHOICES : CHOICES.filter(({ choice }) => choice !== (shares.length > 0 ? "private" : "restricted"));
   function pick(value) {
     const choice = CHOICES.find((each) => each.choice === value)?.choice;
@@ -357,9 +365,9 @@ function SharingSettings({ sharing, onClose }) {
         ] }),
         capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx2(Text2, { elementType: "p", children: "Loading\u2026" }) : null,
         capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx2(RadioGroup, { label: "Who can open it", value: shown, isDisabled: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx2(Radio, { value: choice, description, children: label }, choice)) }) : null,
-        showsShares ? /* @__PURE__ */ jsxs2("section", { "aria-labelledby": sharesTitle, style: SECTION, children: [
+        showsShares ? /* @__PURE__ */ jsxs2("div", { style: SECTION, children: [
           /* @__PURE__ */ jsx2("h3", { id: sharesTitle, style: SUBTITLE, children: "Shared with" }),
-          shares.length === 0 ? /* @__PURE__ */ jsx2(Text2, { elementType: "p", style: NOTE, children: "Not shared with anyone." }) : /* @__PURE__ */ jsx2("ul", { style: LIST, children: shares.map((share) => /* @__PURE__ */ jsxs2("li", { style: ROW, children: [
+          /* @__PURE__ */ jsx2(GridList, { "aria-labelledby": sharesTitle, keyboardNavigationBehavior: "tab", renderEmptyState: () => "Not shared with anyone.", children: shares.map((share) => /* @__PURE__ */ jsxs2(GridListItem, { id: share.principal, textValue: share.name, children: [
             /* @__PURE__ */ jsx2("span", { style: NAME, children: share.name }),
             share.group ? /* @__PURE__ */ jsx2("span", { style: NOTE, children: "Group" }) : null,
             /* @__PURE__ */ jsxs2(
@@ -399,7 +407,8 @@ function SharingSettings({ sharing, onClose }) {
           {
             label: searchLabel(capabilities),
             placeholder: "Type a name",
-            items: search.found.filter((item) => !shares.some((share) => share.principal === item.principal)),
+            items: rows,
+            disabledKeys: rows.filter((row) => row.shared).map((row) => row.principal),
             inputValue: search.query,
             onInputChange: search.type,
             value: null,
@@ -410,10 +419,13 @@ function SharingSettings({ sharing, onClose }) {
             errorMessage: search.failure,
             allowsEmptyCollection: true,
             renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
-            children: (item) => /* @__PURE__ */ jsxs2(ComboBoxItem, { id: item.id, textValue: item.name, children: [
-              /* @__PURE__ */ jsx2(Text2, { slot: "label", children: item.name }),
-              item.note === void 0 ? null : /* @__PURE__ */ jsx2(Text2, { slot: "description", children: item.note })
-            ] })
+            children: (row) => {
+              const note = noteOf(row);
+              return /* @__PURE__ */ jsxs2(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
+                /* @__PURE__ */ jsx2(Text2, { slot: "label", children: row.name }),
+                note === void 0 ? null : /* @__PURE__ */ jsx2(Text2, { slot: "description", children: note })
+              ] });
+            }
           }
         ) : null,
         failure3 === void 0 ? null : /* @__PURE__ */ jsx2(Text2, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
@@ -422,7 +434,7 @@ function SharingSettings({ sharing, onClose }) {
     }
   );
 }
-function useAccess({ owner, key, capabilities, client }) {
+function useAccess({ owner, key, capabilities, client, onFailureAfterClose }) {
   const reads = capabilities.visibility;
   const [held, setHeld] = useState2(void 0);
   const [pending, setPending] = useState2(reads);
@@ -430,31 +442,37 @@ function useAccess({ owner, key, capabilities, client }) {
   const live = useRef2(true);
   const settle = useCallback(
     async (what) => {
-      let failed;
+      let changeFailure;
       if (what !== void 0) {
         try {
           await what();
         } catch (error) {
-          failed = errorMessage2(error);
+          changeFailure = { error };
         }
       }
-      if (!reads) return { failed };
+      if (!reads) return { changeFailure };
       try {
-        return { reply: await client.access({ owner, key }), failed };
+        return { reply: await client.access({ owner, key }), changeFailure };
       } catch (error) {
-        return { failed: failed ?? errorMessage2(error) };
+        return { changeFailure, readFailure: { error } };
       }
     },
     [owner, key, reads, client]
   );
-  const show = useCallback((settled) => {
-    void settled.then(({ reply, failed }) => {
-      if (!live.current) return;
-      if (reply !== void 0) setHeld(reply);
-      setFailure(failed);
-      setPending(false);
-    });
-  }, []);
+  const show = useCallback(
+    (settled) => {
+      void settled.then(({ reply, changeFailure, readFailure }) => {
+        if (!live.current) {
+          if (changeFailure !== void 0) onFailureAfterClose(changeFailure.error);
+          return;
+        }
+        setHeld(reply);
+        setFailure(failureMessage(key, changeFailure, readFailure));
+        setPending(false);
+      });
+    },
+    [key, onFailureAfterClose]
+  );
   useEffect2(() => {
     live.current = true;
     if (reads) show(settle());
@@ -471,6 +489,13 @@ function useAccess({ owner, key, capabilities, client }) {
     [settle, show]
   );
   return { held, pending, failure: failure3, change };
+}
+function failureMessage(key, changeFailure, readFailure) {
+  const said = [
+    ...changeFailure === void 0 ? [] : [errorMessage2(changeFailure.error)],
+    ...readFailure === void 0 ? [] : [`The settings could not read who can open ${key}. ${errorMessage2(readFailure.error)}`]
+  ];
+  return said.length === 0 ? void 0 : said.join(" ");
 }
 function useSearch({ capabilities, client }) {
   const [query, setQuery] = useState2("");
@@ -490,10 +515,7 @@ function useSearch({ capabilities, client }) {
   const find = useCallback(
     async (start) => {
       const [foundUsers, foundGroups] = await Promise.all([users ? client.findUsers({ query: start }) : void 0, groups ? client.findGroups({ query: start }) : void 0]);
-      return [
-        ...(foundUsers?.users ?? []).map((user) => ({ id: `user:${user.principal}`, principal: user.principal, name: user.name, group: false, note: user.email ?? user.username })),
-        ...(foundGroups?.groups ?? []).map((group) => ({ id: `group:${group.principal}`, principal: group.principal, name: group.name, group: true, note: "Group" }))
-      ];
+      return [...(foundUsers?.users ?? []).map((user) => ({ ...user, group: false })), ...(foundGroups?.groups ?? []).map((group) => ({ ...group, group: true }))];
     },
     [users, groups, client]
   );
@@ -530,7 +552,7 @@ function useSearch({ capabilities, client }) {
   );
   const take = useCallback(
     (id) => {
-      const item = found.find((row) => row.id === id);
+      const item = found.find((each) => each.principal === id);
       if (item === void 0) return void 0;
       searches.current += 1;
       clearTimeout(timer.current);
@@ -555,10 +577,8 @@ var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { margin: 0, fontSize: "0.875rem", fontWeight: 500 };
-var LIST = { display: "flex", flexDirection: "column", gap: "0.5rem", margin: 0, padding: 0, listStyle: "none" };
-var ROW = { display: "flex", alignItems: "center", gap: "0.5rem" };
-var NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.875rem" };
-var NOTE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-muted-foreground)" };
+var NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+var NOTE = { color: "var(--bk-color-muted-foreground)" };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
 var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 
@@ -737,7 +757,7 @@ var NO_CHANGES = { severity: "message", code: "no_changes", message: "No changes
 function recordStorage(options = {}) {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice, signal2) => chooseKey(choice, signal2));
-  const settings = options.openSharing ?? ((sharing, signal2) => openSharing(sharing, signal2));
+  const openSettings = options.openSharing ?? ((sharing, signal2) => openSharing(sharing, signal2));
   const page = () => options.window ?? window;
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
   let core;
@@ -1050,7 +1070,19 @@ function recordStorage(options = {}) {
     const record = open;
     const given = capabilities;
     if (made === void 0 || record === void 0 || given === void 0 || signal === void 0 || record.owner !== user?.owner) return;
-    await settings({ owner: record.owner, key: record.key, capabilities: given, client: made }, signal);
+    notice("share");
+    await openSettings(
+      {
+        owner: record.owner,
+        key: record.key,
+        capabilities: given,
+        client: made,
+        onFailureAfterClose: (error) => {
+          notice("share", failure2(error, `Your change to the sharing settings of ${record.key} failed.`));
+        }
+      },
+      signal
+    );
   }
   function current() {
     if (core === void 0) throw new Error("No board is open.");
@@ -1114,8 +1146,13 @@ function recordStorage(options = {}) {
     }
   };
 }
-function failure2(error) {
-  return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage3(error) };
+function failure2(error, said) {
+  const message = errorMessage3(error);
+  return {
+    severity: "error",
+    code: error instanceof StorageError ? error.code : "failed",
+    message: said === void 0 ? message : `${said} ${message}`
+  };
 }
 function unauthorized(error) {
   return error instanceof StorageError && error.code === "unauthorized";

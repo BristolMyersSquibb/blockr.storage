@@ -2,11 +2,13 @@
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls):
 // it follows "Version history" where the backend's capabilities give sharing
 // or visibility and the user owns the open record, and opens the sharing
-// settings of that record, which close as the next board opens.
+// settings of that record, which close as the next board opens. A change that
+// fails after the settings closed raises a notification.
 // The backend is one in memory, whose user is jane. It keeps jane's
 // sales-review, saved 5 minutes ago, and john's q3-cohorts, saved an hour ago,
 // to which john lets jane save.
 
+import type { Notification } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import { before, boardText, started, stopAll } from "../testing/index.ts";
@@ -26,6 +28,15 @@ function seeded(): StoredRecord[] {
 
 // Every capability of sharing, as Connect gives them.
 const SHARING = { sharing: true, visibility: true, user_discovery: true, group_discovery: true };
+
+// The notifications that hold, by their codes and messages.
+function notices(of: Started): { code: string; message: string; severity: string }[] {
+  return of.stub.core.notifications.get().map((n: Notification) => ({
+    code: n.source.kind === "module" ? n.source.code : n.source.kind === "core" ? n.source.code : "r",
+    message: n.message,
+    severity: n.severity,
+  }));
+}
 
 // The ids of the Save menu's items.
 function saveMenu(s: Started): string[] {
@@ -120,5 +131,22 @@ describe("Share…", () => {
     await s.settle();
 
     expect(s.sharings[0]?.signal.aborted).toBe(true);
+  });
+
+  test("raises a change that fails after the settings closed, which holds until the user opens them again", async () => {
+    const s = await started({ records: seeded(), capabilities: SHARING });
+    await opened(s, "open-1");
+    void s.run("save-menu", "share");
+
+    s.sharings[0]?.sharing.onFailureAfterClose(new StorageError("forbidden", "You may not share jane/sales-review."));
+
+    expect(notices(s)).toEqual([
+      { code: "forbidden", message: "Your change to the sharing settings of sales-review failed. You may not share jane/sales-review.", severity: "error" },
+    ]);
+
+    void s.run("save-menu", "share");
+
+    expect(s.sharings).toHaveLength(2);
+    expect(notices(s)).toEqual([]);
   });
 });

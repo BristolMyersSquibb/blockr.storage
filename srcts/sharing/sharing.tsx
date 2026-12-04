@@ -16,8 +16,8 @@
 //   list of the users and groups whose name starts with it, each user with
 //   their email, or else their username, and each group marked as one.
 //   Picking one shares the record with it through share, as "Can view".
-//   The list leaves out whoever holds a share already, since share would set
-//   that share to "Can view".
+//   The list greys out whoever holds a share already, as "Already shared",
+//   since share would set that share to "Can view".
 // The shares and the search show under every access but Private, since a
 // share that can edit lets its user save whatever the access.
 //
@@ -30,14 +30,16 @@
 // whether the record has shares.
 //
 // After each change, the dialog reads the record's access again, so that it
-// shows what the backend holds, and where a change fails, it shows the
-// failure's message. It runs one change at a time.
-// It closes as the user closes it, and as the next board opens.
+// shows what the backend holds. Where a change fails, it shows the failure's
+// message, and where the read fails, it shows why in place of the access and
+// the shares. It runs one change at a time.
+// It closes as the user closes it, and as the next board opens. A change that
+// fails after it closed goes to the plugin, which raises a notification.
 
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Key as ItemId } from "react-aria-components";
-import { Button, ComboBox, ComboBoxItem, Dialog, Heading, Modal, Radio, RadioGroup, Select, SelectItem, Text } from "@blockr/ui";
+import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Modal, Radio, RadioGroup, Select, SelectItem, Text } from "@blockr/ui";
 import { errorMessage } from "@blockr/core/util";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
 import { openOverlay } from "../overlay/index.ts";
@@ -57,6 +59,11 @@ export interface Sharing {
   readonly capabilities: Pick<CapabilitiesReply, "visibility" | "sharing" | "user_discovery" | "group_discovery">;
   /** The client of the storage API, with the operations of sharing. */
   readonly client: Pick<StorageClient, "access" | "setAccess" | "share" | "unshare" | "findUsers" | "findGroups">;
+  /**
+   * What the settings call with the failure of a change that ends after they
+   * closed, since they no longer show it.
+   */
+  readonly onFailureAfterClose: (error: unknown) => void;
 }
 
 /**
@@ -100,15 +107,27 @@ function choiceOf(held: AccessReply, restricting: boolean): Choice {
   return held.shares.length > 0 || restricting ? "restricted" : "private";
 }
 
-// A user or a group that the search found, by the id of its row.
+// A user or a group that the search found, as the backend gave it.
 interface Found {
-  readonly id: string;
   readonly principal: Principal;
   readonly name: string;
   readonly group: boolean;
-  // What the row shows after the name: a user's email, or else their
-  // username, and "Group" for a group.
-  readonly note: string | undefined;
+  readonly email?: string;
+  readonly username?: string;
+}
+
+// A row of the search's list: a user or a group that the search found, and
+// whether it holds a share already.
+interface Row extends Found {
+  readonly shared: boolean;
+}
+
+// What a row of the search's list shows after the name: "Already shared" for
+// whoever holds a share, "Group" for a group, and a user's email, or else
+// their username.
+function noteOf(row: Row): string | undefined {
+  if (row.shared) return "Already shared";
+  return row.group ? "Group" : (row.email ?? row.username);
 }
 
 // How long the search waits for the user's pause in typing, as today's does.
@@ -128,6 +147,14 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
   const discovery = capabilities.user_discovery || capabilities.group_discovery;
   const showsShares = capabilities.sharing && held !== undefined && opens;
   const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== undefined && opens : true);
+
+  // The rows of the search's list, which mark whoever holds a share. They
+  // change as the search finds others and as the shares change, so that each
+  // row draws anew then.
+  const rows = useMemo(() => {
+    const sharedWith = new Set(held?.shares.map((share) => share.principal));
+    return search.found.map((found): Row => ({ ...found, shared: sharedWith.has(found.principal) }));
+  }, [search.found, held]);
 
   // Without `sharing`, Private and Restricted are one radio, named by whether
   // the record has shares.
@@ -176,55 +203,56 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
             </RadioGroup>
           ) : null}
           {showsShares ? (
-            <section aria-labelledby={sharesTitle} style={SECTION}>
+            <div style={SECTION}>
               <h3 id={sharesTitle} style={SUBTITLE}>
                 Shared with
               </h3>
-              {shares.length === 0 ? (
-                <Text elementType="p" style={NOTE}>
-                  Not shared with anyone.
-                </Text>
-              ) : (
-                <ul style={LIST}>
-                  {shares.map((share) => (
-                    <li key={share.principal} style={ROW}>
-                      <span style={NAME}>{share.name}</span>
-                      {share.group ? <span style={NOTE}>Group</span> : null}
-                      <Select
-                        aria-label={`What ${share.name} can do`}
-                        value={share.writable ? "edit" : "view"}
-                        isDisabled={pending}
-                        onChange={(picked) => {
-                          const writable = picked === "edit";
-                          if (picked === null || writable === share.writable) return;
-                          change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
-                        }}
-                      >
-                        <SelectItem id="view">Can view</SelectItem>
-                        <SelectItem id="edit">Can edit</SelectItem>
-                      </Select>
-                      <Button
-                        variant="secondary"
-                        aria-label={`Remove ${share.name}`}
-                        isDisabled={pending}
-                        onPress={() => {
-                          if (shown === "restricted") setRestricting(true);
-                          change(() => client.unshare({ owner, key, principal: share.principal }));
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              {/* Tab moves between the controls of a share, and every other
+                  key stays with the control, as in core's inputs of a block,
+                  so that the arrow keys open the list of a select. The shares
+                  are the list's children rather than its items, since React
+                  Aria keeps what it drew for an item until the item changes,
+                  and a share's controls grey out while a change runs. */}
+              <GridList aria-labelledby={sharesTitle} keyboardNavigationBehavior="tab" renderEmptyState={() => "Not shared with anyone."}>
+                {shares.map((share) => (
+                  <GridListItem key={share.principal} id={share.principal} textValue={share.name}>
+                    <span style={NAME}>{share.name}</span>
+                    {share.group ? <span style={NOTE}>Group</span> : null}
+                    <Select
+                      aria-label={`What ${share.name} can do`}
+                      value={share.writable ? "edit" : "view"}
+                      isDisabled={pending}
+                      onChange={(picked) => {
+                        const writable = picked === "edit";
+                        if (picked === null || writable === share.writable) return;
+                        change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
+                      }}
+                    >
+                      <SelectItem id="view">Can view</SelectItem>
+                      <SelectItem id="edit">Can edit</SelectItem>
+                    </Select>
+                    <Button
+                      variant="secondary"
+                      aria-label={`Remove ${share.name}`}
+                      isDisabled={pending}
+                      onPress={() => {
+                        if (shown === "restricted") setRestricting(true);
+                        change(() => client.unshare({ owner, key, principal: share.principal }));
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </GridListItem>
+                ))}
+              </GridList>
+            </div>
           ) : null}
           {showsSearch ? (
             <ComboBox
               label={searchLabel(capabilities)}
               placeholder="Type a name"
-              items={search.found.filter((item) => !shares.some((share) => share.principal === item.principal))}
+              items={rows}
+              disabledKeys={rows.filter((row) => row.shared).map((row) => row.principal)}
               inputValue={search.query}
               onInputChange={search.type}
               value={null}
@@ -236,12 +264,15 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
               allowsEmptyCollection
               renderEmptyState={() => (search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities))}
             >
-              {(item: Found) => (
-                <ComboBoxItem id={item.id} textValue={item.name}>
-                  <Text slot="label">{item.name}</Text>
-                  {item.note === undefined ? null : <Text slot="description">{item.note}</Text>}
-                </ComboBoxItem>
-              )}
+              {(row: Row) => {
+                const note = noteOf(row);
+                return (
+                  <ComboBoxItem id={row.principal} textValue={row.name}>
+                    <Text slot="label">{row.name}</Text>
+                    {note === undefined ? null : <Text slot="description">{note}</Text>}
+                  </ComboBoxItem>
+                );
+              }}
             </ComboBox>
           ) : null}
           {failure === undefined ? null : (
@@ -264,7 +295,9 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
 // change runs, and the hook then reads the access again, whether the change
 // worked or not, so that the dialog shows what the backend holds. The hook
 // reads the access as the dialog opens too, where `visibility` gives it.
-function useAccess({ owner, key, capabilities, client }: Sharing): {
+// Where a read fails, the hook holds no access, so that the dialog shows the
+// failure in place of an access that may have changed.
+function useAccess({ owner, key, capabilities, client, onFailureAfterClose }: Sharing): {
   readonly held: AccessReply | undefined;
   readonly pending: boolean;
   readonly failure: string | undefined;
@@ -279,38 +312,43 @@ function useAccess({ owner, key, capabilities, client }: Sharing): {
   const live = useRef(true);
 
   // Runs the change, where one is given, and then reads the access, where
-  // `visibility` gives it. It resolves with what the backend holds then,
-  // unless the read failed or did not run, and with the change's failure, or
-  // else the read's.
+  // `visibility` gives it.
   const settle = useCallback(
     async (what?: () => Promise<unknown>): Promise<Settled> => {
-      let failed: string | undefined;
+      let changeFailure: Failure | undefined;
       if (what !== undefined) {
         try {
           await what();
         } catch (error) {
-          failed = errorMessage(error);
+          changeFailure = { error };
         }
       }
-      if (!reads) return { failed };
+      if (!reads) return { changeFailure };
       try {
-        return { reply: await client.access({ owner, key }), failed };
+        return { reply: await client.access({ owner, key }), changeFailure };
       } catch (error) {
-        return { failed: failed ?? errorMessage(error) };
+        return { changeFailure, readFailure: { error } };
       }
     },
     [owner, key, reads, client],
   );
 
-  // Shows what settle() resolves with, while the dialog is open.
-  const show = useCallback((settled: Promise<Settled>) => {
-    void settled.then(({ reply, failed }) => {
-      if (!live.current) return;
-      if (reply !== undefined) setHeld(reply);
-      setFailure(failed);
-      setPending(false);
-    });
-  }, []);
+  // Shows what settle() resolves with, while the dialog is open. Once the
+  // dialog has closed, the failure of a change goes to the plugin.
+  const show = useCallback(
+    (settled: Promise<Settled>) => {
+      void settled.then(({ reply, changeFailure, readFailure }) => {
+        if (!live.current) {
+          if (changeFailure !== undefined) onFailureAfterClose(changeFailure.error);
+          return;
+        }
+        setHeld(reply);
+        setFailure(failureMessage(key, changeFailure, readFailure));
+        setPending(false);
+      });
+    },
+    [key, onFailureAfterClose],
+  );
 
   useEffect(() => {
     live.current = true;
@@ -333,10 +371,27 @@ function useAccess({ owner, key, capabilities, client }: Sharing): {
 }
 
 // What a change and the read after it give: the access that the backend
-// holds, unless the read failed or did not run, and the failure's message.
+// holds, unless the read failed or did not run, and why the change or the read
+// failed.
 interface Settled {
   readonly reply?: AccessReply;
-  readonly failed: string | undefined;
+  readonly changeFailure?: Failure;
+  readonly readFailure?: Failure;
+}
+
+// Why a call of the client failed, as it rejected.
+interface Failure {
+  readonly error: unknown;
+}
+
+// What the dialog says of a change that failed, and of a read that failed
+// after it, or as the dialog opened.
+function failureMessage(key: Key, changeFailure: Failure | undefined, readFailure: Failure | undefined): string | undefined {
+  const said = [
+    ...(changeFailure === undefined ? [] : [errorMessage(changeFailure.error)]),
+    ...(readFailure === undefined ? [] : [`The settings could not read who can open ${key}. ${errorMessage(readFailure.error)}`]),
+  ];
+  return said.length === 0 ? undefined : said.join(" ");
 }
 
 // The search of users and groups: what the user typed, what the search found
@@ -369,10 +424,7 @@ function useSearch({ capabilities, client }: Sharing): {
   const find = useCallback(
     async (start: string): Promise<Found[]> => {
       const [foundUsers, foundGroups] = await Promise.all([users ? client.findUsers({ query: start }) : undefined, groups ? client.findGroups({ query: start }) : undefined]);
-      return [
-        ...(foundUsers?.users ?? []).map((user) => ({ id: `user:${user.principal}`, principal: user.principal, name: user.name, group: false, note: user.email ?? user.username })),
-        ...(foundGroups?.groups ?? []).map((group) => ({ id: `group:${group.principal}`, principal: group.principal, name: group.name, group: true, note: "Group" })),
-      ];
+      return [...(foundUsers?.users ?? []).map((user) => ({ ...user, group: false })), ...(foundGroups?.groups ?? []).map((group) => ({ ...group, group: true }))];
     },
     [users, groups, client],
   );
@@ -415,7 +467,7 @@ function useSearch({ capabilities, client }: Sharing): {
   // empty field.
   const take = useCallback(
     (id: ItemId | null): Found | undefined => {
-      const item = found.find((row) => row.id === id);
+      const item = found.find((each) => each.principal === id);
       if (item === undefined) return undefined;
       searches.current += 1;
       clearTimeout(timer.current);
@@ -444,17 +496,15 @@ function nothingFound({ user_discovery: users, group_discovery: groups }: Sharin
 
 // The title, without the margin of a heading, in the size and the weight of
 // the title of blockr.ui's AlertDialog, as the key chooser has it, the parts of
-// the dialog one below the other, a part's own title, the list of shares, a
-// share's row, with its name taking the room that the select and Remove leave,
-// the muted text of a mark or a note, the failure's message in the colour of
-// an error, and the buttons, in a row at the end of the dialog.
+// the dialog one below the other, a part's own title, a share's name, which
+// takes the room that the select and Remove leave, the muted text of a
+// group's mark, the failure's message in the colour of an error, and the
+// buttons, in a row at the end of the dialog.
 const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
 const BODY = { display: "flex", flexDirection: "column", gap: "1rem" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" } as const;
 const SUBTITLE = { margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
-const LIST = { display: "flex", flexDirection: "column", gap: "0.5rem", margin: 0, padding: 0, listStyle: "none" } as const;
-const ROW = { display: "flex", alignItems: "center", gap: "0.5rem" } as const;
-const NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.875rem" } as const;
-const NOTE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-muted-foreground)" } as const;
+const NAME = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+const NOTE = { color: "var(--bk-color-muted-foreground)" } as const;
 const FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" } as const;
 const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;

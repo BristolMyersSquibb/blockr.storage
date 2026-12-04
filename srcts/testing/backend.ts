@@ -6,7 +6,7 @@
 // A test replaces one of its methods to make an operation fail.
 
 import { StorageError } from "../client/index.ts";
-import type { Access, CapabilitiesReply, Empty, FindGroupsReply, FindUsersReply, Owner, Principal, StorageClient, Time, UserReply } from "../client/index.ts";
+import type { Access, AccessReply, CapabilitiesReply, Empty, FindGroupsReply, FindUsersReply, Owner, StorageClient, Time, UserReply } from "../client/index.ts";
 
 /** A version that the backend keeps, with the text of its board. */
 export interface StoredVersion {
@@ -18,17 +18,11 @@ export interface StoredVersion {
   readonly board: string;
 }
 
-/** A user or a group that a record is shared with, as the backend keeps it. */
-export interface StoredShare {
-  /** The user or the group. */
-  readonly principal: Principal;
-  /** The name of the user or the group. */
-  readonly name: string;
-  /** Whether the principal is a group. */
-  readonly group: boolean;
-  /** Whether the user or the group's members may add versions to the record. */
-  writable: boolean;
-}
+/**
+ * A user or a group that a record is shared with, as `access` gives it, which
+ * the backend keeps as it is.
+ */
+export type StoredShare = AccessReply["shares"][number];
 
 /** A record that the backend keeps. */
 export interface StoredRecord {

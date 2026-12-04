@@ -4,11 +4,12 @@
 // shares, each with "Can view" or "Can edit" and Remove, and offers a search
 // that shares the record with the user or the group picked. It changes the
 // record through a stub of the client, a backend in memory, and shows what the
-// backend holds after each change.
+// backend holds after each change. A change that fails after the user closed
+// the dialog goes to the plugin.
 
 import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
-import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabels, picked, pointerPress, press, selectShows, step, type } from "@blockr/ui/stubs";
+import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabels, picked, pointerPress, press, rows, selectShows, step, type } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
 import type { Access, FindUsersReply, StorageClient } from "../client/index.ts";
 import { KNOWN_GROUPS, KNOWN_USERS, memoryBackend, USER } from "../testing/index.ts";
@@ -76,12 +77,22 @@ function logged(client: StorageClient, calls: string[]): StorageClient {
 // Opens the settings of the record that the backend keeps, with the
 // capabilities given, and waits until they show what the backend holds. It
 // gives the record as the backend keeps it, the operations that the settings
-// sent, and the promise that the settings resolve once they close.
+// sent, the failures that they handed to the plugin after they closed, and
+// the promise that the settings resolve once they close.
 // A client other than the backend's own replaces some of its operations.
 async function opened(record = salesReview(), capabilities = ALL, replace: Partial<StorageClient> = {}) {
   const backend = memoryBackend(USER, SAVED, [record], capabilities);
   const calls: string[] = [];
-  const sharing: Sharing = { owner: record.owner, key: record.key, capabilities, client: logged({ ...backend.client, ...replace }, calls) };
+  const lost: unknown[] = [];
+  const sharing: Sharing = {
+    owner: record.owner,
+    key: record.key,
+    capabilities,
+    client: logged({ ...backend.client, ...replace }, calls),
+    onFailureAfterClose: (error) => {
+      lost.push(error);
+    },
+  };
   const abort = new AbortController();
   aborts.push(abort);
   let closed: Promise<void> = Promise.resolve();
@@ -89,7 +100,7 @@ async function opened(record = salesReview(), capabilities = ALL, replace: Parti
     closed = openSharing(sharing, abort.signal);
   });
   await settle();
-  return { record, calls, closed, abort };
+  return { record, calls, lost, closed, abort };
 }
 
 const shown = (): Element | null => document.querySelector('[role="dialog"]');
@@ -109,11 +120,14 @@ async function pick(label: string): Promise<void> {
   await settle();
 }
 
+// The texts of a share's row: its name, and "Group" for a group.
+const shareTexts = (row: Element): string[] => [...row.querySelectorAll('[role="gridcell"] > span')].map((span) => span.textContent.trim());
+
 // The shares that the settings list, each as its name, with ", Group" after a
 // group, and what its select shows, as "John Smith: Can edit".
 function shares(): string[] {
-  return [...openDialog().querySelectorAll("li")].map((row) => {
-    const texts = [...row.querySelectorAll(":scope > span")].map((span) => span.textContent.trim());
+  return rows(openDialog()).map((row) => {
+    const texts = shareTexts(row);
     const select = row.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]');
     return `${texts.join(", ")}: ${select === null ? "" : selectShows(select)}`;
   });
@@ -121,16 +135,18 @@ function shares(): string[] {
 
 // The select of the share with the name given, which says what it can do.
 function canDo(name: string): HTMLButtonElement {
-  const row = [...openDialog().querySelectorAll("li")].find((li) => li.querySelector(":scope > span")?.textContent === name);
+  const row = rows(openDialog()).find((each) => shareTexts(each)[0] === name);
   const select = row?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]');
   if (select === undefined || select === null) throw new Error(`The settings list no share with ${name}.`);
   expect(select.getAttribute("aria-label")).toBe(`What ${name} can do`);
   return select;
 }
 
-// What the settings say where the record has no shares, or null.
-const noShares = (): string | null =>
-  [...openDialog().querySelectorAll("p")].find((p) => p.textContent === "Not shared with anyone.")?.textContent ?? null;
+// What the list of shares says where the record has no shares, or null.
+function noShares(): string | null {
+  const list = openDialog().querySelector('[role="grid"]');
+  return list === null || rows(list).length > 0 ? null : list.textContent;
+}
 
 // The failure's message that the settings show, or null.
 const failure = (): string | null => openDialog().querySelector('[role="alert"]')?.textContent ?? null;
@@ -316,12 +332,43 @@ describe("the sharing settings", () => {
     expect(note(field, "Journal club")).toBe("Group");
   });
 
-  test("leave out of the search whoever the record is shared with already", async () => {
-    await opened(salesReview("acl", [JOHN]));
+  test("grey out in the search whoever the record is shared with already, as Already shared, which keeps their share", async () => {
+    const { record, calls } = await opened(salesReview("acl", [JOHN]));
 
     const field = await typed("jo");
 
-    expect(optionLabels(field)).toEqual(["Johanna Berg", "Journal club"]);
+    expect(optionLabels(field)).toEqual(["John Smith", "Johanna Berg", "Journal club"]);
+    expect(optionFromLabel(field, "John Smith").getAttribute("aria-disabled")).toBe("true");
+    expect(optionFromLabel(field, "Johanna Berg").hasAttribute("aria-disabled")).toBe(false);
+    expect(note(field, "John Smith")).toBe("Already shared");
+
+    await pointerPress(optionFromLabel(field, "John Smith"));
+    await settle();
+
+    expect(record.shares).toEqual([JOHN]);
+    expect(calls).toEqual(["access", "findUsers", "findGroups"]);
+  });
+
+  test("list whoever the search found though each holds a share, rather than say that it found nobody", async () => {
+    await opened(salesReview("acl", [JOHN]));
+
+    const field = await typed("john");
+
+    expect(optionLabels(field)).toEqual(["John Smith"]);
+    expect(listNote(field)).toBeNull();
+  });
+
+  test("mark a user in the search anew as the user removes their share", async () => {
+    await opened(salesReview("acl", [JOHN, ANALYSTS]));
+    let field = await typed("john");
+    expect(note(field, "John Smith")).toBe("Already shared");
+
+    await pointerPress(button("Remove John Smith"));
+    await settle();
+    field = await typed("jo");
+
+    expect(note(field, "John Smith")).toBe("john@example.com");
+    expect(optionFromLabel(field, "John Smith").hasAttribute("aria-disabled")).toBe(false);
   });
 
   test("say where the search finds nobody", async () => {
@@ -436,17 +483,105 @@ describe("the sharing settings", () => {
     expect(failure()).toBeNull();
   });
 
-  test("show the failure's message where the access does not read, with no radios", async () => {
+  test("show why the access does not read as they open, with no radios", async () => {
     const backend = memoryBackend(USER, SAVED, [], ALL);
     aborts.push(new AbortController());
     await step(() => {
-      void openSharing({ owner: "jane", key: "sales-review", capabilities: ALL, client: backend.client }, aborts.at(-1)?.signal);
+      void openSharing({ owner: "jane", key: "sales-review", capabilities: ALL, client: backend.client, onFailureAfterClose: () => undefined }, aborts.at(-1)?.signal);
     });
     await settle();
 
-    expect(failure()).toBe("No workflow jane/sales-review exists.");
+    expect(failure()).toBe("The settings could not read who can open sales-review. No workflow jane/sales-review exists.");
     expect(radios()).toEqual([]);
     expect(hasSearch()).toBe(false);
+  });
+
+  // The access that reads as the settings open, and then fails to.
+  function readsOnce(record: StoredRecord): Pick<StorageClient, "access"> {
+    const twin = memoryBackend(USER, SAVED, [record], ALL);
+    let reads = 0;
+    return {
+      access: (args) => {
+        reads += 1;
+        return reads === 1 ? twin.client.access(args) : Promise.reject(new StorageError("failed", "The storage service replied to access with the status 502."));
+      },
+    };
+  }
+
+  test("show why the access does not read after a change in place of the radios, the shares and the search, rather than the access before it", async () => {
+    const record = salesReview("acl", [JOHN]);
+    await opened(record, ALL, readsOnce(record));
+
+    await pick("Public");
+
+    expect(record.access).toBe("all");
+    expect(failure()).toBe("The settings could not read who can open sales-review. The storage service replied to access with the status 502.");
+    expect(radios()).toEqual([]);
+    expect(shares()).toEqual([]);
+    expect(hasSearch()).toBe(false);
+  });
+
+  test("show why both the change and the read after it failed", async () => {
+    const record = salesReview("logged_in", [JOHN]);
+    await opened(record, ALL, {
+      ...readsOnce(record),
+      unshare: () => Promise.reject(new StorageError("forbidden", "You may not remove the shares of jane/sales-review.")),
+    });
+
+    await pick("Private");
+
+    expect(record).toMatchObject({ access: "acl", shares: [JOHN] });
+    expect(failure()).toBe(
+      "You may not remove the shares of jane/sales-review. The settings could not read who can open sales-review. The storage service replied to access with the status 502.",
+    );
+    expect(radios()).toEqual([]);
+  });
+
+  test("hand the plugin a change that fails after the user closed them", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const { lost, closed } = await opened(salesReview("all", [JOHN]), ALL, {
+      setAccess: () =>
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+    });
+    await pick("Private");
+
+    await pointerPress(button("Close"));
+    await expect(closed).resolves.toBeUndefined();
+    const refused = new StorageError("forbidden", "You may not change who may open jane/sales-review.");
+    await step(() => {
+      refuse(refused);
+    });
+    await settle();
+
+    expect(shown()).toBeNull();
+    expect(lost).toEqual([refused]);
+  });
+
+  test("hand the plugin nothing where a change works after the user closed them, though the read after it fails", async () => {
+    const record = salesReview("all");
+    let allow: () => void = () => undefined;
+    const { lost } = await opened(record, ALL, {
+      ...readsOnce(record),
+      setAccess: () =>
+        new Promise((resolve) => {
+          allow = () => {
+            record.access = "acl";
+            resolve({});
+          };
+        }),
+    });
+    await pick("Private");
+
+    await pointerPress(button("Close"));
+    await step(() => {
+      allow();
+    });
+    await settle();
+
+    expect(record.access).toBe("acl");
+    expect(lost).toEqual([]);
   });
 
   test("close on Close and on Escape, and as the signal aborts", async () => {
