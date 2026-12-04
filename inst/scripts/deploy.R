@@ -3,7 +3,12 @@
 # Connect installs the same.
 # It deploys the app under the name given, and lets every user who signs in
 # open it.
-# It needs the packages connectapi, pak, rsconnect and withr, and the
+# The app sets the blockr option `pins_backend` to "connect", without which R
+# refuses to start on Connect, so that R serves the storage API on each
+# visitor's own key.
+# R gets that key through the app's Visitor API Key integration, which the
+# app's owner associates with the app on Connect.
+# The script needs the packages connectapi, pak, rsconnect and withr, and the
 # environment variables CONNECT_SERVER and CONNECT_API_KEY, which
 # `connectapi::connect()` reads.
 
@@ -16,8 +21,12 @@ deploy_to_connect <- function(app, name, pkgs) {
 
   dir <- withr::local_tempdir()
 
-  file.copy(
-    system.file("scripts", app, package = "blockr.storage"),
+  writeLines(
+    c(
+      "options(blockr.pins_backend = \"connect\")",
+      "",
+      readLines(system.file("scripts", app, package = "blockr.storage"))
+    ),
     file.path(dir, "app.R")
   )
 
