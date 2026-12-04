@@ -952,32 +952,21 @@ test_that("add_version saves nothing if Connect refuses the title", {
 # A deploy that fails, built from the recorded save, since R writes no bundle
 # that Connect fails to deploy.
 test_that("add_version sets the title back if its deploy fails", {
-
-  recorded <- add_version_calls()
-  item <- recorded[[1L]]$reply[[1L]]
-  bundle <- recorded[[3L]]$reply$id
-
-  calls <- change_reply(recorded, length(recorded), function(x) {
-    x$code <- 1L
-    x$error <- "The bundle holds no index.html."
-    x
-  })
-
-  calls <- c(
-    calls,
-    list(
-      built_call(
-        "DELETE",
-        paste0("/__api__/v1/content/", item$guid, "/bundles/", bundle),
-        status = 204L
-      ),
-      built_call(
-        "PATCH",
-        paste0("/__api__/v1/content/", item$guid),
-        utils::modifyList(recorded[[2L]]$reply, list(title = item$title)),
-        body = list(title = "Sales review")
-      )
+  expect_storage_failure(
+    replay_connect_calls(failed_deploy_calls(), add_renamed),
+    "failed",
+    paste(
+      "Posit Connect failed to deploy the version of the workflow",
+      "sales-review: The bundle holds no index.html."
     )
+  )
+})
+
+test_that("add_version says if Connect keeps the title of a failed deploy", {
+
+  calls <- failed_deploy_calls(
+    503L,
+    list(code = 0L, error = "Service Unavailable", payload = NULL)
   )
 
   expect_storage_failure(
@@ -985,7 +974,9 @@ test_that("add_version sets the title back if its deploy fails", {
     "failed",
     paste(
       "Posit Connect failed to deploy the version of the workflow",
-      "sales-review: The bundle holds no index.html."
+      "sales-review: The bundle holds no index.html. The workflow keeps the",
+      "title \"Sales review, second draft\" on Posit Connect until its next",
+      "save."
     )
   )
 })

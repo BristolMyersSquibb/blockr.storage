@@ -351,7 +351,7 @@ connect_create_record <- function(api_key, key, name, text, tag) {
       connect_deploy(api_key, guid, key, name, text)
     },
     error = function(e) {
-      connect_undo(
+      connect_attempt(
         httr2::req_method(
           connect_request("v1", "content", guid, key = api_key),
           "DELETE"
@@ -369,6 +369,7 @@ connect_create_record <- function(api_key, key, name, text, tag) {
 # sets the title before it deploys a bundle.
 # If the version's deploy fails, R sets the title back, so that the title stays
 # that of the board in the record's latest version.
+# If Connect does not take the title back, the failure of the save says so.
 connect_add_version <- function(api_key, owner, key, name, text) {
 
   item <- connect_find_record(api_key, owner, key)
@@ -386,9 +387,15 @@ connect_add_version <- function(api_key, owner, key, name, text) {
   bundle <- tryCatch(
     connect_deploy(api_key, guid, key, name, text),
     error = function(e) {
-      if (renamed) {
-        connect_undo(
-          connect_update_request(api_key, guid, list(title = item[["title"]]))
+      kept <- renamed && !connect_attempt(
+        connect_update_request(api_key, guid, list(title = item[["title"]]))
+      )
+      # The message may end without a period, as Connect's answer may.
+      if (kept) {
+        e$message <- paste0(
+          sub("\\.?$", ".", e$message),
+          " The workflow keeps the title \"", title, "\" on Posit Connect ",
+          "until its next save."
         )
       }
       stop(e)
@@ -464,7 +471,7 @@ connect_deploy <- function(api_key, guid, key, name, text) {
 
   if (!identical(done[["code"]], 0L)) {
 
-    connect_undo(
+    connect_attempt(
       httr2::req_method(
         connect_request(
           "v1", "content", guid, "bundles", bundle[["id"]],
@@ -514,11 +521,13 @@ connect_task <- function(api_key, id, what) {
   }
 }
 
-# Makes the request `req`, as R undoes what a failed save left, whatever
-# Connect answers, so that the failure of the save is the one that the
-# operation reports.
-connect_undo <- function(req) {
-  tryCatch(httr2::req_perform(req), error = function(e) NULL)
+# Makes the request `req`, which undoes what a failed save left, and gives
+# whether Connect took it.
+# A failure of the request does not end the operation, so that the operation
+# reports the failure of the save.
+connect_attempt <- function(req) {
+  resp <- tryCatch(httr2::req_perform(req), error = function(e) NULL)
+  not_null(resp) && httr2::resp_status(resp) < 300L
 }
 
 # Deletes a version of the record, but for the bundle that its content item
