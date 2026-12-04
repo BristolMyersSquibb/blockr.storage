@@ -24,13 +24,13 @@
 // Where the request fails, core tells the user why, and the plugin sends the
 // request again as the next board opens.
 //
-// The plugin has no backend if the backend speaks another version of the
-// storage API than the client, or if a service refuses the user with
-// unauthorized, since nobody is signed in to it. Its controls then save and
-// open files, as core's own Save and Open do, and a status says why no records
-// show (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
-// While the service refuses the user, the plugin asks again as the user comes
-// back to the page, as after signing in in another tab.
+// The plugin does not use a backend that speaks another version of the
+// storage API than the client, or that refuses the user with unauthorized as
+// the plugin starts. Either is a fault of the deployment, so the plugin does
+// not save and open files in the backend's place
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
+// It tells the user why, lists no records and greys out Save, as if the
+// request had failed. It sends the request again as the next board opens.
 //
 // The plugin saves or opens one board at a time. A board that opens without
 // the plugin's call, as where another plugin calls core.store.open(), holds no
@@ -43,14 +43,14 @@
 // Core withdraws them all as the next board opens.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
-import { asError, download, errorMessage, fileName, pickFile } from "@blockr/core/util";
+import { asError, download, errorMessage } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
-import type { Actions, Listed, ListedVersion, Missing, OpenVersion } from "./controls.ts";
+import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
 import { withoutRecord } from "./url.ts";
 import { otherApi, recordLabel } from "./labels.ts";
 
@@ -71,10 +71,8 @@ export interface RecordStorageOptions {
    */
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
   /**
-   * The page's window, the page's unless given: "New in a new tab" and "Sign
-   * in" open a tab in it, Save and Download download a file through its
-   * document, and Open asks for a file there. Its focus tells the plugin that
-   * the user came back to the page.
+   * The page's window, in which "New in a new tab" opens a tab, and through
+   * whose document Download downloads a file, the page's unless given.
    */
   readonly window?: Window;
   /** The time now, as the clock gives it unless given. */
@@ -113,10 +111,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Whether the board that opens next is one that the plugin opens itself.
   let opening = false;
 
-  // The request backend, from when the plugin sends it until it fails, and
-  // the count of the board that it was sent for, so that a request that fails
-  // goes out again as the next board opens, rather than again for the same
-  // board.
+  // The request backend, from when the plugin sends it until it fails or the
+  // plugin does not use the backend that R named, and the count of the board
+  // that it was sent for. So the request goes out again as the next board
+  // opens, rather than again for the same board.
   let asked: Promise<void> | undefined;
   let askedFor = 0;
   let backend: Backend | undefined;
@@ -124,12 +122,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let capabilities: CapabilitiesReply | undefined;
   let user: UserReply | undefined;
   // Whether the backend has answered the capabilities and the user that the
-  // plugin asks for as it starts, and whether the plugin is asking them, as
-  // the user comes back to the page.
+  // plugin asks for as it starts, and the plugin uses it.
   let reached = false;
-  let reaching = false;
-  // What the plugin misses, if it has no backend although R named one.
-  let missing: Missing | undefined;
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
   // counts.
@@ -194,34 +188,25 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     reach(client);
   }
 
-  // Asks the backend's capabilities and user, as the plugin starts and as the
-  // user comes back to the page while the service refuses the user, and lists
+  // Asks the backend's capabilities and user as the plugin starts, and lists
   // the records once both replies have come.
-  // The plugin has no backend if the backend speaks another version of
-  // the storage API than the client, which a notification says, or if the
-  // service refuses the user with unauthorized, which the controls say instead.
-  // If either call fails otherwise, the plugin tells the user why, and lists
-  // the records still.
+  // If the backend speaks another version of the storage API than the client,
+  // or refuses the user with unauthorized, the plugin does not use it. If
+  // either call fails otherwise, the plugin tells the user why, and lists the
+  // records still.
   function reach(made: StorageClient): void {
-    reaching = true;
-    void Promise.allSettled([made.capabilities(), made.user()]).then(([asked, who]) => {
-      reaching = false;
-      reached = true;
-      if (asked.status === "fulfilled" && asked.value.api !== API_VERSION) {
-        reachNone({ missing: "api", api: asked.value.api });
-        notice("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(asked.value.api) });
-        notice("user");
+    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
+        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
         return;
       }
       if (who.status === "rejected" && unauthorized(who.reason)) {
-        reachNone({ missing: "sign_in", signIn: who.reason.signIn });
-        notice("capabilities", asked.status === "rejected" && !unauthorized(asked.reason) ? failure(asked.reason) : undefined);
-        notice("user");
+        refuse("user", failure(who.reason));
         return;
       }
-      missing = undefined;
-      capabilities = asked.status === "fulfilled" ? asked.value : undefined;
-      notice("capabilities", asked.status === "rejected" ? failure(asked.reason) : undefined);
+      reached = true;
+      capabilities = capable.status === "fulfilled" ? capable.value : undefined;
+      notice("capabilities", capable.status === "rejected" ? failure(capable.reason) : undefined);
       if (who.status === "fulfilled") user = who.value;
       notice("user", who.status === "rejected" ? failure(who.reason) : undefined);
       emit();
@@ -229,26 +214,15 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     });
   }
 
-  // Holds that the plugin has no backend, with what it misses, so that it does
-  // not show a user or records. It drops the capabilities too, since a
-  // service answers them for the user who calls.
-  function reachNone(why: Missing): void {
-    missing = why;
-    capabilities = undefined;
-    user = undefined;
-    records = undefined;
-    listings += 1;
-    emit();
-  }
-
-  // While the service refuses the user, the plugin asks the backend again as
-  // the user comes back to the page, as after signing in in the tab that "Sign
-  // in" opened, so that the records and the controls come back without a
-  // reload. The window's focus and the page's turning visible each tell it.
-  function comeBack(): void {
-    if (missing?.missing !== "sign_in" || client === undefined || reaching) return;
-    if (page().document.visibilityState === "hidden") return;
-    reach(client);
+  // Drops the client of a backend that the plugin does not use, and tells the
+  // user why. The plugin then lists no records, and Save stays greyed out, as
+  // if the request backend had failed. The request goes out again as the next
+  // board opens, so the plugin tells the user again after core has withdrawn
+  // the notification.
+  function refuse(doing: Doing, why: Raised): void {
+    client = undefined;
+    asked = undefined;
+    notice(doing, why);
   }
 
   // Lists the records, as the plugin starts and after each save of its own.
@@ -330,17 +304,14 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // new, by the board's text, which catches an edit that an undo took back.
   // A board that no record holds asks for a key, and so does Save where the
   // user may only open the record, or where the record no longer exists.
-  // If the plugin has no backend, or the backend saves nothing, Save
-  // downloads the board's file instead, whichever record is open.
+  // Save does nothing before the backend has answered as the plugin starts,
+  // or if the backend saves nothing. Its control is greyed out then, but its
+  // shortcut may still run it.
   async function save(): Promise<void> {
-    if (missing !== undefined || capabilities?.saving === false) {
-      saveFile();
-      return;
-    }
     const at = core;
     const made = client;
     const record = open;
-    if (at === undefined || made === undefined || !reached || busy !== undefined || choosing) return;
+    if (at === undefined || made === undefined || !reached || capabilities?.saving === false || busy !== undefined || choosing) return;
     notice("save");
     if (record === undefined) {
       await chooseFor(made, at.store.board().name);
@@ -396,7 +367,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function saveAs(): Promise<void> {
     const made = client;
     const record = open;
-    if (made === undefined || record === undefined || missing !== undefined || capabilities?.saving === false || busy !== undefined || choosing) return;
+    if (made === undefined || record === undefined || capabilities?.saving === false || busy !== undefined || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -472,7 +443,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function openRecord(owner: Owner, key: Key, version?: Version): Promise<void> {
     const at = core;
     const made = client;
-    if (at === undefined || made === undefined || missing !== undefined || busy !== undefined || choosing) return;
+    if (at === undefined || made === undefined || busy !== undefined || choosing) return;
     busy = "opening";
     emit();
     try {
@@ -525,67 +496,12 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
-  // "New in a new tab" opens the app's URL without a record in a new tab.
-  function newTab(): Promise<void> {
-    return openTab(withoutRecord(page().location.href));
-  }
-
-  // Save, if the plugin does not save a record: it has the browser download
-  // the board's file, as core's Save does, named by the board's id and the
-  // time.
-  // If the store cannot write the board's text, or the browser cannot start
-  // the download, no file downloads, and the plugin tells the user why through
-  // an error of the code board_save_failed, as core's Save does, and logs it.
-  function saveFile(): void {
-    const at = core;
-    if (at === undefined || busy !== undefined) return;
-    notice("save");
-    try {
-      download(at.store.save(), fileName(at.store.board(), now()), page().document);
-    } catch (error) {
-      const failed = asError(error);
-      at.log("blockr.storage").error(failed);
-      notice("save", { severity: "error", code: "board_save_failed", message: failed.message });
-    }
-  }
-
-  // Open, if the plugin has no backend: it asks the user for a file, and
-  // opens the board that the file holds, as core's Open does. It asks before
-  // it awaits anything, since a browser shows its file picker only within the
-  // user's click. Nothing opens if the user does not pick a file.
-  // If the file cannot be read, the plugin tells the user why through an error
-  // of the code board_open_failed, and logs it. If the store refuses the
-  // board, as it refuses a file of today's stack, core tells the user why.
-  async function openFile(): Promise<void> {
-    const at = core;
-    if (at === undefined || busy !== undefined) return;
-    const picked = pickFile(page().document);
-    notice("open");
-    let text: string | null;
-    try {
-      text = await picked;
-    } catch (error) {
-      const failed = asError(error);
-      at.log("blockr.storage").error(failed);
-      notice("open", { severity: "error", code: "board_open_failed", message: failed.message });
-      return;
-    }
-    if (text === null) return;
-    busy = "opening";
-    emit();
-    try {
-      if (await openBoard(current(), text)) drop();
-    } finally {
-      busy = undefined;
-      emit();
-    }
-  }
-
-  // Opens the URL in a new tab, as "New in a new tab" and "Sign in" do. It
+  // "New in a new tab" opens the app's URL without a record in a new tab. It
   // opens the tab before it awaits anything, since a browser opens a tab only
   // within the user's click.
-  function openTab(url: string): Promise<void> {
-    page().open(url, "_blank", "noopener");
+  function newTab(): Promise<void> {
+    const win = page();
+    win.open(withoutRecord(win.location.href), "_blank", "noopener");
     return Promise.resolve();
   }
 
@@ -617,8 +533,6 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     open: openRecord,
     newBoard,
     newTab,
-    openFile,
-    signIn: openTab,
   };
 
   return {
@@ -628,7 +542,6 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
           {
             lock: at.lock.load,
             ready: reached,
-            missing,
             busy,
             user,
             signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -666,9 +579,6 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       boards += 1;
       if (!opening) drop();
       ask(at, id, boards);
-      const win = page();
-      win.addEventListener("focus", comeBack, { signal: aborts });
-      win.document.addEventListener("visibilitychange", comeBack, { signal: aborts });
       return undefined;
     },
   };

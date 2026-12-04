@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, download, errorMessage as errorMessage2, fileName, pickFile } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage2 } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -349,7 +349,6 @@ function two(n) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
-  if (view.missing !== void 0) return withoutBackend(view, view.missing, actions);
   const avatar = avatarOf(view);
   return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
 }
@@ -373,13 +372,10 @@ function workflows(view, actions) {
     label,
     items: [
       ...records,
-      newWorkflow(view, actions),
+      { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab }
     ]
   };
-}
-function newWorkflow(view, actions) {
-  return { kind: "button", id: "new", label: "New workflow", disabled: view.busy !== void 0, run: actions.newBoard };
 }
 function saveStatus(view) {
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
@@ -388,51 +384,23 @@ function saveStatus(view) {
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
 function saveMenu(view, actions) {
-  const blocked = !view.ready || view.busy !== void 0;
+  const blocked = !view.ready || !view.saving || view.busy !== void 0;
   const { open } = view;
-  const items = [];
-  if (!view.saving) {
-    items.push(saveFile(view, actions));
-  } else if (open === void 0) {
-    items.push({ kind: "button", id: "save", label: "Save\u2026", shortcut: "Mod+S", disabled: blocked, run: actions.save });
-  } else {
-    items.push(
-      { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
-      { kind: "button", id: "save-as", label: "Save as new workflow\u2026", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs }
-    );
+  if (open === void 0) {
+    return {
+      kind: "menu",
+      id: "save-menu",
+      label: "Save",
+      items: [{ kind: "button", id: "save", label: "Save\u2026", shortcut: "Mod+S", disabled: blocked, run: actions.save }]
+    };
   }
-  if (open !== void 0) {
-    items.push({ kind: "button", id: "download", label: "Download", run: actions.download });
-    if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
-  }
-  return { kind: "menu", id: "save-menu", label: "Save", items };
-}
-function saveFile(view, actions) {
-  return {
-    kind: "button",
-    id: "save",
-    label: "Save",
-    tooltip: "Download the workflow as a file",
-    shortcut: "Mod+S",
-    disabled: view.busy !== void 0,
-    run: actions.save
-  };
-}
-function withoutBackend(view, missing, actions) {
-  const opens = view.busy !== void 0;
-  const controls = view.lock ? [] : [
-    newWorkflow(view, actions),
-    { kind: "button", id: "open", label: "Open", tooltip: "Open a workflow from a file", disabled: opens, run: actions.openFile }
+  const items = [
+    { kind: "button", id: "save", label: "Save", shortcut: "Mod+S", disabled: blocked, run: actions.save },
+    { kind: "button", id: "save-as", label: "Save as new workflow\u2026", shortcut: "Mod+Shift+S", disabled: blocked, run: actions.saveAs },
+    { kind: "button", id: "download", label: "Download", run: actions.download }
   ];
-  controls.push(saveFile(view, actions));
-  if (missing.missing === "api") {
-    controls.push({ kind: "status", id: "status", text: "Storage unavailable", tooltip: otherApi(missing.api) });
-    return controls;
-  }
-  controls.push({ kind: "status", id: "status", text: "Not signed in", tooltip: "Sign in to the storage service to open and save workflows." });
-  const url = missing.signIn;
-  if (url !== void 0) controls.push({ kind: "button", id: "sign-in", label: "Sign in", run: () => actions.signIn(url) });
-  return controls;
+  if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 function versionHistory(open, view, actions) {
   const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
@@ -490,8 +458,6 @@ function recordStorage(options = {}) {
   let capabilities;
   let user;
   let reached = false;
-  let reaching = false;
-  let missing;
   let records;
   let listings = 0;
   let versions;
@@ -533,43 +499,28 @@ function recordStorage(options = {}) {
     reach(client);
   }
   function reach(made) {
-    reaching = true;
-    void Promise.allSettled([made.capabilities(), made.user()]).then(([asked2, who]) => {
-      reaching = false;
-      reached = true;
-      if (asked2.status === "fulfilled" && asked2.value.api !== API_VERSION) {
-        reachNone({ missing: "api", api: asked2.value.api });
-        notice("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(asked2.value.api) });
-        notice("user");
+    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
+        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
         return;
       }
       if (who.status === "rejected" && unauthorized(who.reason)) {
-        reachNone({ missing: "sign_in", signIn: who.reason.signIn });
-        notice("capabilities", asked2.status === "rejected" && !unauthorized(asked2.reason) ? failure2(asked2.reason) : void 0);
-        notice("user");
+        refuse("user", failure2(who.reason));
         return;
       }
-      missing = void 0;
-      capabilities = asked2.status === "fulfilled" ? asked2.value : void 0;
-      notice("capabilities", asked2.status === "rejected" ? failure2(asked2.reason) : void 0);
+      reached = true;
+      capabilities = capable.status === "fulfilled" ? capable.value : void 0;
+      notice("capabilities", capable.status === "rejected" ? failure2(capable.reason) : void 0);
       if (who.status === "fulfilled") user = who.value;
       notice("user", who.status === "rejected" ? failure2(who.reason) : void 0);
       emit();
       listRecords(made);
     });
   }
-  function reachNone(why) {
-    missing = why;
-    capabilities = void 0;
-    user = void 0;
-    records = void 0;
-    listings += 1;
-    emit();
-  }
-  function comeBack() {
-    if (missing?.missing !== "sign_in" || client === void 0 || reaching) return;
-    if (page().document.visibilityState === "hidden") return;
-    reach(client);
+  function refuse(doing, why) {
+    client = void 0;
+    asked = void 0;
+    notice(doing, why);
   }
   function listRecords(made) {
     const call = ++listings;
@@ -628,14 +579,10 @@ function recordStorage(options = {}) {
     return recordLabel(record, user?.owner);
   }
   async function save() {
-    if (missing !== void 0 || capabilities?.saving === false) {
-      saveFile2();
-      return;
-    }
     const at = core;
     const made = client;
     const record = open;
-    if (at === void 0 || made === void 0 || !reached || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || !reached || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     if (record === void 0) {
       await chooseFor(made, at.store.board().name);
@@ -687,7 +634,7 @@ function recordStorage(options = {}) {
   async function saveAs() {
     const made = client;
     const record = open;
-    if (made === void 0 || record === void 0 || missing !== void 0 || capabilities?.saving === false || busy !== void 0 || choosing) return;
+    if (made === void 0 || record === void 0 || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -742,7 +689,7 @@ function recordStorage(options = {}) {
   async function openRecord(owner, key, version) {
     const at = core;
     const made = client;
-    if (at === void 0 || made === void 0 || missing !== void 0 || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || busy !== void 0 || choosing) return;
     busy = "opening";
     emit();
     try {
@@ -788,46 +735,8 @@ function recordStorage(options = {}) {
     }
   }
   function newTab() {
-    return openTab(withoutRecord(page().location.href));
-  }
-  function saveFile2() {
-    const at = core;
-    if (at === void 0 || busy !== void 0) return;
-    notice("save");
-    try {
-      download(at.store.save(), fileName(at.store.board(), now()), page().document);
-    } catch (error) {
-      const failed = asError(error);
-      at.log("blockr.storage").error(failed);
-      notice("save", { severity: "error", code: "board_save_failed", message: failed.message });
-    }
-  }
-  async function openFile() {
-    const at = core;
-    if (at === void 0 || busy !== void 0) return;
-    const picked = pickFile(page().document);
-    notice("open");
-    let text;
-    try {
-      text = await picked;
-    } catch (error) {
-      const failed = asError(error);
-      at.log("blockr.storage").error(failed);
-      notice("open", { severity: "error", code: "board_open_failed", message: failed.message });
-      return;
-    }
-    if (text === null) return;
-    busy = "opening";
-    emit();
-    try {
-      if (await openBoard(current(), text)) drop();
-    } finally {
-      busy = void 0;
-      emit();
-    }
-  }
-  function openTab(url) {
-    page().open(url, "_blank", "noopener");
+    const win = page();
+    win.open(withoutRecord(win.location.href), "_blank", "noopener");
     return Promise.resolve();
   }
   async function downloadOpen() {
@@ -852,9 +761,7 @@ function recordStorage(options = {}) {
     download: downloadOpen,
     open: openRecord,
     newBoard,
-    newTab,
-    openFile,
-    signIn: openTab
+    newTab
   };
   return {
     storage: {
@@ -862,7 +769,6 @@ function recordStorage(options = {}) {
         {
           lock: at.lock.load,
           ready: reached,
-          missing,
           busy,
           user,
           signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -900,9 +806,6 @@ function recordStorage(options = {}) {
       boards += 1;
       if (!opening) drop();
       ask(at, id, boards);
-      const win = page();
-      win.addEventListener("focus", comeBack, { signal: aborts });
-      win.document.addEventListener("visibilitychange", comeBack, { signal: aborts });
       return void 0;
     }
   };

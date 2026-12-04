@@ -123,13 +123,8 @@ export interface Started {
   readonly made: RecordStorage;
   /** The id of the plugin's class. */
   readonly plugin: PluginClassId;
-  /** The URLs of the tabs that the plugin opened, as "New in a new tab" and "Sign in" open one. */
+  /** The window in which "New in a new tab" opens a tab, with the URLs that it opened. */
   readonly opened: readonly string[];
-  /**
-   * Brings the user back to the page, as after signing in in another tab: it
-   * fires the event "focus" on the window.
-   */
-  readonly comeBack: () => void;
   /** The storage controls, as a frontend draws them now. */
   readonly controls: () => readonly StorageControl[];
   /**
@@ -166,15 +161,14 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const client = options.client?.(backend) ?? backend.client;
   const chooser = standIn();
   const opened: string[] = [];
-  // The window, whose events the plugin listens to, and in which it opens tabs.
-  const page = Object.assign(new EventTarget(), {
+  const page = {
     location: { href: "https://example.com/app/?id=sales-review&user=john&version=7&view=main" },
     document,
     open(url: string) {
       opened.push(url);
       return null;
     },
-  }) as unknown as Window;
+  } as unknown as Window;
   const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, window: page, now: () => NOW });
   const reply = options.backend ?? FOLDER;
   const stub = await stubCore({
@@ -216,7 +210,6 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     made,
     plugin,
     opened,
-    comeBack: () => page.dispatchEvent(new Event("focus")),
     controls,
     control,
     has: (...ids) => find(ids) !== undefined,
