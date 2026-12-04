@@ -3,36 +3,43 @@ import { asError, download, errorMessage as errorMessage2 } from "@blockr/core/u
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
+import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
+
+// srcts/overlay/overlay.tsx
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
-import { jsx, jsxs } from "react/jsx-runtime";
-function chooseKey(choice, signal, doc = document) {
+function openOverlay(render, aborted, signal, doc = document) {
   return new Promise((resolve) => {
     if (signal?.aborted === true) {
-      resolve(false);
+      resolve(aborted);
       return;
     }
     const el = doc.createElement("div");
     doc.body.append(el);
     const root = createRoot(el);
     let open = true;
-    const close = (saved) => {
+    const close = (value) => {
       if (!open) return;
       open = false;
-      signal?.removeEventListener("abort", aborted);
+      signal?.removeEventListener("abort", abort);
       root.unmount();
       el.remove();
-      resolve(saved);
+      resolve(value);
     };
-    const aborted = () => {
-      close(false);
+    const abort = () => {
+      close(aborted);
     };
-    signal?.addEventListener("abort", aborted);
+    signal?.addEventListener("abort", abort);
     flushSync(() => {
-      root.render(/* @__PURE__ */ jsx(KeyChooser, { choice, onClose: close }));
+      root.render(render(close));
     });
   });
+}
+
+// srcts/chooser/chooser.tsx
+import { jsx, jsxs } from "react/jsx-runtime";
+function chooseKey(choice, signal, doc = document) {
+  return openOverlay((close) => /* @__PURE__ */ jsx(KeyChooser, { choice, onClose: close }), false, signal, doc);
 }
 var TAKEN = "You already have a workflow with this ID.";
 function KeyChooser({ choice, onClose }) {

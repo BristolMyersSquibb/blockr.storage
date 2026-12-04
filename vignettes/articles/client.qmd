@@ -21,6 +21,7 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | [`modules/`][modules] | The module of the plugin's class, which the build bundles into `inst/js/record-storage.js`. |
 | [`plugin/`][plugin] | Record storage: its storage controls, saving, opening and New, and what outlives the opening of a board. |
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
+| [`overlay/`][overlay] | How the key chooser opens at the end of the page's body, and closes. |
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | [`testing/`][testing] | What the tests of the plugin share: a backend in memory, and the plugin started on core's `CoreApi` for tests. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
@@ -389,8 +390,16 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/chooser/index.ts`][chooser-index], which offers `chooseKey()`.
 - **Data:** while it is open, the key in its field and the failure that it shows.
-- **Calls:** React, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
+- **Calls:** React, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `Form`, `TextField` and `Button`.
 - **Tests:** [`chooser.test.tsx`][chooser-test] draws the chooser on happy-dom through blockr.ui's stubs, and drives it as the user would.
+
+### The overlays
+
+- **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`.
+  The key chooser opens through it.
+- **Data:** while an overlay is open, the element at the end of the page's body in which React draws it.
+- **Calls:** React.
+- **Tests:** [`overlay.test.tsx`][overlay-test] opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.
 
 ### The client
 
@@ -427,6 +436,9 @@ A failure that the key chooser shows raises no notification.
 [chooser]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser
 [chooser-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/index.ts
 [chooser-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/chooser.test.tsx
+[overlay]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay
+[overlay-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts
+[overlay-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx
 [testing]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing
 [client]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client
 [client-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/index.ts
