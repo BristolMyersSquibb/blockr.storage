@@ -185,9 +185,9 @@ export interface StorageClient {
   /**
    * Sends `create_record`, which the capability `saving` gives: it creates a
    * record under the key, with the board, the text that `core.store.save()`
-   * wrote, as its first version. It fails with `key_taken` where a record of
-   * the user holds the key already, and with `invalid_key` where the backend
-   * does not take the key.
+   * wrote, as its first version. It fails with `key_taken` if a record of the
+   * user holds the key already, with `invalid_key` if the backend does not
+   * take the key, and with `forbidden` if the user may not create records.
    */
   createRecord(args: CreateRecordArgs): Promise<CreateRecordReply>;
   /**

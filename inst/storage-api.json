@@ -406,6 +406,9 @@
           "401": {
             "$ref": "#/components/responses/unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
           "409": {
             "$ref": "#/components/responses/key_taken"
           },
@@ -1642,7 +1645,7 @@
         }
       },
       "forbidden": {
-        "description": "The user may not change the record.",
+        "description": "The user may not change the record, or may not create records.",
         "content": {
           "application/json": {
             "schema": {

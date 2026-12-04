@@ -365,6 +365,7 @@ In the reply of `list_records`, `writable` says whether the user may add version
 The user may add versions to each of their own records.
 They may also add versions to a record that is shared with them `writable`, directly or through a group.
 Where the user may not, `add_version` refuses with `forbidden`.
+If the user may not create records at all, `create_record` refuses with `forbidden` too.
 
 ### The board
 

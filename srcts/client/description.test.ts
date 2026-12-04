@@ -71,7 +71,7 @@ const OPERATIONS: readonly (readonly [string, string | undefined, readonly Code[
   ["record_versions", undefined, ["not_found"]],
   ["read_version", undefined, ["not_found"]],
   ["suggest_key", "saving", []],
-  ["create_record", "saving", ["key_taken", "invalid_key"]],
+  ["create_record", "saving", ["key_taken", "invalid_key", "forbidden"]],
   ["add_version", "saving", ["not_found", "forbidden"]],
   ["delete_version", "saving", ["not_found", "forbidden", "invalid"]],
   ["delete_record", "saving", ["not_found", "forbidden"]],
