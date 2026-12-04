@@ -151,7 +151,8 @@ var STATUS = {
   forbidden: 403,
   unauthorized: 401,
   unsupported: 501,
-  invalid: 400
+  invalid: 400,
+  failed: 500
 };
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -219,7 +220,7 @@ function serviceSender(url) {
     }
     throw new StorageError(
       "failed",
-      code === void 0 ? `The storage service replied to ${operation} with the status ${String(response.status)}.` : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`
+      code === void 0 || code === "failed" ? `The storage service replied to ${operation} with the status ${String(response.status)}.` : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`
     );
   };
 }
