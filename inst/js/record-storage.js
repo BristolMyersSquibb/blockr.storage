@@ -238,8 +238,8 @@ function createStorageClient(backend) {
     if (board !== void 0 && typeof board !== "string") {
       throw new TypeError(`The board of ${operation} is the text of a JSON board, as core.store.save() writes it.`);
     }
-    const given = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
-    return boardText(operation, await send(operation, given, board));
+    const given2 = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
+    return boardText(operation, await send(operation, given2, board));
   }
   return {
     capabilities: () => call("/capabilities", {}),
@@ -433,11 +433,35 @@ function tooltip(text) {
 }
 
 // srcts/plugin/url.ts
-var RECORD_PARAMS = ["id", "user", "version"];
-function withoutRecord(href) {
+var RECORD_PARAMS = [
+  ["id", "key"],
+  ["user", "owner"],
+  ["version", "version"]
+];
+function namedRecord(href) {
+  const params = new URL(href).searchParams;
+  const key = given(params.get("id"));
+  if (key === void 0) return void 0;
+  const owner = given(params.get("user"));
+  const version = given(params.get("version"));
+  return { key, ...owner === void 0 ? {} : { owner }, ...version === void 0 ? {} : { version } };
+}
+function withRecord(href, record) {
   const url = new URL(href);
-  for (const name of RECORD_PARAMS) url.searchParams.delete(name);
+  const wanted = (member) => record?.[member];
+  if (RECORD_PARAMS.every(([name, member]) => given(url.searchParams.get(name)) === wanted(member))) return href;
+  for (const [name, member] of RECORD_PARAMS) {
+    const value = wanted(member);
+    if (value === void 0) url.searchParams.delete(name);
+    else url.searchParams.set(name, value);
+  }
   return url.href;
+}
+function withoutRecord(href) {
+  return withRecord(href, void 0);
+}
+function given(value) {
+  return value === null || value === "" ? void 0 : value;
 }
 
 // srcts/plugin/plugin.ts
@@ -459,11 +483,13 @@ function recordStorage(options = {}) {
   let capabilities;
   let user;
   let reached = false;
+  let reaching;
   let records;
   let listings = 0;
   let versions;
   let versionings = 0;
   let open;
+  let picked = false;
   let last;
   let busy;
   let choosing = false;
@@ -497,17 +523,15 @@ function recordStorage(options = {}) {
       return;
     }
     emit();
-    reach(client);
+    reaching = reach(client);
   }
   function reach(made) {
-    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+    return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
       if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
-        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
-        return;
+        return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
       if (who.status === "rejected" && unauthorized(who.reason)) {
-        refuse("user", failure2(who.reason));
-        return;
+        return refuse("user", failure2(who.reason));
       }
       reached = true;
       capabilities = capable.status === "fulfilled" ? capable.value : void 0;
@@ -516,12 +540,14 @@ function recordStorage(options = {}) {
       notice("user", who.status === "rejected" ? failure2(who.reason) : void 0);
       emit();
       listRecords(made);
+      return void 0;
     });
   }
   function refuse(doing, why) {
     client = void 0;
     asked = void 0;
     notice(doing, why);
+    return why;
   }
   function listRecords(made) {
     const call = ++listings;
@@ -557,21 +583,36 @@ function recordStorage(options = {}) {
       }
     );
   }
-  function hold(record, board, text) {
+  function hold(record, board, text, chosen = false) {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = void 0;
       versionings += 1;
     }
     open = record;
+    picked = chosen;
     last = { board, text };
+    follow();
   }
   function drop() {
-    if (open === void 0) return;
+    const held2 = open !== void 0;
     open = void 0;
+    picked = false;
     last = void 0;
     versions = void 0;
     versionings += 1;
-    emit();
+    follow();
+    if (held2) emit();
+  }
+  function follow() {
+    if (core === void 0 || core.lock.load) return;
+    const win = page();
+    const named = open === void 0 ? void 0 : {
+      key: open.key,
+      ...open.owner === user?.owner ? {} : { owner: open.owner },
+      ...picked ? { version: open.version } : {}
+    };
+    const href = withRecord(win.location.href, named);
+    if (href !== win.location.href) win.history.replaceState(win.history.state, "", href);
   }
   function writable(record) {
     return records?.find((listed) => listed.owner === record.owner && listed.key === record.key)?.writable !== false;
@@ -704,7 +745,7 @@ function recordStorage(options = {}) {
       }
       if (!await openBoard(at, reply.board)) return;
       const opened = current();
-      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save());
+      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save(), version !== void 0);
       listVersions();
     } finally {
       busy = void 0;
@@ -752,6 +793,25 @@ function recordStorage(options = {}) {
       notice("download", failure2(error));
     }
   }
+  async function loadNamed(named) {
+    await asked;
+    const refused = await reaching;
+    const made = client;
+    if (made === void 0) throw new Error(refused?.message ?? "The plugin reaches no backend.");
+    const owner = named.owner ?? user?.owner;
+    if (owner === void 0) throw new Error("The backend did not say who the user is.");
+    const reply = await made.readVersion({ owner, key: named.key, ...named.version === void 0 ? {} : { version: named.version } });
+    const record = { owner, key: named.key, version: reply.version, saved: reply.saved };
+    return {
+      text: reply.board,
+      loaded(opened) {
+        if (!opened) return;
+        open = record;
+        picked = named.version !== void 0;
+        emit();
+      }
+    };
+  }
   function current() {
     if (core === void 0) throw new Error("No board is open.");
     return core;
@@ -797,7 +857,8 @@ function recordStorage(options = {}) {
         core = at;
         plugin = id;
         ask(at, id, boards + 1);
-        return Promise.resolve(void 0);
+        const named = namedRecord(page().location.href);
+        return named === void 0 ? Promise.resolve(void 0) : loadNamed(named);
       }
     },
     start({ core: at, plugin: id, signal: aborts }) {
@@ -805,7 +866,14 @@ function recordStorage(options = {}) {
       plugin = id;
       signal = aborts;
       boards += 1;
-      if (!opening) drop();
+      if (boards === 1) {
+        if (open !== void 0) {
+          hold(open, at.store.board(), at.store.save(), picked);
+          listVersions();
+        }
+      } else if (!opening) {
+        drop();
+      }
       ask(at, id, boards);
       return void 0;
     }

@@ -719,3 +719,39 @@ test_that("a pin without the record tag is no record", {
     1L
   )
 })
+
+test_that("read_version refuses an earlier version that lacks the record tag", {
+
+  ctx <- local_endpoint()
+
+  wait_next_second()
+  upload_pin(ctx$folder, "sales-review", "{\"blocks\": {}}", "blockr-session")
+  wait_next_second()
+  upload_pin(ctx$folder, "sales-review", example_board(), "blockr-board")
+
+  versions <- storage_reply(ctx, "record_versions", owner = "jane",
+                            key = "sales-review")$versions
+  latest <- versions[[1L]]$version
+  today <- versions[[2L]]$version
+
+  expect_storage_failure(
+    storage_call(ctx, "read_version", owner = "jane", key = "sales-review",
+                 version = today),
+    "not_found",
+    paste0(
+      "The version ", today, " of the pin sales-review holds no workflow ",
+      "that blockr.storage can open."
+    )
+  )
+
+  replies <- list(
+    storage_reply(ctx, "read_version", owner = "jane", key = "sales-review"),
+    storage_reply(ctx, "read_version", owner = "jane", key = "sales-review",
+                  version = latest)
+  )
+
+  for (reply in replies) {
+    expect_identical(reply$version, latest)
+    expect_identical(reply$board, jsonlite::parse_json(example_board()))
+  }
+})
