@@ -51,12 +51,12 @@ The build, `npm run build`, runs [`srcts/build/build.ts`][build-ts]:
 | File | What the build writes it from | Who reads it |
 |---|---|---|
 | `inst/js/<name>.js` | Each module in `srcts/modules/`, unminified, through blockr.core's build preset, `@blockr/core/build`, which extends blockr.ui's, as `inst/js/record-storage.js` from `srcts/modules/record-storage/index.ts` | The page |
-| `inst/js/vendor-<hash>.js` | The icons that `srcts/icons/index.ts` lists, minified, with a hash of the file's content in its name | The module, which imports the icons from it |
+| `inst/js/vendor-<hash>.js` | The npm packages that `package.json` lists in `dependencies`, with every name that they export, and the icons that `srcts/icons/index.ts` lists, minified, with a hash of the file's content in its name | The module, which imports those packages and the icons from it |
 | `inst/js/LICENSES` | The licenses of what the vendor file holds, through `licenses()` of `@blockr/ui/build` | Whoever reads the package's files, as the field `Copyright` of `DESCRIPTION` says |
-| `inst/js/preload.json` | What each module imports up front | Core's R code, which names those files in the head of the page |
+| `inst/js/preload.json` | What each file that the build writes imports up front | Core's R code, which names those files in the head of the page |
 
 The module imports React, React Aria's components, blockr.ui's components and core's helpers in `@blockr/core/util`, which the page's import map names, so the bundle holds none of them.
-It imports the icons from the vendor file, which R serves beside it, so the bundle holds none of those either.
+It imports the packages of `dependencies` and the icons from the vendor file, which R serves beside it, so the bundle holds none of those either.
 Git keeps what the build writes into `inst/js`, since `R CMD check` and CRAN run no Node, and CI checks that a rebuild changes nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into `vignettes/articles/typescript`, which git ignores too.
