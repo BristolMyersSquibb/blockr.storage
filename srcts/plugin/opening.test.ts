@@ -158,7 +158,7 @@ describe("opening a record", () => {
 
     expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read." }]);
     const history = s.control("save-menu", "versions");
-    expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["version-1"]);
+    expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["version-1", "all-versions"]);
   });
 
   test("drops the record where a board opens without the plugin's call", async () => {
