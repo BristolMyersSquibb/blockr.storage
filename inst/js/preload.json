@@ -2,9 +2,11 @@
   "record-storage.js": [
     "@blockr/core/util",
     "react",
+    "@blockr/ui",
     "react-dom",
     "react-dom/client",
-    "@blockr/ui",
-    "react/jsx-runtime"
+    "react/jsx-runtime",
+    "react-aria-components",
+    "./vendor-35c3ed8d.js"
   ]
 }

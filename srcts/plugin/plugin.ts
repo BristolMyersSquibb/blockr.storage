@@ -80,6 +80,8 @@ import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
+import { openSharing } from "../sharing/index.ts";
+import type { Sharing } from "../sharing/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
@@ -104,6 +106,12 @@ export interface RecordStorageOptions {
    */
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
   /**
+   * Opens the sharing settings of a record, until the signal aborts, as the
+   * next board opens.
+   * The sharing settings of blockr.storage unless given.
+   */
+  readonly openSharing?: (sharing: Sharing, signal: AbortSignal) => Promise<void>;
+  /**
    * The page's window, the page's unless given: its URL names the record that
    * opens as the page starts, its history keeps the URL in step with the open
    * record, "New in a new tab" opens a tab in it, and Download downloads a
@@ -119,7 +127,7 @@ export type RecordStorage = Required<Pick<PluginClass, "storage" | "start">>;
 
 // What the plugin does, of which each notification that it raises holds one
 // until the plugin next does the same.
-type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download";
+type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "share";
 
 // What the plugin reports as a save adds no version.
 const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "No changes to save" };
@@ -132,6 +140,7 @@ const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "
 export function recordStorage(options: RecordStorageOptions = {}): RecordStorage {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice: KeyChoice, signal: AbortSignal) => chooseKey(choice, signal));
+  const openSettings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
   const page = (): Window => options.window ?? window;
   const now = options.now ?? (() => new Date());
 
@@ -586,6 +595,30 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
+  // "Share…" opens the sharing settings of the open record, which the user
+  // owns, through the client and with the capabilities of the backend. They
+  // close as the next board opens. A change that fails after the user closed
+  // them raises a notification, which holds until the user opens them again.
+  async function share(): Promise<void> {
+    const made = client;
+    const record = open;
+    const given = capabilities;
+    if (made === undefined || record === undefined || given === undefined || signal === undefined || record.owner !== user?.owner) return;
+    notice("share");
+    await openSettings(
+      {
+        owner: record.owner,
+        key: record.key,
+        capabilities: given,
+        client: made,
+        onFailureAfterClose: (error) => {
+          notice("share", failure(error, `Your change to the sharing settings of ${record.key} failed.`));
+        },
+      },
+      signal,
+    );
+  }
+
   // Reads the version of the record that the page's URL names, and resolves
   // with the text of its board and with loaded(), which core calls with whether
   // that board opened. It first waits for R to name the backend, and for the
@@ -628,6 +661,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     open: openRecord,
     newBoard,
     newTab,
+    share,
   };
 
   return {
@@ -645,6 +679,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
             versions,
             versioning: capabilities?.versioning !== false,
             saving: capabilities?.saving !== false,
+            sharing: capabilities?.sharing === true,
+            visibility: capabilities?.visibility === true,
             now: now(),
           },
           actions,
@@ -693,9 +729,15 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 }
 
 // The notification of a failure of the backend, with the failure's code, or
-// `failed` for a failure that the backend did not report.
-function failure(error: unknown): Raised {
-  return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage(error) };
+// `failed` for a failure that the backend did not report, and its message,
+// after a sentence that says what failed where one is given.
+function failure(error: unknown, said?: string): Raised {
+  const message = errorMessage(error);
+  return {
+    severity: "error",
+    code: error instanceof StorageError ? error.code : "failed",
+    message: said === undefined ? message : `${said} ${message}`,
+  };
 }
 
 // Whether the backend refused a call with unauthorized, since nobody is signed
