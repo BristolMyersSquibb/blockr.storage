@@ -350,13 +350,12 @@ function two(n) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
+  const menu = view.lock ? [] : [workflows(view, actions)];
   const avatar = avatarOf(view);
-  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
+  return [...menu, saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
 }
 function workflows(view, actions) {
   const { open } = view;
-  const label = open === void 0 ? "Untitled workflow" : recordLabel(open, view.user?.owner);
-  if (view.lock) return { kind: "status", id: "workflows", text: label };
   const opens = view.busy !== void 0;
   const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
   const records = others.slice(0, RECORDS).map(
@@ -364,7 +363,7 @@ function workflows(view, actions) {
       kind: "button",
       id: `open-${String(i + 1)}`,
       label: record.name,
-      tooltip: recordTooltip(record, view),
+      tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key)
     })
@@ -372,7 +371,7 @@ function workflows(view, actions) {
   return {
     kind: "menu",
     id: "workflows",
-    label,
+    label: "Open",
     items: [
       ...records,
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
@@ -380,16 +379,16 @@ function workflows(view, actions) {
     ]
   };
 }
-function recordTooltip(record, view) {
+function recordTooltip(record, saved, view) {
   const label = recordLabel(record, view.user?.owner);
-  const when = savedAgo(record.saved, view.now);
-  return when === void 0 ? label : `${label} \xB7 ${when}`;
+  return saved === void 0 ? label : `${label} \xB7 ${saved}`;
 }
 function saveStatus(view) {
+  const { open } = view;
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
-  if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
-  return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
+  if (open === void 0) return { kind: "status", id: "status", text: "Not saved" };
+  return { kind: "status", id: "status", text: ago(open.saved, view.now), tooltip: recordTooltip(open, savedAt(open.saved, view.now), view) };
 }
 function saveMenu(view, actions) {
   const blocked = !view.ready || !view.saving || view.busy !== void 0;

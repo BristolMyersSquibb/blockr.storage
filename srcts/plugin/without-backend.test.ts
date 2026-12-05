@@ -112,7 +112,7 @@ const UNUSED = [
   {
     kind: "menu",
     id: "workflows",
-    label: "Untitled workflow",
+    label: "Open",
     items: [
       { kind: "button", id: "new", label: "New workflow", disabled: false },
       { kind: "button", id: "new-tab", label: "New in a new tab" },
@@ -236,7 +236,7 @@ describe("a backend that saves nothing", () => {
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(s.stub.core.store.board().name).toBe("Sales review");
     const menu = s.control("save-menu");
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["save", "save-as", "download", "versions"]);
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save", disabled: true });

@@ -95,7 +95,7 @@ describe("starting", () => {
       {
         kind: "menu",
         id: "workflows",
-        label: "Untitled workflow",
+        label: "Open",
         items: [
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
@@ -188,7 +188,7 @@ describe("the controls", () => {
       {
         kind: "menu",
         id: "workflows",
-        label: "Untitled workflow",
+        label: "Open",
         items: [
           { kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
           { kind: "button", id: "open-2", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
@@ -212,9 +212,9 @@ describe("the controls", () => {
     await run("workflows", "open-1");
     await settle();
 
-    expect(control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(control("workflows")).toMatchObject({ label: "Open" });
     expect(shape(controls().slice(1))).toEqual([
-      { kind: "status", id: "status", text: "5 mins ago", tooltip: "Saved at 09:19" },
+      { kind: "status", id: "status", text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" },
       {
         kind: "menu",
         id: "save-menu",
@@ -237,13 +237,13 @@ describe("the controls", () => {
     ]);
   });
 
-  test("put the owner before the key of a record that another user owns, in the menu's name too", async () => {
+  test("put the owner before the key of a record that another user owns, in the save status too", async () => {
     const { control, run, settle } = await started({ records: seeded() });
 
     await run("workflows", "open-2");
     await settle();
 
-    expect(control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(control("status")).toMatchObject({ text: "1 hour ago", tooltip: "john/q3-cohorts · Saved at 08:24" });
   });
 
   test("leave the open record out of the menu's rows", async () => {
@@ -261,7 +261,7 @@ describe("the controls", () => {
     await run("workflows", "open-1");
     await settle();
 
-    expect(control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(control("status")).toMatchObject({ tooltip: "john/q3-cohorts · Saved at 08:24" });
     expect(rows()).toEqual([{ kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false }]);
   });
 
@@ -298,7 +298,7 @@ describe("the controls", () => {
     await run("workflows", "open-1");
     await settle();
 
-    expect(control("workflows")).toMatchObject({ label: "board-1" });
+    expect(control("status")).toMatchObject({ tooltip: "board-1 · Saved at 09:23" });
     expect(labels()).toEqual(Array.from({ length: 10 }, (_, i) => `Board ${String(i + 2)}`));
   });
 
@@ -401,18 +401,18 @@ describe("the controls", () => {
     expect(nameless.has("avatar")).toBe(false);
   });
 
-  test("leave out under the load lock what opens a board: a status names the record, and no version history shows", async () => {
+  test("leave out under the load lock what opens a board, the workflows menu and the version history, while the save status names the record", async () => {
     const { chooser, control, controls, has, run, settle } = await started({ records: seeded(), load: true });
 
-    expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "Untitled workflow" });
+    expect(controls().map((item) => item.id)).toEqual(["status", "save-menu"]);
 
     const saving = run("save-menu", "save");
     await chooser.pick("fixed-board");
     await saving;
     await settle();
 
-    expect(controls().map((item) => item.id)).toEqual(["workflows", "status", "save-menu"]);
-    expect(control("workflows")).toEqual({ kind: "status", id: "workflows", text: "fixed-board" });
+    expect(controls().map((item) => item.id)).toEqual(["status", "save-menu"]);
+    expect(control("status")).toEqual({ kind: "status", id: "status", text: "Just now", tooltip: "fixed-board · Saved at 09:24" });
     expect(has("save-menu", "download")).toBe(true);
     expect(has("save-menu", "versions")).toBe(false);
   });

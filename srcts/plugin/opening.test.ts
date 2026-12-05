@@ -65,8 +65,7 @@ describe("opening a record", () => {
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(hellos + 1);
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
-    expect(s.control("status")).toMatchObject({ text: "5 mins ago" });
+    expect(s.control("status")).toMatchObject({ text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" });
     expect(notices(s)).toEqual([]);
   });
 
@@ -94,7 +93,7 @@ describe("opening a record", () => {
     await s.settle();
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
+    expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists." }]);
   });
 
@@ -130,7 +129,7 @@ describe("opening a record", () => {
     await s.settle();
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(s.control("status")).toMatchObject({ tooltip: "sales-review · Saved at 09:19" });
     expect(notices(s)).toEqual([expect.objectContaining({ kind: "core", code: "board_open_failed" })]);
   });
 
@@ -179,7 +178,7 @@ describe("opening a record", () => {
     await s.settle();
 
     expect(s.stub.core.store.board().name).toBe("Elsewhere");
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
+    expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save…" });
   });
 });
@@ -194,7 +193,6 @@ describe("New", () => {
     await s.settle();
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.has("save-menu", "save-as")).toBe(false);
   });
