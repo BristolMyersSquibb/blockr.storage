@@ -97,7 +97,7 @@ import type { Draft, DraftsChoice } from "../drafts/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
-import { drafting } from "./drafting.ts";
+import { drafting, logDraftFailure } from "./drafting.ts";
 import { namedRecord, withoutRecord, withRecord } from "./url.ts";
 import type { NamedRecord } from "./url.ts";
 import { ago, otherApi, recordLabel } from "./labels.ts";
@@ -206,7 +206,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // key chooser or the drafts dialog is open.
   let busy: "saving" | "opening" | undefined;
   let choosing = false;
-  let listing = false;
+  let draftsDialogOpen = false;
 
   // What draws the controls again, and what calls it back each minute, while
   // a frontend listens, so that the save status says how long ago anew.
@@ -240,7 +240,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     now,
     record: () => open ?? null,
     emit,
-    refuse: (why) => {
+    notify: (why) => {
       notice("drafts", why);
     },
   });
@@ -625,21 +625,21 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // The drafts button opens the drafts dialog, once it has read the drafts
-  // and the locks again, unless no draft waits by then. The dialog closes as
-  // the next board opens.
-  async function listDrafts(): Promise<void> {
-    if (signal === undefined || listing) return;
+  // and the locks again. It opens none if the browser did not read them,
+  // which a notification then tells the user, or if no draft waits by then.
+  // The dialog closes as the next board opens.
+  async function openDraftsDialog(): Promise<void> {
+    if (signal === undefined || draftsDialogOpen) return;
     const closes = signal;
-    listing = true;
+    draftsDialogOpen = true;
     try {
-      await drafts.refresh();
-      if (drafts.waiting().length === 0 || closes.aborted) return;
+      if (!(await drafts.refresh()) || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
           rows: () =>
             drafts.waiting().map((draft) => ({
               id: draft.id,
-              label: draft.record === null ? draft.name : labelOf(draft.record),
+              label: draftLabel(draft),
               ago: ago(draft.written, now()),
             })),
           busy: () => busy !== undefined || choosing,
@@ -654,15 +654,28 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         closes,
       );
     } finally {
-      listing = false;
+      draftsDialogOpen = false;
     }
   }
 
+  // The label of a draft's row in the drafts dialog: the label of the draft's
+  // record, or the board's name if no record holds the draft.
+  function draftLabel(draft: Draft): string {
+    return draft.record === null ? draft.name : labelOf(draft.record);
+  }
+
+  // The draft of the id as the drafts dialog names it, by the label of its
+  // row, or as "the draft" alone if the drafts that wait no longer hold it.
+  function theDraft(id: string): string {
+    const draft = drafts.waiting().find((each) => each.id === id);
+    return draft === undefined ? "the draft" : `the draft ${draftLabel(draft)}`;
+  }
+
   // Restore opens the draft's board in place of the board on the page, and
-  // makes the draft's record the open record, or drops the record where the
-  // draft names none. A draft that does not open leaves the board as it was:
-  // where the browser no longer holds the draft, the plugin tells the user why,
-  // and where the store refuses the board, core does.
+  // makes the draft's record the open record, or drops the record if the
+  // draft names none. A draft that does not open leaves the board as it was.
+  // If the browser does not read the draft, or no longer holds it, the plugin
+  // tells the user why. If the store refuses the board, core does.
   async function restore(id: string): Promise<void> {
     const at = core;
     if (at === undefined || busy !== undefined || choosing) return;
@@ -674,7 +687,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       try {
         draft = await drafts.read(id);
       } catch (error) {
-        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage(error) });
+        const message = `The browser did not read ${theDraft(id)}, so the board on the page stays as it was.`;
+        logDraftFailure(at, message, error, id);
+        notice("open", { severity: "error", code: "board_open_failed", message });
         return;
       }
       if (draft === undefined) {
@@ -696,13 +711,19 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
   }
 
-  // Discard deletes the draft.
+  // Discard deletes the draft. If the browser does not delete it, the draft
+  // stays in the dialog, and the plugin tells the user.
   async function discard(id: string): Promise<void> {
+    const at = core;
+    if (at === undefined) return;
+    const named = theDraft(id);
     try {
       await drafts.discard(id);
       notice("discard");
     } catch (error) {
-      notice("discard", failure(error));
+      const message = `The browser did not delete ${named}, which stays in the list.`;
+      logDraftFailure(at, message, error, id);
+      notice("discard", { severity: "error", code: "draft_discard_failed", message });
     }
   }
 
@@ -772,7 +793,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     open: openRecord,
     newBoard,
     newTab,
-    drafts: listDrafts,
+    drafts: openDraftsDialog,
   };
 
   return {

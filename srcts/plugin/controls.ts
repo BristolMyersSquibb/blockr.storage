@@ -68,8 +68,8 @@ export interface View {
   readonly saving: boolean;
   // How many drafts wait to be restored, which the drafts button counts.
   readonly drafts: number;
-  // Whether the plugin wrote the board's draft, or a write failed, since the
-  // board last held no unsaved work.
+  // Whether the plugin wrote the board's draft, or a write failed and why,
+  // since the board last held no unsaved work.
   readonly draft: DraftStatus;
   // The time now.
   readonly now: Date;
@@ -155,14 +155,14 @@ function draftsOf(view: View, actions: Actions): StorageControl | undefined {
 }
 
 // The save status: "Saving…" while a save runs, "Saved as draft" once the
-// plugin wrote the board's draft, "Autosave failed" once a write failed,
-// "Read-only" if the backend saves nothing, "Not saved" if no record holds the
-// board, and otherwise how long ago the open version was saved, with the time
-// of the save as its tooltip.
+// plugin wrote the board's draft, "Autosave failed" once a write failed, with
+// why as its tooltip, "Read-only" if the backend saves nothing, "Not saved" if
+// no record holds the board, and otherwise how long ago the open version was
+// saved, with the time of the save as its tooltip.
 function saveStatus(view: View): StorageControl {
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
-  if (view.draft === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
-  if (view.draft === "failed") return { kind: "status", id: "status", text: "Autosave failed" };
+  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
+  if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };

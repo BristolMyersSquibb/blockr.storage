@@ -101,7 +101,7 @@ export interface Chooser {
 }
 
 /** A drafts dialog that is open, which the stand-in recorded. */
-export interface Listing {
+export interface DraftsDialog {
   /** What the plugin asked of the dialog. */
   readonly choice: DraftsChoice;
   /** The signal that closes the dialog. */
@@ -111,11 +111,11 @@ export interface Listing {
 }
 
 /** The stand-in for the drafts dialog. */
-export interface Listings {
+export interface DraftsDialogs {
   /** Each dialog that the plugin opened, in order. */
-  readonly opened: readonly Listing[];
+  readonly opened: readonly DraftsDialog[];
   /** The dialog that the plugin opened last. It throws where it opened none. */
-  readonly last: () => Listing;
+  readonly last: () => DraftsDialog;
 }
 
 /** What `started()` takes. */
@@ -164,7 +164,7 @@ export interface Started {
   /** The stand-in for the key chooser. */
   readonly chooser: Chooser;
   /** The stand-in for the drafts dialog. */
-  readonly listings: Listings;
+  readonly draftsDialogs: DraftsDialogs;
   /** The page's IndexedDB, or undefined where it has none. */
   readonly indexedDB: IDBFactory | undefined;
   /** The page's Web Locks API, or undefined where it lacks it. */
@@ -218,7 +218,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? []);
   const client = options.client?.(backend) ?? backend.client;
   const chooser = standIn();
-  const listings = dialogStandIn();
+  const draftsDialogs = dialogStandIn();
   const indexedDB = options.indexedDB === undefined ? new IDBFactory() : (options.indexedDB ?? undefined);
   const locks = options.locks === undefined ? standInLocks() : (options.locks ?? undefined);
   const opened: string[] = [];
@@ -241,7 +241,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
       return null;
     },
   } as unknown as Window;
-  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, showDrafts: listings.showDrafts, window: page, now: () => NOW });
+  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, showDrafts: draftsDialogs.showDrafts, window: page, now: () => NOW });
   const reply = options.backend ?? FOLDER;
   const stub = await stubCore({
     hello: helloWith(options.load),
@@ -280,7 +280,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     stub,
     backend,
     chooser,
-    listings,
+    draftsDialogs,
     indexedDB,
     locks,
     made,
@@ -329,14 +329,14 @@ function standIn(): Chooser & { readonly chooseKey: (choice: KeyChoice, signal: 
 
 // The stand-in for the drafts dialog, with the showDrafts() that the plugin
 // calls.
-function dialogStandIn(): Listings & { readonly showDrafts: (choice: DraftsChoice, signal: AbortSignal) => Promise<void> } {
-  const opened: Listing[] = [];
+function dialogStandIn(): DraftsDialogs & { readonly showDrafts: (choice: DraftsChoice, signal: AbortSignal) => Promise<void> } {
+  const opened: DraftsDialog[] = [];
   return {
     opened,
     last: () => {
-      const listing = opened.at(-1);
-      if (listing === undefined) throw new Error("The plugin opened no drafts dialog.");
-      return listing;
+      const dialog = opened.at(-1);
+      if (dialog === undefined) throw new Error("The plugin opened no drafts dialog.");
+      return dialog;
     },
     showDrafts: (choice, signal) =>
       new Promise((resolve) => {

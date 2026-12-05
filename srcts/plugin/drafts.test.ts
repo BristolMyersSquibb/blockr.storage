@@ -13,13 +13,13 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Json, Notification } from "@blockr/core";
-import { expectedWarnings } from "@blockr/ui/stubs";
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
+import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import type { AddVersionReply } from "../client/index.ts";
 import { draftStore } from "../drafts/index.ts";
 import type { Draft } from "../drafts/index.ts";
 import { before, boardText, deferred, NOW, standInLocks, started, stopAll } from "../testing/index.ts";
-import type { Listing, Started, StoredRecord } from "../testing/index.ts";
+import type { DraftsDialog, Started, StoredRecord } from "../testing/index.ts";
 import { readSettings } from "./drafting.ts";
 
 afterEach(() => {
@@ -69,21 +69,14 @@ async function checked(s: Started): Promise<void> {
   await visibility(s, "visible");
 }
 
-// Waits until the condition holds, for a second at most.
-async function until(holds: () => boolean | Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (await holds()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error("The condition never held.");
-}
-
-// The notifications that hold, by their codes and messages.
+// The notifications that the plugin raised and that hold, by their codes and
+// messages.
 function notices(of: Started): { code: string; message: string }[] {
-  return of.stub.core.notifications.get().map((n: Notification) => ({
-    code: n.source.kind === "module" || n.source.kind === "core" ? n.source.code : "r",
-    message: n.message,
-  }));
+  return of.stub.core.notifications
+    .get()
+    .flatMap((n: Notification) =>
+      n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === of.plugin ? [{ code: n.source.code, message: n.message }] : [],
+    );
 }
 
 // The text of the save status.
@@ -93,11 +86,19 @@ function status(s: Started): string {
 }
 
 // Opens the drafts dialog through the drafts button, and gives the stand-in.
-async function dialog(s: Started): Promise<Listing> {
-  const opened = s.listings.opened.length;
+async function dialog(s: Started): Promise<DraftsDialog> {
+  const opened = s.draftsDialogs.opened.length;
   void s.run("drafts");
-  await until(() => s.listings.opened.length > opened);
-  return s.listings.last();
+  await vi.waitUntil(() => s.draftsDialogs.opened.length > opened, { interval: 10 });
+  return s.draftsDialogs.last();
+}
+
+// Has the browser throw the error at each call of the method of the
+// prototype, until the test ends.
+function failing<T extends object>(prototype: T, method: keyof T & string, error: DOMException): void {
+  vi.spyOn(prototype, method as never).mockImplementation((() => {
+    throw error;
+  }) as never);
 }
 
 // The name of the board on the page.
@@ -145,26 +146,34 @@ describe("the blockr options", () => {
     expect(status(s)).toBe("Saved as draft");
   });
 
-  test("with storage_drafts FALSE, the plugin writes no drafts and leaves out the drafts button", async () => {
+  test("with storage_drafts FALSE, the plugin writes no drafts, leaves out the drafts button and stops following the board", async () => {
     const db = new IDBFactory();
     await seed(db, draft({ id: "waiting" }));
     const s = await started({ records: seeded(), indexedDB: db, blockrOptions: { storage_drafts: false } });
+    const saves = vi.spyOn(s.stub.core.store, "save");
 
+    s.stub.core.store.apply({ name: "Laid out" }, "user", { undo: false });
+    await s.settle();
     s.stub.core.store.apply({ name: "Iris review, revised" });
     await checked(s);
 
     expect((await stored(s)).map((each) => each.id)).toEqual(["waiting"]);
     expect(s.has("drafts")).toBe(false);
     expect(status(s)).toBe("Not saved");
+    expect(saves).not.toHaveBeenCalled();
   });
 
-  test("a value that the plugin does not take raises an error, and the plugin writes no drafts", async () => {
+  test("a value that the plugin does not take raises an error, and the plugin writes no drafts and stops following the board", async () => {
     const s = await started({ records: seeded(), blockrOptions: { storage_drafts: "often" } });
+    const saves = vi.spyOn(s.stub.core.store, "save");
 
+    s.stub.core.store.apply({ name: "Laid out" }, "user", { undo: false });
+    await s.settle();
     s.stub.core.store.apply({ name: "Iris review, revised" });
     await checked(s);
 
     expect(await stored(s)).toEqual([]);
+    expect(saves).not.toHaveBeenCalled();
     expect(notices(s)).toEqual([
       { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", where it takes TRUE, FALSE or a number of seconds of 0 or more.' },
     ]);
@@ -234,7 +243,7 @@ describe("writing a draft", () => {
 
     s.stub.core.store.apply({ name: "First" });
     s.stub.core.store.apply({ name: "Second" });
-    await until(async () => (await stored(s)).length === 1);
+    await vi.waitUntil(async () => (await stored(s)).length === 1, { interval: 10 });
 
     expect((await stored(s)).map((each) => each.name)).toEqual(["Second"]);
     expect(saves).toHaveBeenCalledTimes(1);
@@ -311,7 +320,7 @@ describe("writing a draft", () => {
     s.stub.core.store.apply({ name: "Changed while saving" });
     adding.resolve({ version: "8", saved: NOW.toISOString() });
     await saving;
-    await until(async () => (await stored(s)).length === 1);
+    await vi.waitUntil(async () => (await stored(s)).length === 1, { interval: 10 });
 
     expect((await stored(s)).map((each) => each.name)).toEqual(["Changed while saving"]);
     expect(status(s)).toBe("Saved as draft");
@@ -330,16 +339,51 @@ describe("writing a draft", () => {
     expect(status(s)).toBe("5 mins ago");
   });
 
-  test("says Autosave failed where a write fails, as where the browser gives the page no IndexedDB", async () => {
-    const warned = expectedWarnings(/no IndexedDB/);
+  test("says Autosave failed where a write fails, with why as its tooltip, as where the browser gives the page no IndexedDB", async () => {
+    expectedErrors(/The plugin did not/);
     const s = await started({ records: seeded(), indexedDB: null });
 
     s.stub.core.store.apply({ name: "Iris review, revised" });
     await checked(s);
 
-    expect(status(s)).toBe("Autosave failed");
-    expect(warned).toContainEqual(expect.stringContaining("The plugin did not write the board's draft"));
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Autosave failed", tooltip: "The browser gives this page no storage for drafts." });
     expect(s.has("drafts")).toBe(false);
+    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser gives this page no storage for drafts." }]);
+    const written = s.stub.logged.find((line) => line.level === "error" && line.message === "The plugin did not write the board's draft.");
+    expect(written?.attributes).toEqual({ "blockr.draft.id": expect.any(String) as unknown });
+    expect(written?.error?.cause).toEqual(new Error("The browser gives this page no IndexedDB, where the plugin keeps drafts."));
+  });
+
+  test.each([
+    ["the browser's storage is full", new DOMException("The quota has been exceeded.", "QuotaExceededError"), "The browser's storage for this site is full."],
+    ["the browser fails otherwise", new DOMException("Internal error.", "UnknownError"), "The browser did not write the board's draft."],
+  ])("says why a write failed as the tooltip of Autosave failed, as where %s", async (_, error, why) => {
+    expectedErrors(/The plugin did not write the board's draft/);
+    const s = await started({ records: seeded() });
+    failing(IDBObjectStore.prototype, "put", error);
+
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+    await checked(s);
+
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Autosave failed", tooltip: why });
+  });
+
+  test("deletes the draft as it next checks the board where the browser did not delete it", async () => {
+    const errors = expectedErrors(/The plugin did not delete the board's draft/);
+    const s = await started({ records: seeded() });
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+    await checked(s);
+    expect(await stored(s)).toHaveLength(1);
+
+    failing(IDBObjectStore.prototype, "delete", new DOMException("Internal error.", "UnknownError"));
+    s.stub.core.store.undo();
+    await checked(s);
+    expect(await stored(s)).toHaveLength(1);
+    expect(errors).toHaveLength(2);
+
+    vi.restoreAllMocks();
+    await checked(s);
+    expect(await stored(s)).toEqual([]);
   });
 
   test("opens the next board within 2 seconds where the browser's IndexedDB hangs, and the status says that the write failed", async () => {
@@ -352,7 +396,12 @@ describe("writing a draft", () => {
     await s.settle();
 
     expect(boardName(s)).toBe("Sales review");
-    expect(status(s)).toBe("Autosave failed");
+    expect(s.control("status")).toEqual({
+      kind: "status",
+      id: "status",
+      text: "Autosave failed",
+      tooltip: "The browser did not write the draft of the previous board within 2 seconds.",
+    });
     expect(warned).toHaveLength(1);
   }, 10_000);
 
@@ -404,6 +453,26 @@ describe("a step that undo does not take back", () => {
     expect((await stored(s)).map((each) => each.name)).toEqual(["Edited, then laid out"]);
   });
 
+  test("has the plugin write the board's text out once for a run of them, and once more as it checks the board", async () => {
+    const s = await started({ records: seeded(), blockrOptions: { storage_drafts: 60 } });
+    const saves = vi.spyOn(s.stub.core.store, "save");
+
+    for (let i = 1; i <= 20; i++) {
+      s.stub.core.store.apply({ name: `Message ${String(i)}` }, "user", { undo: false });
+      await s.settle();
+    }
+    expect(saves).toHaveBeenCalledTimes(1);
+    await visibility(s, "hidden");
+    expect(saves).toHaveBeenCalledTimes(2);
+
+    s.stub.core.store.apply({ name: "Edited" });
+    s.stub.core.store.undo();
+    await visibility(s, "visible");
+
+    expect(boardName(s)).toBe("Message 20");
+    expect(await stored(s)).toEqual([]);
+  });
+
   test("counts as unsaved work where a step that undo takes back follows it in the same task", async () => {
     const s = await started({ records: seeded() });
     s.stub.core.store.apply({ name: "Laid out" }, "user", { undo: false });
@@ -450,7 +519,7 @@ describe("the drafts button", () => {
     expect(s.has("drafts")).toBe(false);
 
     closing.resolve(undefined);
-    await until(() => locks.names().length === 1);
+    await vi.waitUntil(() => locks.names().length === 1, { interval: 10 });
     await visibility(s, "visible");
 
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
@@ -468,6 +537,29 @@ describe("the drafts button", () => {
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
   });
 
+  test("keeps the drafts that it read last where the browser does not read them, and tells the user until a later read works", async () => {
+    const errors = expectedErrors(/The plugin did not read the drafts/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "waiting" }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
+
+    failing(IDBIndex.prototype, "openCursor", new DOMException("Internal error.", "UnknownError"));
+    await visibility(s, "visible");
+
+    expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
+    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+
+    await s.run("drafts");
+    expect(s.draftsDialogs.opened).toEqual([]);
+    expect(errors).toHaveLength(2);
+
+    vi.restoreAllMocks();
+    await visibility(s, "visible");
+    expect(notices(s)).toEqual([]);
+    expect((await dialog(s)).choice.rows().map((row) => row.id)).toEqual(["waiting"]);
+  });
+
   test("counts the draft of a page that closed", async () => {
     const db = new IDBFactory();
     const locks = standInLocks();
@@ -478,7 +570,7 @@ describe("the drafts button", () => {
     expect(second.has("drafts")).toBe(false);
 
     first.stub.stop();
-    await until(() => locks.names().length === 1);
+    await vi.waitUntil(() => locks.names().length === 1, { interval: 10 });
     await visibility(second, "visible");
 
     expect(second.control("drafts")).toMatchObject({ label: "1 draft" });
@@ -514,7 +606,7 @@ describe("the drafts dialog", () => {
     await draftStore(db).remove("gone");
     await s.run("drafts");
 
-    expect(s.listings.opened).toEqual([]);
+    expect(s.draftsDialogs.opened).toEqual([]);
     expect(s.has("drafts")).toBe(false);
   });
 
@@ -526,7 +618,7 @@ describe("the drafts dialog", () => {
 
     const { choice } = await dialog(s);
     choice.restore("restored");
-    await until(async () => (await stored(s)).every((each) => each.id !== "restored"));
+    await vi.waitUntil(async () => (await stored(s)).every((each) => each.id !== "restored"), { interval: 10 });
     await s.settle();
 
     expect(boardName(s)).toBe("Sales review, drafted");
@@ -556,7 +648,7 @@ describe("the drafts dialog", () => {
 
     const { choice } = await dialog(s);
     choice.restore("restored");
-    await until(async () => (await stored(s)).every((each) => each.id !== "restored"));
+    await vi.waitUntil(async () => (await stored(s)).every((each) => each.id !== "restored"), { interval: 10 });
     await s.settle();
 
     expect(boardName(s)).toBe("Iris review, drafted");
@@ -589,28 +681,46 @@ describe("the drafts dialog", () => {
     const db = new IDBFactory();
     await seed(db, draft({ id: "gone" }));
     const s = await started({ records: seeded(), indexedDB: db });
+    const board = s.stub.core.store.board();
     const { choice } = await dialog(s);
 
     await draftStore(db).remove("gone");
     choice.restore("gone");
     await s.settle();
 
-    expect(boardName(s)).toBe("Iris review");
+    expect(s.stub.core.store.board()).toBe(board);
     expect(notices(s)).toEqual([{ code: "board_open_failed", message: "The draft no longer exists, since another page restored or discarded it." }]);
     expect(s.has("drafts")).toBe(false);
+  });
+
+  test("a draft that the browser does not read does not open, and the plugin names it as the dialog does", async () => {
+    expectedErrors(/did not read the draft/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "unread", record: { owner: "john", key: "q3-cohorts", version: "3", saved: before(3600) } }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    const board = s.stub.core.store.board();
+    const { choice } = await dialog(s);
+
+    failing(IDBObjectStore.prototype, "get", new DOMException("Internal error.", "UnknownError"));
+    choice.restore("unread");
+    await s.settle();
+
+    expect(s.stub.core.store.board()).toBe(board);
+    expect(notices(s)).toEqual([{ code: "board_open_failed", message: "The browser did not read the draft john/q3-cohorts, so the board on the page stays as it was." }]);
   });
 
   test("a draft whose board the store refuses leaves the board as it was, and stays", async () => {
     const db = new IDBFactory();
     await seed(db, draft({ id: "broken", board: "{ not a board" }));
     const s = await started({ records: seeded(), indexedDB: db });
+    const board = s.stub.core.store.board();
     const { choice } = await dialog(s);
 
     choice.restore("broken");
     await s.settle();
 
-    expect(boardName(s)).toBe("Iris review");
-    expect(notices(s).map((notice) => notice.code)).toEqual(["board_open_failed"]);
+    expect(s.stub.core.store.board()).toBe(board);
+    expect(notices(s)).toEqual([]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["broken"]);
   });
 
@@ -621,29 +731,31 @@ describe("the drafts dialog", () => {
     const { choice } = await dialog(s);
 
     choice.discard("second");
-    await until(() => choice.rows().length === 1);
+    await vi.waitUntil(() => choice.rows().length === 1, { interval: 10 });
 
     expect(choice.rows().map((row) => row.id)).toEqual(["first"]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["first"]);
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
   });
 
-  test("Discard that the browser refuses tells the user why, and the draft stays", async () => {
+  test("Discard that the browser refuses tells the user, naming the draft as the dialog does, and logs the browser's error", async () => {
+    expectedErrors(/did not delete the draft/);
     const db = new IDBFactory();
     await seed(db, draft({ id: "stays" }));
     const s = await started({ records: seeded(), indexedDB: db });
     const { choice } = await dialog(s);
 
-    vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(() => {
-      throw new DOMException("Internal error.", "UnknownError");
-    });
+    failing(IDBObjectStore.prototype, "delete", new DOMException("Internal error.", "UnknownError"));
     choice.discard("stays");
     await s.settle();
     vi.restoreAllMocks();
 
-    expect(notices(s)).toEqual([{ code: "failed", message: "Internal error." }]);
+    expect(notices(s)).toEqual([{ code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list." }]);
     expect(choice.rows().map((row) => row.id)).toEqual(["stays"]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["stays"]);
+    const logged = s.stub.logged.filter((line) => line.level === "error");
+    expect(logged).toMatchObject([{ message: "The browser did not delete the draft Iris review, which stays in the list.", attributes: { "blockr.draft.id": "stays" } }]);
+    expect(logged[0]?.error?.cause).toMatchObject({ name: "UnknownError", message: "Internal error." });
   });
 
   test("closes as the next board opens", async () => {
@@ -698,19 +810,24 @@ describe("checks after steps in random orders", () => {
   const STEPS: readonly Step[] = ["edit", "layout", "undo", "undo", "redo", "task", "check"];
 
   // Takes the steps that the seed draws, and after each check, one as the page
-  // hides, compares the
-  // page's draft with what the rule gives, tracked from what each step did to
-  // the board: the plugin keeps the board as it opened, and the board after a
-  // task whose steps undo does not take back, where it held no unsaved work.
-  // A check finds no unsaved work where the board's text is the kept text,
-  // and then no draft holds the board, as none does where the board holds no
-  // block. Otherwise the draft holds the board's text.
+  // hides, compares the page's draft with what the rule gives. The test tracks
+  // the rule from what each step did to the board:
+  // - The plugin keeps the board as it opened.
+  // - It keeps the board after a task whose steps undo does not take back, if
+  //   the board held no unsaved work and the timer did not run, and then
+  //   starts the timer. A step that undo takes back starts the timer too.
+  // - A check finds no unsaved work if only steps that undo does not take back
+  //   changed the board since the plugin kept it, or if the board's text is
+  //   the kept text. The plugin then keeps the board, and stops the timer.
+  // No draft holds a board without unsaved work, nor one that holds no block.
+  // Otherwise the draft holds the board's text.
   test.each(Array.from({ length: 32 }, (_, i) => i + 1))("keep the draft in step with the board, for seed %i", async (seed) => {
     const s = await started({ records: seeded() });
     const { store } = s.stub.core;
     const draw = random(seed);
     let kept = store.save();
     let clean = true;
+    let timer = false;
     let undoable = false;
     let laidOut = false;
     let names = 0;
@@ -719,10 +836,21 @@ describe("checks after steps in random orders", () => {
     const endTask = async (): Promise<void> => {
       await Promise.resolve();
       if (clean && undoable) clean = false;
-      else if (clean && laidOut) kept = store.save();
+      else if (clean && laidOut && !timer) kept = store.save();
+      if (undoable || laidOut) timer = true;
       undoable = false;
       laidOut = false;
       await s.settle();
+    };
+    // What a check of the board's text does to what the plugin keeps, and
+    // whether the board then holds no unsaved work.
+    const checkBoard = (text: string): boolean => {
+      if (clean || text === kept) {
+        kept = text;
+        clean = true;
+      }
+      timer = false;
+      return clean;
     };
 
     for (let i = 0; i < 30; i++) {
@@ -741,8 +869,7 @@ describe("checks after steps in random orders", () => {
       await endTask();
       await visibility(s, "hidden");
       const text = store.save();
-      if (text === kept) clean = true;
-      const expected = text === kept || Object.keys(store.board().blocks).length === 0 ? [] : [text];
+      const expected = checkBoard(text) || Object.keys(store.board().blocks).length === 0 ? [] : [text];
       expect((await stored(s)).map((each) => each.board), `seed ${String(seed)}: ${taken.join(", ")}`).toEqual(expected);
     }
   });

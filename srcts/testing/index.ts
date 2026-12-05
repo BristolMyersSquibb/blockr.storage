@@ -8,6 +8,6 @@ export { deferred } from "./deferred.ts";
 export type { Deferred } from "./deferred.ts";
 export type { MemoryBackend, StoredRecord, StoredVersion } from "./backend.ts";
 export { before, boardText, ENDPOINT, FOLDER, helloWith, NOW, PAGE, started, stopAll, USER } from "./started.ts";
-export type { Chooser, Choosing, Listing, Listings, Started, StartedOptions } from "./started.ts";
+export type { Chooser, Choosing, DraftsDialog, DraftsDialogs, Started, StartedOptions } from "./started.ts";
 export { standInLocks } from "./locks.ts";
 export type { StandInLocks } from "./locks.ts";

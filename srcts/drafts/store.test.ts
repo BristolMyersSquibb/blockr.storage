@@ -1,11 +1,12 @@
 // The drafts in the browser's database, on an IndexedDB in memory: the store
 // writes, reads and deletes each draft by its id, lists the drafts of an app,
 // the latest first, and deletes those that expired. It skips values of another
-// shape, as a later version of the plugin may write them, and closes the
-// database as another page deletes it.
+// shape, as a later version of the plugin may write them. It closes the
+// database as another page deletes it, and opens it anew once the browser has
+// closed the connection.
 
 import { describe, expect, test } from "vitest";
-import { IDBFactory } from "fake-indexeddb";
+import { forceCloseDatabase, IDBFactory } from "fake-indexeddb";
 import { draftStore, mintDraftId } from "./index.ts";
 import type { Draft } from "./index.ts";
 
@@ -141,6 +142,29 @@ describe("the database of drafts", () => {
     expect(await store.list(APP)).toEqual([]);
     await store.put(draft("after", 9));
     expect(ids(await store.list(APP))).toEqual(["after"]);
+  });
+
+  test("opens the database anew once the browser has closed the connection, as when the user clears the site's data", async () => {
+    const factory = new IDBFactory();
+    const connections: IDBDatabase[] = [];
+    const open = factory.open.bind(factory);
+    factory.open = (name: string, version?: number) => {
+      const request = open(name, version);
+      request.addEventListener("success", () => {
+        connections.push(request.result);
+      });
+      return request;
+    };
+    const store = draftStore(factory);
+    await store.put(draft("before", 8));
+
+    // The types of fake-indexeddb declare the class of connections where the
+    // function takes a connection.
+    for (const connection of connections) forceCloseDatabase(connection as unknown as Parameters<typeof forceCloseDatabase>[0]);
+    await store.put(draft("after", 9));
+
+    expect(ids(await store.list(APP))).toEqual(["after", "before"]);
+    expect(connections).toHaveLength(2);
   });
 
   test("rejects every call where the browser gives the page no IndexedDB", async () => {

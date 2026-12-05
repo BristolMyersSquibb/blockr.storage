@@ -401,6 +401,9 @@ function draftStore(factory) {
           db.close();
           opened = void 0;
         };
+        db.onclose = () => {
+          opened = void 0;
+        };
         return db;
       },
       (error) => {
@@ -635,8 +638,8 @@ function draftsOf(view, actions) {
 }
 function saveStatus(view) {
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
-  if (view.draft === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
-  if (view.draft === "failed") return { kind: "status", id: "status", text: "Autosave failed" };
+  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
+  if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
@@ -695,8 +698,9 @@ var SECONDS = 5;
 var TTL = 7;
 var DAY = 864e5;
 var WAIT = 2e3;
+var NO_STORAGE = "The browser gives this page no storage for drafts.";
 function drafting(options) {
-  const { page, now, record, emit, refuse } = options;
+  const { page, now, record, emit, notify } = options;
   let store;
   let settings;
   let known;
@@ -704,8 +708,9 @@ function drafting(options) {
   let current;
   let status;
   let waiting = [];
-  let listings = 0;
-  const drafts = () => store ??= draftStore(page().indexedDB);
+  let reads = 0;
+  const factory = () => page().indexedDB;
+  const drafts = () => store ??= draftStore(factory());
   const locks = () => page().navigator?.locks;
   const app = () => new URL(page().location.href).pathname;
   const active = () => current !== void 0 && known !== void 0 && known.seconds !== false;
@@ -718,12 +723,11 @@ function drafting(options) {
   }
   function start(core, signal, restored) {
     current = void 0;
-    if (status === "drafted") status = void 0;
+    if (status?.kind === "drafted") status = void 0;
     if (core.lock.load || known?.seconds === false) return;
     const tracker = {
       core,
       id: mintDraftId(),
-      signal,
       kept: void 0,
       clean: false,
       moving: false,
@@ -735,17 +739,17 @@ function drafting(options) {
     };
     current = tracker;
     const release = holdLock(locks(), tracker.id, (error) => {
-      core.log("blockr.storage").warn(`The browser gave the page no lock on its draft, so other pages count the draft as waiting: ${errorMessage2(error)}`);
+      logDraftFailure(core, "The browser gave the page no lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
     });
     const doc = page().document;
-    const shown = () => {
+    const visibilityChanged = () => {
       void check(tracker);
       if (doc.visibilityState === "visible") void refresh();
     };
-    doc.addEventListener("visibilitychange", shown);
+    doc.addEventListener("visibilitychange", visibilityChanged);
     let unsubscribe = () => void 0;
     queueMicrotask(() => {
-      if (signal.aborted) return;
+      if (current !== tracker) return;
       if (!restored) {
         tracker.kept = { board: core.store.board(), text: core.store.save() };
         tracker.clean = true;
@@ -754,19 +758,22 @@ function drafting(options) {
         changed(tracker, change);
       });
     });
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(tracker.timer);
-        unsubscribe();
-        doc.removeEventListener("visibilitychange", shown);
-        release();
-      },
-      { once: true }
-    );
+    const stop = () => {
+      if (current === tracker) current = void 0;
+      clearTimeout(tracker.timer);
+      tracker.timer = void 0;
+      unsubscribe();
+      doc.removeEventListener("visibilitychange", visibilityChanged);
+      release();
+    };
+    signal.addEventListener("abort", stop, { once: true });
     settingsOf(core).then(
       async (read) => {
-        if (signal.aborted || read.seconds === false) return;
+        if (current !== tracker) return;
+        if (read.seconds === false) {
+          stop();
+          return;
+        }
         if (!expired) {
           expired = true;
           await expire(tracker, read);
@@ -774,19 +781,20 @@ function drafting(options) {
         await refresh();
       },
       (error) => {
-        if (!signal.aborted) refuse({ severity: "error", code: "blockr_option_invalid", message: errorMessage2(error) });
+        if (current !== tracker) return;
+        stop();
+        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage2(error) });
       }
     );
   }
   function changed(tracker, change) {
     if (!("delta" in change)) return;
     if (tracker.clean && change.delta.undo === false) {
-      if (!tracker.moving) {
-        tracker.moving = true;
-        queueMicrotask(() => {
-          move(tracker);
-        });
-      }
+      if (tracker.moving || tracker.timer !== void 0 || tracker.timing) return;
+      tracker.moving = true;
+      queueMicrotask(() => {
+        move(tracker);
+      });
       return;
     }
     tracker.clean = false;
@@ -796,9 +804,9 @@ function drafting(options) {
   function move(tracker) {
     if (!tracker.moving) return;
     tracker.moving = false;
-    if (tracker.clean && !tracker.signal.aborted) {
-      tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
-    }
+    if (!tracker.clean || current !== tracker) return;
+    tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
+    schedule(tracker);
   }
   function schedule(tracker) {
     if (tracker.timer !== void 0 || tracker.timing) return;
@@ -806,7 +814,7 @@ function drafting(options) {
     settingsOf(tracker.core).then(
       (read) => {
         tracker.timing = false;
-        if (read.seconds === false || tracker.signal.aborted || tracker.timer !== void 0) return;
+        if (read.seconds === false || current !== tracker || tracker.timer !== void 0) return;
         tracker.timer = setTimeout(() => {
           tracker.timer = void 0;
           void check(tracker);
@@ -832,7 +840,7 @@ function drafting(options) {
     } catch {
       return false;
     }
-    if (read.seconds === false || tracker.signal.aborted) return false;
+    if (read.seconds === false || current !== tracker) return false;
     const { store: boards } = tracker.core;
     const board = boards.board();
     if (board === tracker.kept?.board) {
@@ -841,7 +849,7 @@ function drafting(options) {
     }
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (text === tracker.kept?.text) {
+    if (tracker.clean || text === tracker.kept?.text) {
       tracker.kept = { board, text };
       tracker.clean = true;
       return clear(tracker);
@@ -859,19 +867,24 @@ function drafting(options) {
   }
   async function write(tracker, board, text) {
     const draft = { id: tracker.id, app: app(), record: record(), name: board.name, board: text, written: now().toISOString() };
-    let worked = true;
+    let failed;
     try {
       await drafts().put(draft);
       tracker.written = text;
     } catch (error) {
-      worked = false;
-      tracker.core.log("blockr.storage").warn(`The plugin did not write the board's draft: ${errorMessage2(error)}`);
+      failed = unwritten(error);
+      logDraftFailure(tracker.core, "The plugin did not write the board's draft.", error, tracker.id);
     }
     if (current === tracker) {
-      status = worked ? "drafted" : "failed";
+      status = failed === void 0 ? { kind: "drafted" } : { kind: "failed", why: failed };
       emit();
     }
-    return worked;
+    return failed === void 0;
+  }
+  function unwritten(error) {
+    if (factory() === void 0) return NO_STORAGE;
+    if (error instanceof DOMException && error.name === "QuotaExceededError") return "The browser's storage for this site is full.";
+    return "The browser did not write the board's draft.";
   }
   async function clear(tracker) {
     if (current === tracker && status !== void 0) {
@@ -883,7 +896,7 @@ function drafting(options) {
       await drafts().remove(tracker.id);
       tracker.written = void 0;
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not delete the board's draft: ${errorMessage2(error)}`);
+      logDraftFailure(tracker.core, "The plugin did not delete the board's draft.", error, tracker.id);
     }
     return false;
   }
@@ -899,9 +912,10 @@ function drafting(options) {
     const outcome = await Promise.race([check(tracker), late]);
     clearTimeout(timer);
     if (outcome !== "late") return;
-    tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${String(WAIT / 1e3)} seconds, so the plugin opens the next board without it.`);
+    const seconds = String(WAIT / 1e3);
+    tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${seconds} seconds, so the plugin opens the next board without it.`);
     if (current === tracker) {
-      status = "failed";
+      status = { kind: "failed", why: `The browser did not write the draft of the previous board within ${seconds} seconds.` };
       emit();
     }
   }
@@ -914,19 +928,25 @@ function drafting(options) {
   }
   async function refresh() {
     const tracker = current;
-    if (tracker === void 0 || !active()) return;
-    const call = ++listings;
+    if (tracker === void 0 || !active()) return false;
+    const call = ++reads;
     let found;
     try {
       const [listed, locked] = await Promise.all([drafts().list(app()), lockedDrafts(locks())]);
       found = listed.filter((draft) => draft.id !== current?.id && locked?.has(draft.id) !== true);
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not read the drafts: ${errorMessage2(error)}`);
-      found = [];
+      logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
+      if (call === reads) {
+        const message = factory() === void 0 ? NO_STORAGE : "The browser did not read the drafts, so the drafts button may be out of date.";
+        notify({ severity: "warning", code: "drafts_read_failed", message });
+      }
+      return false;
     }
-    if (call !== listings) return;
+    if (call !== reads) return true;
     waiting = found;
+    notify();
     emit();
+    return true;
   }
   async function expire(tracker, read) {
     const before = new Date(now().getTime() - read.ttl * DAY).toISOString();
@@ -934,7 +954,7 @@ function drafting(options) {
       const locked = await lockedDrafts(locks());
       await drafts().expire(app(), before, (id) => id === current?.id || locked?.has(id) === true);
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not delete the drafts that expired: ${errorMessage2(error)}`);
+      logDraftFailure(tracker.core, "The plugin did not delete the drafts that expired.", error);
     }
   }
   return {
@@ -951,6 +971,9 @@ function drafting(options) {
       await refresh();
     }
   };
+}
+function logDraftFailure(core, what, error, id) {
+  core.log("blockr.storage").error(new Error(what, { cause: error }), id === void 0 ? {} : { "blockr.draft.id": id });
 }
 async function readSettings(core) {
   const [drafts, ttl] = await Promise.all([core.blockrOption("storage_drafts"), core.blockrOption("storage_draft_ttl")]);
@@ -1034,7 +1057,7 @@ function recordStorage(options = {}) {
   let last;
   let busy;
   let choosing = false;
-  let listing = false;
+  let draftsDialogOpen = false;
   const listeners = /* @__PURE__ */ new Set();
   let ticker;
   const held = /* @__PURE__ */ new Map();
@@ -1057,7 +1080,7 @@ function recordStorage(options = {}) {
     now,
     record: () => open ?? null,
     emit,
-    refuse: (why) => {
+    notify: (why) => {
       notice("drafts", why);
     }
   });
@@ -1347,18 +1370,17 @@ function recordStorage(options = {}) {
       restoring = false;
     }
   }
-  async function listDrafts() {
-    if (signal === void 0 || listing) return;
+  async function openDraftsDialog() {
+    if (signal === void 0 || draftsDialogOpen) return;
     const closes = signal;
-    listing = true;
+    draftsDialogOpen = true;
     try {
-      await drafts.refresh();
-      if (drafts.waiting().length === 0 || closes.aborted) return;
+      if (!await drafts.refresh() || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
           rows: () => drafts.waiting().map((draft) => ({
             id: draft.id,
-            label: draft.record === null ? draft.name : labelOf(draft.record),
+            label: draftLabel(draft),
             ago: ago(draft.written, now())
           })),
           busy: () => busy !== void 0 || choosing,
@@ -1373,8 +1395,15 @@ function recordStorage(options = {}) {
         closes
       );
     } finally {
-      listing = false;
+      draftsDialogOpen = false;
     }
+  }
+  function draftLabel(draft) {
+    return draft.record === null ? draft.name : labelOf(draft.record);
+  }
+  function theDraft(id) {
+    const draft = drafts.waiting().find((each2) => each2.id === id);
+    return draft === void 0 ? "the draft" : `the draft ${draftLabel(draft)}`;
   }
   async function restore(id) {
     const at = core;
@@ -1387,7 +1416,9 @@ function recordStorage(options = {}) {
       try {
         draft = await drafts.read(id);
       } catch (error) {
-        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage3(error) });
+        const message = `The browser did not read ${theDraft(id)}, so the board on the page stays as it was.`;
+        logDraftFailure(at, message, error, id);
+        notice("open", { severity: "error", code: "board_open_failed", message });
         return;
       }
       if (draft === void 0) {
@@ -1409,11 +1440,16 @@ function recordStorage(options = {}) {
     }
   }
   async function discard(id) {
+    const at = core;
+    if (at === void 0) return;
+    const named = theDraft(id);
     try {
       await drafts.discard(id);
       notice("discard");
     } catch (error) {
-      notice("discard", failure2(error));
+      const message = `The browser did not delete ${named}, which stays in the list.`;
+      logDraftFailure(at, message, error, id);
+      notice("discard", { severity: "error", code: "draft_discard_failed", message });
     }
   }
   function newTab() {
@@ -1463,7 +1499,7 @@ function recordStorage(options = {}) {
     open: openRecord,
     newBoard,
     newTab,
-    drafts: listDrafts
+    drafts: openDraftsDialog
   };
   return {
     storage: {

@@ -90,6 +90,13 @@ export function draftStore(factory: IDBFactory | undefined): DraftStore {
           db.close();
           opened = undefined;
         };
+        // The browser closes the connection itself when the user clears the
+        // site's data, or when it evicts the site's storage. The store then
+        // opens the database again as it next needs it, since every call on
+        // the closed connection would throw.
+        db.onclose = () => {
+          opened = undefined;
+        };
         return db;
       },
       (error: unknown) => {

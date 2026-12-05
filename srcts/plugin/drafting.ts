@@ -11,15 +11,25 @@
 // plugin's `start` has run on the board, the plugin keeps the board object and
 // its text, which hold no unsaved work, and does so again once a save lands.
 // A restored draft keeps no text, since the work that it holds is saved
-// nowhere else.
+// nowhere else. The plugin stops following the board once the blockr options
+// turn drafts off, or hold a value that the plugin does not take.
 //
-// A step that undo does not take back, as a switch of the dock's view, the
-// DAG's layout of a board that holds no positions, or a message of the
-// assistant, is no unsaved work of its own: where the board held none before
-// it, the plugin keeps the board after the step, once the task that took it
-// ends. So a board that only such steps changed leaves no draft. A step that
-// undo takes back is unsaved work, and so is every step after it until the
-// board is back where the plugin kept it.
+// A step that undo does not take back is no unsaved work of its own. A switch
+// of the dock's view is such a step, and so are the DAG's layout of a board
+// that holds no positions and a message of the assistant. If the board held
+// no unsaved work before such a step, the plugin keeps the board after it:
+// - If the timer below does not run, the plugin keeps the board once the task
+//   that took the step ends, and starts the timer.
+// - Otherwise, it keeps the board as it next checks the board.
+// So for such steps, the plugin calls `core.store.save()` at most twice per run
+// of the timer, however many come, as in a long conversation with the
+// assistant. A board that only such steps changed leaves no draft.
+// A step that undo takes back is unsaved work, and so is every step after it
+// until the board is back where the plugin kept it. One case leaves a draft
+// of a board that holds no unsaved work: a step that undo does not take back,
+// then, before the timer runs out, a step that undo takes back, and its undo.
+// The plugin kept the board before the first step, so the board's text after
+// the undo is not the text that the plugin kept.
 //
 // The first change of unsaved work since the plugin last checked the board
 // starts a timer of the seconds that `storage_drafts` gives, and later changes
@@ -27,20 +37,27 @@
 // the page hides or shows, and before it opens another board. A check tells
 // whether the board changed as Save does, first by the board object and then by
 // its text, and then:
-// - Where the board is back where the plugin kept it, or holds no block, it
+// - If the board is back where the plugin kept it, or only steps that undo
+//   does not take back changed it since, the plugin keeps the board, and
 //   deletes the board's draft.
-// - Where the draft holds the board's text already, it only checks that the
-//   draft is still in the browser, and writes it again where another page
+// - If the board holds no block, it deletes the board's draft.
+// - If the draft holds the board's text already, it only checks that the
+//   draft is still in the browser, and writes it again if another page
 //   deleted it.
 // - Otherwise it writes the board's text as the board's draft.
 // The checks of a board run one after the other.
 //
 // The drafts button counts the drafts of the app whose lock no page holds, or,
 // without the Web Locks API, every draft of the app but the page's own. The
-// plugin reads them as each board opens, as the page shows and as the dialog
-// opens. As the page's first board opens, it deletes the drafts of its app
-// that were written longer ago than `storage_draft_ttl` gives, but for those
-// whose lock a page holds.
+// plugin reads them as each board opens, as the page shows, and before the
+// dialog opens. If the browser does not read them, the plugin keeps the drafts
+// that it read last, and tells the user until a later read works. As the
+// page's first board opens, it deletes the drafts of its app that were written
+// longer ago than `storage_draft_ttl` gives, but for those whose lock a page
+// holds.
+//
+// The plugin logs each failure of the browser that it catches at error, with
+// what the browser threw as the cause.
 
 import type { Board, Change, CoreApi, Json, Raised } from "@blockr/core";
 import { asLogical, asNumber, errorMessage } from "@blockr/core/util";
@@ -51,7 +68,7 @@ import type { Draft, DraftRecord, DraftStore } from "../drafts/index.ts";
 export interface DraftSettings {
   /**
    * The seconds after a change at which the plugin checks the board, from
-   * `storage_drafts`, or false where the app turns drafts off.
+   * `storage_drafts`, or false if the app turns drafts off.
    */
   readonly seconds: number | false;
   /** How many days a draft lives after its last write, from `storage_draft_ttl`. */
@@ -64,16 +81,24 @@ export interface DraftingOptions {
   readonly page: () => Window;
   /** The time now. */
   readonly now: () => Date;
-  /** The record that the plugin holds as open, or null where it holds none. */
+  /** The record that the plugin holds as open, or null if it holds none. */
   readonly record: () => DraftRecord | null;
   /** Draws the controls again. */
   readonly emit: () => void;
-  /** Tells the user why the plugin writes no drafts, as where a blockr option holds a value that it does not take. */
-  readonly refuse: (why: Raised) => void;
+  /**
+   * Tells the user what keeps drafts from working: a blockr option that holds
+   * a value that the plugin does not take, or a read of the drafts that the
+   * browser did not do. Called without a notification, it withdraws the one
+   * that it raised.
+   */
+  readonly notify: (why?: Raised) => void;
 }
 
-/** What the save status says of the board's draft: written, or a write failed. */
-export type DraftStatus = "drafted" | "failed" | undefined;
+/**
+ * What the save status says of the board's draft: that the plugin wrote it,
+ * or that a write failed, with why in a sentence for the user.
+ */
+export type DraftStatus = { readonly kind: "drafted" } | { readonly kind: "failed"; readonly why: string } | undefined;
 
 /** The drafts of a page, which `drafting()` makes once per page. */
 export interface Drafting {
@@ -99,13 +124,17 @@ export interface Drafting {
   /** What the save status says of the board's draft. */
   status(): DraftStatus;
   /**
-   * The drafts that wait, the latest first: none under the load lock, where
-   * the app turns drafts off, or before the plugin has read its options.
+   * The drafts that wait, the latest first: none under the load lock, if the
+   * app turns drafts off, or before the plugin has read its options.
    */
   waiting(): readonly Draft[];
-  /** Reads the drafts and the locks again, and draws the controls again. */
-  refresh(): Promise<void>;
-  /** The draft of the id, or undefined where the browser holds none. */
+  /**
+   * Reads the drafts and the locks again, and draws the controls again. It
+   * resolves with whether the browser read them. If it did not, the plugin
+   * keeps the drafts that it read last, and tells the user.
+   */
+  refresh(): Promise<boolean>;
+  /** The draft of the id, or undefined if the browser holds none. */
   read(id: string): Promise<Draft | undefined>;
   /** Deletes the draft of the id, and reads the drafts again. */
   discard(id: string): Promise<void>;
@@ -117,21 +146,21 @@ interface Kept {
   readonly text: string;
 }
 
-// What the plugin holds for the draft of the board that is open.
+// What the plugin holds for the draft of the board that is open. The tracker
+// that `current` holds is the one that follows the board.
 interface Tracker {
   readonly core: CoreApi;
   // The draft's id, which the page minted as the board opened.
   readonly id: string;
-  // Aborts as the next board opens.
-  readonly signal: AbortSignal;
   // The board object and its text that the plugin kept as the board opened, as
-  // a save landed, or after a step that undo does not take back, which hold no
+  // a save landed, or after steps that undo does not take back, which hold no
   // unsaved work. Undefined for a restored draft.
   kept: Kept | undefined;
-  // Whether the board holds no unsaved work, being the kept board.
+  // Whether the board holds no unsaved work, since only steps that undo does
+  // not take back changed it after the plugin kept it.
   clean: boolean;
-  // Whether a step that undo does not take back came while the board was
-  // clean, so that the plugin keeps the board after it once the task ends.
+  // Whether the plugin keeps the board once the task ends, after a step that
+  // undo does not take back came on a clean board while the timer did not run.
   moving: boolean;
   // The timer that runs from the first change since the last check, and
   // whether the plugin waits for its options to start it.
@@ -140,7 +169,7 @@ interface Tracker {
   // The board object that the last check read, with its text.
   checked: Kept | undefined;
   // The text that the board's draft holds, as this page wrote it, or
-  // undefined where the browser holds no draft of this page's.
+  // undefined if the browser holds no draft of this page's.
   written: string | undefined;
   // The checks, which run one after the other.
   queue: Promise<unknown>;
@@ -155,13 +184,15 @@ const DAY = 86_400_000;
 // milliseconds. A browser whose IndexedDB hangs, as some have, would otherwise
 // keep the plugin from opening any board.
 const WAIT = 2000;
+// What the plugin tells the user if the browser gives the page no IndexedDB.
+const NO_STORAGE = "The browser gives this page no storage for drafts.";
 
 /**
  * Makes the drafts of a page, which the plugin makes once per page, beside
  * what outlives the opening of a board.
  */
 export function drafting(options: DraftingOptions): Drafting {
-  const { page, now, record, emit, refuse } = options;
+  const { page, now, record, emit, notify } = options;
 
   let store: DraftStore | undefined;
   // The blockr options, which the plugin reads once per page, and their
@@ -173,9 +204,10 @@ export function drafting(options: DraftingOptions): Drafting {
   let status: DraftStatus;
   let waiting: readonly Draft[] = [];
   // The count of the reads of the drafts, so that only the latest counts.
-  let listings = 0;
+  let reads = 0;
 
-  const drafts = (): DraftStore => (store ??= draftStore((page() as Partial<Window>).indexedDB));
+  const factory = (): IDBFactory | undefined => (page() as Partial<Window>).indexedDB;
+  const drafts = (): DraftStore => (store ??= draftStore(factory()));
   const locks = (): LockManager | undefined => (page().navigator as Partial<Navigator> | undefined)?.locks;
   const app = (): string => new URL(page().location.href).pathname;
   const active = (): boolean => current !== undefined && known !== undefined && known.seconds !== false;
@@ -190,12 +222,11 @@ export function drafting(options: DraftingOptions): Drafting {
 
   function start(core: CoreApi, signal: AbortSignal, restored: boolean): void {
     current = undefined;
-    if (status === "drafted") status = undefined;
+    if (status?.kind === "drafted") status = undefined;
     if (core.lock.load || known?.seconds === false) return;
     const tracker: Tracker = {
       core,
       id: mintDraftId(),
-      signal,
       kept: undefined,
       clean: false,
       moving: false,
@@ -207,19 +238,22 @@ export function drafting(options: DraftingOptions): Drafting {
     };
     current = tracker;
     const release = holdLock(locks(), tracker.id, (error) => {
-      core.log("blockr.storage").warn(`The browser gave the page no lock on its draft, so other pages count the draft as waiting: ${errorMessage(error)}`);
+      logDraftFailure(core, "The browser gave the page no lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
     });
     const doc = page().document;
-    const shown = (): void => {
+    // The plugin checks the board as the page hides, since the browser may end
+    // a hidden page without warning, and as it shows. As the page shows, the
+    // plugin reads the drafts again too, since another page may have closed.
+    const visibilityChanged = (): void => {
       void check(tracker);
       if (doc.visibilityState === "visible") void refresh();
     };
-    doc.addEventListener("visibilitychange", shown);
+    doc.addEventListener("visibilitychange", visibilityChanged);
     let unsubscribe = (): void => undefined;
     // Every plugin's start runs on the board before this task ends, so the
     // board that the plugin keeps is the one that they leave.
     queueMicrotask(() => {
-      if (signal.aborted) return;
+      if (current !== tracker) return;
       if (!restored) {
         tracker.kept = { board: core.store.board(), text: core.store.save() };
         tracker.clean = true;
@@ -228,19 +262,24 @@ export function drafting(options: DraftingOptions): Drafting {
         changed(tracker, change);
       });
     });
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(tracker.timer);
-        unsubscribe();
-        doc.removeEventListener("visibilitychange", shown);
-        release();
-      },
-      { once: true },
-    );
+    // Stops following the board: as the next board opens, and once the blockr
+    // options turn drafts off or hold a value that the plugin does not take.
+    const stop = (): void => {
+      if (current === tracker) current = undefined;
+      clearTimeout(tracker.timer);
+      tracker.timer = undefined;
+      unsubscribe();
+      doc.removeEventListener("visibilitychange", visibilityChanged);
+      release();
+    };
+    signal.addEventListener("abort", stop, { once: true });
     settingsOf(core).then(
       async (read) => {
-        if (signal.aborted || read.seconds === false) return;
+        if (current !== tracker) return;
+        if (read.seconds === false) {
+          stop();
+          return;
+        }
         if (!expired) {
           expired = true;
           await expire(tracker, read);
@@ -248,23 +287,25 @@ export function drafting(options: DraftingOptions): Drafting {
         await refresh();
       },
       (error: unknown) => {
-        if (!signal.aborted) refuse({ severity: "error", code: "blockr_option_invalid", message: errorMessage(error) });
+        if (current !== tracker) return;
+        stop();
+        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage(error) });
       },
     );
   }
 
-  // Follows a change of the board: a step that undo does not take back, on a
-  // board that holds no unsaved work, moves what the plugin keeps, and any other
-  // change starts the timer.
+  // Follows a change of the board. After a step that undo does not take back,
+  // on a board that holds no unsaved work, the plugin keeps the board: once
+  // the task ends if the timer does not run, and otherwise as it next checks
+  // the board. Any other change starts the timer.
   function changed(tracker: Tracker, change: Change): void {
     if (!("delta" in change)) return;
     if (tracker.clean && change.delta.undo === false) {
-      if (!tracker.moving) {
-        tracker.moving = true;
-        queueMicrotask(() => {
-          move(tracker);
-        });
-      }
+      if (tracker.moving || tracker.timer !== undefined || tracker.timing) return;
+      tracker.moving = true;
+      queueMicrotask(() => {
+        move(tracker);
+      });
       return;
     }
     tracker.clean = false;
@@ -273,13 +314,15 @@ export function drafting(options: DraftingOptions): Drafting {
   }
 
   // Keeps the board after the steps that undo does not take back, unless a
-  // step that undo takes back came in the same task.
+  // step that undo takes back came in the same task. It then starts the timer,
+  // so that the plugin keeps the board after later such steps as it checks the
+  // board.
   function move(tracker: Tracker): void {
     if (!tracker.moving) return;
     tracker.moving = false;
-    if (tracker.clean && !tracker.signal.aborted) {
-      tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
-    }
+    if (!tracker.clean || current !== tracker) return;
+    tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
+    schedule(tracker);
   }
 
   // Starts the timer, unless it runs.
@@ -289,7 +332,7 @@ export function drafting(options: DraftingOptions): Drafting {
     settingsOf(tracker.core).then(
       (read) => {
         tracker.timing = false;
-        if (read.seconds === false || tracker.signal.aborted || tracker.timer !== undefined) return;
+        if (read.seconds === false || current !== tracker || tracker.timer !== undefined) return;
         tracker.timer = setTimeout(() => {
           tracker.timer = undefined;
           void check(tracker);
@@ -317,7 +360,7 @@ export function drafting(options: DraftingOptions): Drafting {
     } catch {
       return false;
     }
-    if (read.seconds === false || tracker.signal.aborted) return false;
+    if (read.seconds === false || current !== tracker) return false;
     const { store: boards } = tracker.core;
     const board = boards.board();
     if (board === tracker.kept?.board) {
@@ -326,7 +369,7 @@ export function drafting(options: DraftingOptions): Drafting {
     }
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (text === tracker.kept?.text) {
+    if (tracker.clean || text === tracker.kept?.text) {
       tracker.kept = { board, text };
       tracker.clean = true;
       return clear(tracker);
@@ -348,25 +391,33 @@ export function drafting(options: DraftingOptions): Drafting {
   }
 
   // Writes the board's text as its draft, and resolves with whether the write
-  // worked, which the save status then says.
+  // worked, which the save status then says, with why if it did not.
   async function write(tracker: Tracker, board: Board, text: string): Promise<boolean> {
     const draft: Draft = { id: tracker.id, app: app(), record: record(), name: board.name, board: text, written: now().toISOString() };
-    let worked = true;
+    let failed: string | undefined;
     try {
       await drafts().put(draft);
       tracker.written = text;
     } catch (error) {
-      worked = false;
-      tracker.core.log("blockr.storage").warn(`The plugin did not write the board's draft: ${errorMessage(error)}`);
+      failed = unwritten(error);
+      logDraftFailure(tracker.core, "The plugin did not write the board's draft.", error, tracker.id);
     }
     if (current === tracker) {
-      status = worked ? "drafted" : "failed";
+      status = failed === undefined ? { kind: "drafted" } : { kind: "failed", why: failed };
       emit();
     }
-    return worked;
+    return failed === undefined;
   }
 
-  // Deletes the board's draft, where the page wrote one, since the board holds
+  // Why the browser did not write a draft, in a sentence for the user, which
+  // the save status gives as its tooltip.
+  function unwritten(error: unknown): string {
+    if (factory() === undefined) return NO_STORAGE;
+    if (error instanceof DOMException && error.name === "QuotaExceededError") return "The browser's storage for this site is full.";
+    return "The browser did not write the board's draft.";
+  }
+
+  // Deletes the board's draft, if the page wrote one, since the board holds
   // no unsaved work, and has the save status say again how long ago the open
   // version was saved. It resolves with false, since no draft holds the board.
   async function clear(tracker: Tracker): Promise<boolean> {
@@ -379,7 +430,7 @@ export function drafting(options: DraftingOptions): Drafting {
       await drafts().remove(tracker.id);
       tracker.written = undefined;
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not delete the board's draft: ${errorMessage(error)}`);
+      logDraftFailure(tracker.core, "The plugin did not delete the board's draft.", error, tracker.id);
     }
     return false;
   }
@@ -396,9 +447,10 @@ export function drafting(options: DraftingOptions): Drafting {
     const outcome = await Promise.race([check(tracker), late]);
     clearTimeout(timer);
     if (outcome !== "late") return;
-    tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${String(WAIT / 1000)} seconds, so the plugin opens the next board without it.`);
+    const seconds = String(WAIT / 1000);
+    tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${seconds} seconds, so the plugin opens the next board without it.`);
     if (current === tracker) {
-      status = "failed";
+      status = { kind: "failed", why: `The browser did not write the draft of the previous board within ${seconds} seconds.` };
       emit();
     }
   }
@@ -411,21 +463,27 @@ export function drafting(options: DraftingOptions): Drafting {
     void check(tracker);
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(): Promise<boolean> {
     const tracker = current;
-    if (tracker === undefined || !active()) return;
-    const call = ++listings;
+    if (tracker === undefined || !active()) return false;
+    const call = ++reads;
     let found: readonly Draft[];
     try {
       const [listed, locked] = await Promise.all([drafts().list(app()), lockedDrafts(locks())]);
       found = listed.filter((draft) => draft.id !== current?.id && locked?.has(draft.id) !== true);
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not read the drafts: ${errorMessage(error)}`);
-      found = [];
+      logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
+      if (call === reads) {
+        const message = factory() === undefined ? NO_STORAGE : "The browser did not read the drafts, so the drafts button may be out of date.";
+        notify({ severity: "warning", code: "drafts_read_failed", message });
+      }
+      return false;
     }
-    if (call !== listings) return;
+    if (call !== reads) return true;
     waiting = found;
+    notify();
     emit();
+    return true;
   }
 
   // Deletes the drafts of the app that were last written longer ago than the
@@ -436,7 +494,7 @@ export function drafting(options: DraftingOptions): Drafting {
       const locked = await lockedDrafts(locks());
       await drafts().expire(app(), before, (id) => id === current?.id || locked?.has(id) === true);
     } catch (error) {
-      tracker.core.log("blockr.storage").warn(`The plugin did not delete the drafts that expired: ${errorMessage(error)}`);
+      logDraftFailure(tracker.core, "The plugin did not delete the drafts that expired.", error);
     }
   }
 
@@ -454,6 +512,15 @@ export function drafting(options: DraftingOptions): Drafting {
       await refresh();
     },
   };
+}
+
+/**
+ * Logs a failure of the browser that the plugin caught, at error, as an Error
+ * that says what the plugin did not do, with what the browser threw as its
+ * cause, and with the draft's id if the failure concerns one draft.
+ */
+export function logDraftFailure(core: CoreApi, what: string, error: unknown, id?: string): void {
+  core.log("blockr.storage").error(new Error(what, { cause: error }), id === undefined ? {} : { "blockr.draft.id": id });
 }
 
 /**
