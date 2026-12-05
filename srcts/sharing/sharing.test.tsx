@@ -1,9 +1,11 @@
 // The sharing settings, as React draws them on the page: a modal dialog,
 // "Share <key>", which reads who may open the record as it opens and shows it
-// as one of four radios. Under every access but Private, it lists the record's
-// shares, each with "Can view" or "Can edit" and Remove, and offers a search
-// that shares the record with the user or the group picked. It changes the
-// record through a stub of the client, a backend in memory, and shows what the
+// as one of four radios. Under Restricted, it lists the record's shares, each
+// with "Can view" or "Can edit" and Remove, and offers a search that shares
+// the record with the user or the group picked, as "Can view". Under
+// Logged-in and Public, it lists only the shares that can edit, each with
+// Remove, and its search adds a share that can edit. It changes the record
+// through a stub of the client, a backend in memory, and shows what the
 // backend holds after each change. A change that fails after the user closed
 // the dialog goes to the plugin.
 
@@ -124,13 +126,20 @@ async function pick(label: string): Promise<void> {
 const shareTexts = (row: Element): string[] => [...row.querySelectorAll('[role="gridcell"] > span > span')].map((span) => span.textContent.trim());
 
 // The shares that the settings list, each as its name, with ", Group" after a
-// group, and what its select shows, as "John Smith: Can edit".
+// group, and what its select shows, where it has one, as "John Smith: Can
+// edit".
 function shares(): string[] {
   return rows(openDialog()).map((row) => {
-    const texts = shareTexts(row);
+    const texts = shareTexts(row).join(", ");
     const select = row.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]');
-    return `${texts.join(", ")}: ${select === null ? "" : selectShows(select)}`;
+    return select === null ? texts : `${texts}: ${selectShows(select)}`;
   });
+}
+
+// The title of the list of shares, or null.
+function sharesTitle(): string | null {
+  const list = openDialog().querySelector('[role="grid"]');
+  return list === null ? null : (document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent.trim() ?? null);
 }
 
 // The select of the share with the name given, which says what it can do.
@@ -157,8 +166,12 @@ function button(label: string): HTMLButtonElement {
   return found;
 }
 
+// The labels of the search under Restricted, and under Logged-in and Public.
+const SHARES = "Share with a user or group";
+const EDITS = "Let a user or group edit it";
+
 // The search's field, by its label.
-const search = (label = "Share with a user or group"): HTMLInputElement => labelled(openDialog(), label);
+const search = (label = SHARES): HTMLInputElement => labelled(openDialog(), label);
 const hasSearch = (): boolean => openDialog().querySelector('[role="combobox"]') !== null;
 
 // Types the text into the search, and waits for its reply.
@@ -200,50 +213,56 @@ describe("the sharing settings", () => {
     await opened(salesReview("acl", [JOHN, ANALYSTS]));
 
     expect(access()).toBe("Restricted");
+    expect(sharesTitle()).toBe("Shared with");
     expect(shares()).toEqual(["John Smith: Can edit", "Analysts, Group: Can view"]);
-    expect(hasSearch()).toBe(true);
+    expect(search().value).toBe("");
   });
 
   test.each([
     ["logged_in", "Logged-in"],
     ["all", "Public"],
-  ] as const)("show %s as %s, with the shares and the search, since a share that can edit counts there too", async (held, label) => {
-    await opened(salesReview(held, [JOHN]));
+  ] as const)("show %s as %s, and list only the shares that can edit, each with Remove and without a select", async (held, label) => {
+    await opened(salesReview(held, [JOHN, ANALYSTS]));
 
     expect(access()).toBe(label);
-    expect(shares()).toEqual(["John Smith: Can edit"]);
-    expect(hasSearch()).toBe(true);
+    expect(sharesTitle()).toBe("Who can also edit it");
+    expect(shares()).toEqual(["John Smith"]);
+    expect(button("Remove John Smith").textContent).toBe("Remove");
+    expect(search(EDITS).value).toBe("");
   });
 
-  test("say where Logged-in or Public has no shares", async () => {
-    await opened(salesReview("all"));
+  test("say where nobody else can edit a public record, though it holds a share that can view", async () => {
+    await opened(salesReview("all", [ANALYSTS]));
 
-    expect(noShares()).toBe("Not shared with anyone.");
+    expect(shares()).toEqual([]);
+    expect(noShares()).toBe("Only you can edit it.");
   });
 
   test.each([
     ["Logged-in", "logged_in"],
     ["Public", "all"],
-  ] as const)("set the access as the user picks %s, and keep the shares", async (label, set) => {
-    const { record, calls } = await opened(salesReview("acl", [JOHN]));
+  ] as const)("set the access as the user picks %s, keep every share, and list those that can edit", async (label, set) => {
+    const { record, calls } = await opened(salesReview("acl", [JOHN, ANALYSTS]));
 
     await pick(label);
 
     expect(record.access).toBe(set);
-    expect(record.shares).toEqual([JOHN]);
+    expect(record.shares).toEqual([JOHN, ANALYSTS]);
     expect(calls).toEqual(["access", "setAccess", "access"]);
     expect(access()).toBe(label);
-    expect(shares()).toEqual(["John Smith: Can edit"]);
+    expect(shares()).toEqual(["John Smith"]);
   });
 
-  test("set acl as the user picks Restricted under another access, and keep the shares", async () => {
-    const { record } = await opened(salesReview("logged_in", [ANALYSTS]));
+  test("set acl as the user picks Restricted under another access, and list again the shares that can only view", async () => {
+    const { record } = await opened(salesReview("logged_in", [JOHN, ANALYSTS]));
+    expect(shares()).toEqual(["John Smith"]);
 
     await pick("Restricted");
 
     expect(record.access).toBe("acl");
     expect(access()).toBe("Restricted");
-    expect(shares()).toEqual(["Analysts, Group: Can view"]);
+    expect(sharesTitle()).toBe("Shared with");
+    expect(shares()).toEqual(["John Smith: Can edit", "Analysts, Group: Can view"]);
   });
 
   test("show the empty shares and the search as the user picks Restricted for a private record, which asks the backend nothing", async () => {
@@ -311,6 +330,17 @@ describe("the sharing settings", () => {
     expect(record.shares).toEqual([]);
     expect(access()).toBe("Restricted");
     expect(noShares()).toBe("Not shared with anyone.");
+  });
+
+  test("remove a share that can edit under Public, and keep the access and the shares that can only view", async () => {
+    const { record } = await opened(salesReview("all", [JOHN, ANALYSTS]));
+
+    await pointerPress(button("Remove John Smith"));
+    await settle();
+
+    expect(record).toMatchObject({ access: "all", shares: [ANALYSTS] });
+    expect(access()).toBe("Public");
+    expect(noShares()).toBe("Only you can edit it.");
   });
 
   test("find the users and the groups whose name starts with what the user types, once the user pauses", async () => {
@@ -437,23 +467,55 @@ describe("the sharing settings", () => {
   });
 
   test("share the record with the user or the group picked, as Can view, and empty the field", async () => {
-    const { record } = await opened(salesReview("logged_in"));
+    const { record } = await opened(salesReview("acl", [ANALYSTS]));
 
     let field = await typed("jo");
     await pointerPress(optionFromLabel(field, "Journal club"));
     await settle();
 
-    expect(record.shares).toEqual([{ principal: "group-journal", name: "Journal club", group: true, writable: false }]);
-    expect(shares()).toEqual(["Journal club, Group: Can view"]);
+    expect(record.shares).toEqual([ANALYSTS, { principal: "group-journal", name: "Journal club", group: true, writable: false }]);
+    expect(shares()).toEqual(["Analysts, Group: Can view", "Journal club, Group: Can view"]);
     expect(search().value).toBe("");
 
     field = await typed("mar");
     await pointerPress(optionFromLabel(field, "Mary Major"));
     await settle();
 
-    expect(record.shares?.map((share) => share.name)).toEqual(["Journal club", "Mary Major"]);
-    expect(shares()).toEqual(["Journal club, Group: Can view", "Mary Major: Can view"]);
-    expect(record.access).toBe("logged_in");
+    expect(record.shares?.map((share) => share.name)).toEqual(["Analysts", "Journal club", "Mary Major"]);
+    expect(shares()).toEqual(["Analysts, Group: Can view", "Journal club, Group: Can view", "Mary Major: Can view"]);
+    expect(record.access).toBe("acl");
+  });
+
+  test.each([["logged_in"], ["all"]] as const)("share a record of %s with the user or the group picked, as Can edit, and empty the field", async (held) => {
+    const { record } = await opened(salesReview(held));
+
+    const field = await typed("mar", EDITS);
+    await pointerPress(optionFromLabel(field, "Mary Major"));
+    await settle();
+
+    expect(record).toMatchObject({ access: held, shares: [{ principal: "user-mary", name: "Mary Major", group: false, writable: true }] });
+    expect(shares()).toEqual(["Mary Major"]);
+    expect(search(EDITS).value).toBe("");
+  });
+
+  test("grey out in the search of a public record whoever can edit already, and let a share that can only view become one that can edit", async () => {
+    const { record } = await opened(salesReview("all", [JOHN, ANALYSTS]));
+
+    let field = await typed("jo", EDITS);
+
+    expect(optionFromLabel(field, "John Smith").getAttribute("aria-disabled")).toBe("true");
+    expect(note(field, "John Smith")).toBe("Can already edit");
+
+    field = await typed("an", EDITS);
+
+    expect(optionFromLabel(field, "Analysts").hasAttribute("aria-disabled")).toBe(false);
+    expect(note(field, "Analysts")).toBe("Group");
+
+    await pointerPress(optionFromLabel(field, "Analysts"));
+    await settle();
+
+    expect(record.shares).toEqual([JOHN, { ...ANALYSTS, writable: true }]);
+    expect(shares()).toEqual(["John Smith", "Analysts, Group"]);
   });
 
   test("make a private record restricted as the user shares it after picking Restricted", async () => {
@@ -687,8 +749,8 @@ describe("the sharing settings under random runs of changes", () => {
   // of a radio, a switch of a share, a removal, or a share through the
   // search. After each step, the settings show the access as the backend
   // holds it, with Restricted for acl without shares only while the user
-  // stays in Restricted, and list the backend's shares under every access but
-  // Private.
+  // stays in Restricted. They list the backend's shares under Restricted, and
+  // only those that can edit under Logged-in and Public.
   test.each([1, 2, 3, 4])("show what the backend holds after each step, from seed %i", async (seed) => {
     const random = seeded(seed);
     const one = <T,>(items: readonly T[]): T => {
@@ -714,12 +776,23 @@ describe("the sharing settings under random runs of changes", () => {
       if (record.access === "all") return "Public";
       return held().length > 0 || restricting ? "Restricted" : "Private";
     };
-    const listing = (): string[] => held().map((share) => `${share.name}${share.group ? ", Group" : ""}: ${share.writable ? "Can edit" : "Can view"}`);
+    const opensToEveryone = (): boolean => record.access === "logged_in" || record.access === "all";
+    const listed = (): readonly StoredShare[] => (opensToEveryone() ? held().filter((share) => share.writable) : held());
+    const listing = (): string[] =>
+      listed().map((share) => {
+        const name = `${share.name}${share.group ? ", Group" : ""}`;
+        return opensToEveryone() ? name : `${name}: ${share.writable ? "Can edit" : "Can view"}`;
+      });
     const steps: string[] = [];
 
     for (let i = 0; i < 12; i++) {
       const opens = radio() !== "Private";
-      const kinds = ["pick", ...(opens && held().length > 0 ? ["switch", "remove"] : []), ...(opens && held().length < everyone.length ? ["add"] : [])];
+      const kinds = [
+        "pick",
+        ...(opens && !opensToEveryone() && held().length > 0 ? ["switch"] : []),
+        ...(opens && listed().length > 0 ? ["remove"] : []),
+        ...(opens && listed().length < everyone.length ? ["add"] : []),
+      ];
       const kind = one(kinds);
       if (kind === "pick") {
         const label = one(["Private", "Restricted", "Logged-in", "Public"]);
@@ -737,19 +810,20 @@ describe("the sharing settings under random runs of changes", () => {
         await settle();
         expect(held().find((each) => each.principal === share.principal)?.writable).toBe(writable);
       } else if (kind === "remove") {
-        const share = one(held());
+        const share = one(listed());
         steps.push(`remove ${share.name}`);
         if (radio() === "Restricted") restricting = true;
         await pointerPress(button(`Remove ${share.name}`));
         await settle();
         expect(held().some((each) => each.principal === share.principal)).toBe(false);
       } else {
-        const share = one(everyone.filter((each) => !held().some((shared) => shared.principal === each.principal)));
+        const share = one(everyone.filter((each) => !listed().some((shared) => shared.principal === each.principal)));
         steps.push(`add ${share.name}`);
-        const field = await typed(share.name.slice(0, 3));
+        const edits = opensToEveryone();
+        const field = await typed(share.name.slice(0, 3), edits ? EDITS : SHARES);
         await pointerPress(optionFromLabel(field, share.name));
         await settle();
-        expect(held().find((each) => each.principal === share.principal)?.writable).toBe(false);
+        expect(held().find((each) => each.principal === share.principal)?.writable).toBe(edits);
       }
 
       const context = steps.join(", ");

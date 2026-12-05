@@ -347,7 +347,11 @@ The settings have three parts:
   Picking a user or a group shares the record with them through `share`, as "Can view".
   The list greys out each user or group that holds a share already, as "Already shared", since `share` would set that share to "Can view".
 
-The shares and the search show under every access but Private, since a share that can edit lets its user save the record whatever the access.
+The shares and the search show under Restricted, Logged-in and Public.
+Under Logged-in and Public, everyone may open the record, so a share that can only view changes nothing.
+A share that can edit still lets its user save the record, so the settings list only the shares that can edit there, under "Who can also edit it", each with Remove alone.
+Their search then adds a share that can edit, and greys out each user or group that can edit already, as "Can already edit".
+The shares that can only view stay, and show again when the user picks Restricted.
 When the user removes the last share under Restricted, the settings keep Restricted picked, so that the search stays and the user can add another share.
 
 The settings read the access through `access` when they open, and show "Loading…" until it comes.

@@ -311,8 +311,8 @@ function choiceOf(held, restricting) {
   if (held.access !== "acl") return held.access;
   return held.shares.length > 0 || restricting ? "restricted" : "private";
 }
-function noteOf(row) {
-  if (row.shared) return "Already shared";
+function noteOf(row, opensToEveryone) {
+  if (row.listed) return opensToEveryone ? "Can already edit" : "Already shared";
   return row.group ? "Group" : row.email ?? row.username;
 }
 var PAUSE = 300;
@@ -325,13 +325,18 @@ function SharingSettings({ sharing, onClose }) {
   const shown = held === void 0 ? void 0 : choiceOf(held, restricting);
   const shares = held?.shares ?? [];
   const opens = shown !== "private";
+  const opensToEveryone = shown === "logged_in" || shown === "all";
   const discovery = capabilities.user_discovery || capabilities.group_discovery;
   const showsShares = capabilities.sharing && held !== void 0 && opens;
   const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== void 0 && opens : true);
+  const listed = useMemo(() => {
+    const every = held?.shares ?? [];
+    return opensToEveryone ? every.filter((share) => share.writable) : every;
+  }, [held, opensToEveryone]);
   const rows = useMemo(() => {
-    const sharedWith = new Set(held?.shares.map((share) => share.principal));
-    return search.found.map((found) => ({ ...found, shared: sharedWith.has(found.principal) }));
-  }, [search.found, held]);
+    const principals = new Set(listed.map((share) => share.principal));
+    return search.found.map((found) => ({ ...found, listed: principals.has(found.principal) }));
+  }, [search.found, listed]);
   const choices = capabilities.sharing ? CHOICES : CHOICES.filter(({ choice }) => choice !== (shares.length > 0 ? "private" : "restricted"));
   function pick(value) {
     const choice = CHOICES.find((each) => each.choice === value)?.choice;
@@ -348,7 +353,7 @@ function SharingSettings({ sharing, onClose }) {
   function add(id) {
     const item = search.take(id);
     if (item === void 0) return;
-    change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: false }));
+    change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
   }
   return /* @__PURE__ */ jsx2(
     Modal2,
@@ -366,51 +371,59 @@ function SharingSettings({ sharing, onClose }) {
         capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx2(Text2, { elementType: "p", children: "Loading\u2026" }) : null,
         capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx2(RadioGroup, { label: "Who can open it", value: shown, isDisabled: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx2(Radio, { value: choice, description, children: label }, choice)) }) : null,
         showsShares ? /* @__PURE__ */ jsxs2("div", { style: SECTION, children: [
-          /* @__PURE__ */ jsx2("h3", { id: sharesTitle, style: SUBTITLE, children: "Shared with" }),
-          /* @__PURE__ */ jsx2(GridList, { "aria-labelledby": sharesTitle, keyboardNavigationBehavior: "tab", renderEmptyState: () => "Not shared with anyone.", children: shares.map((share) => /* @__PURE__ */ jsxs2(GridListItem, { id: share.principal, textValue: share.name, children: [
-            /* @__PURE__ */ jsxs2("span", { style: WHO, children: [
-              /* @__PURE__ */ jsx2("span", { style: NAME, children: share.name }),
-              share.group ? /* @__PURE__ */ jsx2("span", { style: NOTE, children: "Group" }) : null
-            ] }),
-            /* @__PURE__ */ jsxs2(
-              Select,
-              {
-                "aria-label": `What ${share.name} can do`,
-                value: share.writable ? "edit" : "view",
-                isDisabled: pending,
-                onChange: (picked) => {
-                  const writable = picked === "edit";
-                  if (picked === null || writable === share.writable) return;
-                  change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
-                },
-                children: [
-                  /* @__PURE__ */ jsx2(SelectItem, { id: "view", children: "Can view" }),
-                  /* @__PURE__ */ jsx2(SelectItem, { id: "edit", children: "Can edit" })
-                ]
-              }
-            ),
-            /* @__PURE__ */ jsx2(
-              Button2,
-              {
-                variant: "secondary",
-                "aria-label": `Remove ${share.name}`,
-                isDisabled: pending,
-                onPress: () => {
-                  if (shown === "restricted") setRestricting(true);
-                  change(() => client.unshare({ owner, key, principal: share.principal }));
-                },
-                children: "Remove"
-              }
-            )
-          ] }, share.principal)) })
+          /* @__PURE__ */ jsx2("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
+          /* @__PURE__ */ jsx2(
+            GridList,
+            {
+              "aria-labelledby": sharesTitle,
+              keyboardNavigationBehavior: "tab",
+              renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
+              children: listed.map((share) => /* @__PURE__ */ jsxs2(GridListItem, { id: share.principal, textValue: share.name, children: [
+                /* @__PURE__ */ jsxs2("span", { style: WHO, children: [
+                  /* @__PURE__ */ jsx2("span", { style: NAME, children: share.name }),
+                  share.group ? /* @__PURE__ */ jsx2("span", { style: NOTE, children: "Group" }) : null
+                ] }),
+                opensToEveryone ? null : /* @__PURE__ */ jsxs2(
+                  Select,
+                  {
+                    "aria-label": `What ${share.name} can do`,
+                    value: share.writable ? "edit" : "view",
+                    isDisabled: pending,
+                    onChange: (picked) => {
+                      const writable = picked === "edit";
+                      if (picked === null || writable === share.writable) return;
+                      change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(SelectItem, { id: "view", children: "Can view" }),
+                      /* @__PURE__ */ jsx2(SelectItem, { id: "edit", children: "Can edit" })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsx2(
+                  Button2,
+                  {
+                    variant: "secondary",
+                    "aria-label": `Remove ${share.name}`,
+                    isDisabled: pending,
+                    onPress: () => {
+                      if (shown === "restricted") setRestricting(true);
+                      change(() => client.unshare({ owner, key, principal: share.principal }));
+                    },
+                    children: "Remove"
+                  }
+                )
+              ] }, share.principal))
+            }
+          )
         ] }) : null,
         showsSearch ? /* @__PURE__ */ jsx2(
           ComboBox,
           {
-            label: searchLabel(capabilities),
+            label: searchLabel(capabilities, opensToEveryone),
             placeholder: "Type a name",
             items: rows,
-            disabledKeys: rows.filter((row) => row.shared).map((row) => row.principal),
+            disabledKeys: rows.filter((row) => row.listed).map((row) => row.principal),
             inputValue: search.query,
             onInputChange: search.type,
             value: null,
@@ -422,7 +435,7 @@ function SharingSettings({ sharing, onClose }) {
             allowsEmptyCollection: true,
             renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
             children: (row) => {
-              const note = noteOf(row);
+              const note = noteOf(row, opensToEveryone);
               return /* @__PURE__ */ jsxs2(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
                 /* @__PURE__ */ jsx2(Text2, { slot: "label", children: row.name }),
                 note === void 0 ? null : /* @__PURE__ */ jsx2(Text2, { slot: "description", children: note })
@@ -567,9 +580,10 @@ function useSearch({ capabilities, client }) {
   );
   return { query, found, searching, failure: failure3, type, take };
 }
-function searchLabel({ user_discovery: users, group_discovery: groups }) {
-  if (users && groups) return "Share with a user or group";
-  return users ? "Share with a user" : "Share with a group";
+function searchLabel({ user_discovery: users, group_discovery: groups }, edits) {
+  let whom = "a group";
+  if (users) whom = groups ? "a user or group" : "a user";
+  return edits ? `Let ${whom} edit it` : `Share with ${whom}`;
 }
 function nothingFound({ user_discovery: users, group_discovery: groups }) {
   if (users && groups) return "No users or groups found.";

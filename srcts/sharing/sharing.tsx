@@ -18,8 +18,13 @@
 //   Picking one shares the record with it through share, as "Can view".
 //   The list greys out whoever holds a share already, as "Already shared",
 //   since share would set that share to "Can view".
-// The shares and the search show under every access but Private, since a
-// share that can edit lets its user save whatever the access.
+// The shares and the search show under Restricted, Logged-in and Public.
+// Under Logged-in and Public, everyone may open the record, so a share that
+// can only view changes nothing. A share that can edit still lets its user
+// save, so the dialog lists only the shares that can edit there, each with
+// Remove, and its search adds a share that can edit. The search's list then
+// greys out whoever can edit already, as "Can already edit". The shares that
+// can only view stay, and show again as the user picks Restricted.
 //
 // The dialog leaves out what the backend's capabilities do not give: the
 // access without `visibility`, the shares without `sharing`, the search's
@@ -117,16 +122,17 @@ interface Found {
 }
 
 // A row of the search's list: a user or a group that the search found, and
-// whether it holds a share already.
+// whether the dialog lists its share already.
 interface Row extends Found {
-  readonly shared: boolean;
+  readonly listed: boolean;
 }
 
-// What a row of the search's list shows after the name: "Already shared" for
-// whoever holds a share, "Group" for a group, and a user's email, or else
-// their username.
-function noteOf(row: Row): string | undefined {
-  if (row.shared) return "Already shared";
+// What a row of the search's list shows after the name: for whoever the
+// dialog lists already, "Already shared", or "Can already edit" where
+// everyone may open the record; "Group" for a group; and a user's email, or
+// else their username.
+function noteOf(row: Row, opensToEveryone: boolean): string | undefined {
+  if (row.listed) return opensToEveryone ? "Can already edit" : "Already shared";
   return row.group ? "Group" : (row.email ?? row.username);
 }
 
@@ -144,17 +150,25 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
   const shown = held === undefined ? undefined : choiceOf(held, restricting);
   const shares = held?.shares ?? [];
   const opens = shown !== "private";
+  const opensToEveryone = shown === "logged_in" || shown === "all";
   const discovery = capabilities.user_discovery || capabilities.group_discovery;
   const showsShares = capabilities.sharing && held !== undefined && opens;
   const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== undefined && opens : true);
 
-  // The rows of the search's list, which mark whoever holds a share. They
-  // change as the search finds others and as the shares change, so that each
-  // row draws anew then.
+  // The shares that the dialog lists: under Logged-in and Public, only those
+  // that can edit.
+  const listed = useMemo(() => {
+    const every = held?.shares ?? [];
+    return opensToEveryone ? every.filter((share) => share.writable) : every;
+  }, [held, opensToEveryone]);
+
+  // The rows of the search's list, which mark whoever the dialog lists. They
+  // change as the search finds others and as the listed shares change, so
+  // that each row draws anew then.
   const rows = useMemo(() => {
-    const sharedWith = new Set(held?.shares.map((share) => share.principal));
-    return search.found.map((found): Row => ({ ...found, shared: sharedWith.has(found.principal) }));
-  }, [search.found, held]);
+    const principals = new Set(listed.map((share) => share.principal));
+    return search.found.map((found): Row => ({ ...found, listed: principals.has(found.principal) }));
+  }, [search.found, listed]);
 
   // Without `sharing`, Private and Restricted are one radio, named by whether
   // the record has shares.
@@ -176,7 +190,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
   function add(id: ItemId | null): void {
     const item = search.take(id);
     if (item === undefined) return;
-    change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: false }));
+    change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
   }
 
   return (
@@ -205,7 +219,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
           {showsShares ? (
             <div style={SECTION}>
               <h3 id={sharesTitle} style={SUBTITLE}>
-                Shared with
+                {opensToEveryone ? "Who can also edit it" : "Shared with"}
               </h3>
               {/* Tab moves between the controls of a share, and every other
                   key stays with the control, as in core's inputs of a block,
@@ -213,26 +227,32 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
                   are the list's children rather than its items, since React
                   Aria keeps what it drew for an item until the item changes,
                   and a share's controls grey out while a change runs. */}
-              <GridList aria-labelledby={sharesTitle} keyboardNavigationBehavior="tab" renderEmptyState={() => "Not shared with anyone."}>
-                {shares.map((share) => (
+              <GridList
+                aria-labelledby={sharesTitle}
+                keyboardNavigationBehavior="tab"
+                renderEmptyState={() => (opensToEveryone ? "Only you can edit it." : "Not shared with anyone.")}
+              >
+                {listed.map((share) => (
                   <GridListItem key={share.principal} id={share.principal} textValue={share.name}>
                     <span style={WHO}>
                       <span style={NAME}>{share.name}</span>
                       {share.group ? <span style={NOTE}>Group</span> : null}
                     </span>
-                    <Select
-                      aria-label={`What ${share.name} can do`}
-                      value={share.writable ? "edit" : "view"}
-                      isDisabled={pending}
-                      onChange={(picked) => {
-                        const writable = picked === "edit";
-                        if (picked === null || writable === share.writable) return;
-                        change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
-                      }}
-                    >
-                      <SelectItem id="view">Can view</SelectItem>
-                      <SelectItem id="edit">Can edit</SelectItem>
-                    </Select>
+                    {opensToEveryone ? null : (
+                      <Select
+                        aria-label={`What ${share.name} can do`}
+                        value={share.writable ? "edit" : "view"}
+                        isDisabled={pending}
+                        onChange={(picked) => {
+                          const writable = picked === "edit";
+                          if (picked === null || writable === share.writable) return;
+                          change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
+                        }}
+                      >
+                        <SelectItem id="view">Can view</SelectItem>
+                        <SelectItem id="edit">Can edit</SelectItem>
+                      </Select>
+                    )}
                     <Button
                       variant="secondary"
                       aria-label={`Remove ${share.name}`}
@@ -251,10 +271,10 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
           ) : null}
           {showsSearch ? (
             <ComboBox
-              label={searchLabel(capabilities)}
+              label={searchLabel(capabilities, opensToEveryone)}
               placeholder="Type a name"
               items={rows}
-              disabledKeys={rows.filter((row) => row.shared).map((row) => row.principal)}
+              disabledKeys={rows.filter((row) => row.listed).map((row) => row.principal)}
               inputValue={search.query}
               onInputChange={search.type}
               value={null}
@@ -267,7 +287,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
               renderEmptyState={() => (search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities))}
             >
               {(row: Row) => {
-                const note = noteOf(row);
+                const note = noteOf(row, opensToEveryone);
                 return (
                   <ComboBoxItem id={row.principal} textValue={row.name}>
                     <Text slot="label">{row.name}</Text>
@@ -484,10 +504,12 @@ function useSearch({ capabilities, client }: Sharing): {
   return { query, found, searching, failure, type, take };
 }
 
-// The label of the search, by what it finds.
-function searchLabel({ user_discovery: users, group_discovery: groups }: Sharing["capabilities"]): string {
-  if (users && groups) return "Share with a user or group";
-  return users ? "Share with a user" : "Share with a group";
+// The label of the search, by what it finds, and by whether it adds a share
+// that can edit.
+function searchLabel({ user_discovery: users, group_discovery: groups }: Sharing["capabilities"], edits: boolean): string {
+  let whom = "a group";
+  if (users) whom = groups ? "a user or group" : "a user";
+  return edits ? `Let ${whom} edit it` : `Share with ${whom}`;
 }
 
 // What the search's list says where it found nobody.
