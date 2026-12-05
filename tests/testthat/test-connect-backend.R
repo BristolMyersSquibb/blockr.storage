@@ -572,39 +572,17 @@ test_that("create_record saves the first version of a record", {
   expect_identical(calls[[4L]]$body, list(bundle_id = reply$version))
 })
 
-test_that("connect_title gives the key for a name that Connect refuses", {
-
-  key <- "sales-review"
-  taken <- c(
-    "Q3 review",
-    "abc",
-    "\u65e5\u672c\u8a9e",
-    strrep("a", 1024L),
-    strrep("\u00fc", 512L)
-  )
-  refused <- c(
-    "",
-    "Q3",
-    "\u65e5\u672c",
-    strrep("a", 1025L),
-    strrep("\u00fc", 513L)
-  )
-
-  for (name in taken) {
-    expect_identical(connect_title(name, key), name)
-  }
-
-  for (name in refused) {
-    expect_identical(connect_title(name, key), key)
-  }
-})
-
 # A board whose name Connect refuses as a title, built from the recorded save.
-test_that("create_record titles the item by the key for a short name", {
+test_that("create_record creates nothing if Connect refuses the name", {
 
-  calls <- connect_calls("create_record")
-  calls[[2L]]$body$title <- "sales-review"
-  calls[[2L]]$reply$title <- "sales-review"
+  calls <- connect_calls("create_record")[1:2]
+  calls[[2L]]$body$title <- "Q3"
+  calls[[2L]]$status <- 400L
+  calls[[2L]]$reply <- list(
+    code = 122L,
+    error = "Application title must be between 3 and 1024 characters.",
+    payload = NULL
+  )
 
   res <- replay_connect_calls(
     calls,
@@ -619,7 +597,14 @@ test_that("create_record titles the item by the key for a short name", {
     }
   )
 
-  expect_identical(res$status, 200L)
+  expect_storage_failure(
+    res,
+    "invalid",
+    paste(
+      "Posit Connect takes a board's name of 3 to 1024 characters, so it did",
+      "not save the workflow sales-review. Rename the board, then save again."
+    )
+  )
 })
 
 test_that("create_record fails with key_taken for a key of the visitor", {
@@ -916,19 +901,30 @@ test_that("add_version keeps the title if the board's name is the same", {
 
 # A record whose board's name Connect refused as a title, built from the
 # recorded save without its change of the title.
-test_that("add_version keeps the key as the title for a short name", {
+test_that("add_version saves nothing if Connect refuses the name", {
 
-  calls <- add_version_calls()[-2L]
-  calls[[1L]]$reply[[1L]]$title <- "sales-review"
+  calls <- add_version_calls()[1:2]
+  calls[[2L]]$body$title <- "Q3"
+  calls[[2L]]$status <- 400L
+  calls[[2L]]$reply <- list(
+    code = 122L,
+    error = "Application title must be between 3 and 1024 characters.",
+    payload = NULL
+  )
 
-  res <- replay_connect_calls(calls, function(ctx) add_renamed(ctx, "Q3"))
-
-  expect_identical(res$status, 200L)
+  expect_storage_failure(
+    replay_connect_calls(calls, function(ctx) add_renamed(ctx, "Q3")),
+    "invalid",
+    paste(
+      "Posit Connect takes a board's name of 3 to 1024 characters, so it did",
+      "not save the workflow sales-review. Rename the board, then save again."
+    )
+  )
 })
 
 # A refusal of Connect, as it answers a key whose role may not change the
 # content, built from the recorded save.
-test_that("add_version saves nothing if Connect refuses the title", {
+test_that("add_version saves nothing if Connect forbids it to set the title", {
 
   calls <- add_version_calls()[1:2]
   calls[[2L]]$status <- 403L

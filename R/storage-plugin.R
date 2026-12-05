@@ -180,8 +180,9 @@
 #' The content item's title is the name of the board in the record's latest
 #' version, which the client sends with each save, and which `list_records`
 #' gives.
-#' Connect takes a title of 3 to 1024 characters, so for a board's name of any
-#' other length, such as "Q3", the title is the record's key.
+#' Connect takes a title of 3 to 1024 characters, so the backend does not save
+#' a board whose name has any other length, such as "Q3", until the user
+#' renames it.
 #' Each version of a record is a bundle of that content item, named by the
 #' bundle's id.
 #' R writes the files of a version itself, in pins' own format: the board's

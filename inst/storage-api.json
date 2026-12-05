@@ -345,7 +345,7 @@
       "post": {
         "operationId": "create_record",
         "summary": "Create a record",
-        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key. The board goes as the request's body, and the key and the board's name in the URL's query. The backend keeps the name with the record, so that `list_records` gives it without reading the board.",
+        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key, and with `invalid` if it does not take the board's name. The board goes as the request's body, and the key and the board's name in the URL's query. The backend keeps the name with the record, so that `list_records` gives it without reading the board.",
         "x-capability": "saving",
         "parameters": [
           {
@@ -440,7 +440,7 @@
       "post": {
         "operationId": "add_version",
         "summary": "Add a version to a record",
-        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record. The board goes as the request's body, and the owner, the key and the board's name in the URL's query. The backend keeps the name with the record in place of the one before, so that `list_records` gives the name of the board in the latest version.",
+        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record, and with `invalid` if the backend does not take the board's name. The board goes as the request's body, and the owner, the key and the board's name in the URL's query. The backend keeps the name with the record in place of the one before, so that `list_records` gives the name of the board in the latest version.",
         "x-capability": "saving",
         "parameters": [
           {

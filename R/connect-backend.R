@@ -7,8 +7,8 @@
 # A record is a pin, a content item of the category `pin`, named by the
 # record's key, which Connect keeps unique among its owner's content.
 # The item's title is the name of the board in the record's latest version,
-# which the client sends with each save, if Connect takes the name as a title
-# (see `connect_title()`).
+# which the client sends with each save.
+# Connect does not take every name as a title (see `connect_title_message()`).
 # Each version of a record is a bundle of the content item, named by the
 # bundle's id (see connect-bundle.R).
 # R calls Connect on the visitor's key alone, so that a visitor reaches only
@@ -317,8 +317,8 @@ connect_suggest_key <- function(api_key, name) {
 }
 
 # Creates the record's content item under the key `key`, which Connect takes
-# as the item's name if it takes the name, with the title that the board's name
-# `name` gives, and adds its first version.
+# as the item's name if it takes the name, with the board's name `name` as its
+# title, and adds its first version.
 # Connect's reply names the item's owner by GUID alone, so R reads the
 # visitor's username first, which the reply names the owner by.
 # A content item keeps its name, so if the Connect tag or the first version
@@ -331,13 +331,14 @@ connect_create_record <- function(api_key, key, name, text, tag) {
     connect_perform(
       httr2::req_body_json(
         connect_request("v1", "content", key = api_key),
-        list(name = key, title = connect_title(name, key), access_type = "acl")
+        list(name = key, title = name, access_type = "acl")
       ),
       paste0("create the workflow ", key),
       key_taken = paste0(
         "A content item of yours on Posit Connect has the name ", key,
         " already."
-      )
+      ),
+      invalid = connect_title_message(key)
     )
   )
 
@@ -365,8 +366,8 @@ connect_create_record <- function(api_key, key, name, text, tag) {
 }
 
 # Adds a version to the record, and first sets the title of its content item
-# to the one that the board's name `name` gives, if the title differs, as pins
-# sets the title before it deploys a bundle.
+# to the board's name `name`, if the title differs, as pins sets the title
+# before it deploys a bundle.
 # If the version's deploy fails, R sets the title back, so that the title stays
 # that of the board in the record's latest version.
 # If Connect does not take the title back, the failure of the save says so.
@@ -374,13 +375,13 @@ connect_add_version <- function(api_key, owner, key, name, text) {
 
   item <- connect_find_record(api_key, owner, key)
   guid <- item[["guid"]]
-  title <- connect_title(name, key)
-  renamed <- !identical(item[["title"]], title)
+  renamed <- !identical(item[["title"]], name)
 
   if (renamed) {
     connect_perform(
-      connect_update_request(api_key, guid, list(title = title)),
-      paste0("save the workflow ", key)
+      connect_update_request(api_key, guid, list(title = name)),
+      paste0("save the workflow ", key),
+      invalid = connect_title_message(key)
     )
   }
 
@@ -394,7 +395,7 @@ connect_add_version <- function(api_key, owner, key, name, text) {
       if (kept) {
         e$message <- paste0(
           sub("\\.?$", ".", e$message),
-          " The workflow keeps the title \"", title, "\" on Posit Connect ",
+          " The workflow keeps the title \"", name, "\" on Posit Connect ",
           "until its next save."
         )
       }
@@ -405,14 +406,18 @@ connect_add_version <- function(api_key, owner, key, name, text) {
   json_text(bundle_version(bundle))
 }
 
-# The title of the content item of the record `key` for the board named
-# `name`: the name, or the key if Connect would refuse the name as a title.
+# The message of the failure `invalid` of a save of the record `key`, if
+# Connect does not take the board's name as the title of the record's content
+# item.
 # Connect takes a title of 3 to 1024 characters, and refuses another with its
 # error code 122, while a board's name may be shorter, as "Q3" is.
-# R counts the name's characters against the least and its bytes against the
-# most, so that the title fits whichever Connect counts.
-connect_title <- function(name, key) {
-  if (nchar(name) >= 3L && nchar(name, "bytes") <= 1024L) name else key
+# The save then fails, rather than give the item another title, so that the
+# user picks the name under which the record is listed.
+connect_title_message <- function(key) {
+  paste0(
+    "Posit Connect takes a board's name of 3 to 1024 characters, so it did ",
+    "not save the workflow ", key, ". Rename the board, then save again."
+  )
 }
 
 # The request that sets the fields `fields` of the content item `guid`, by
