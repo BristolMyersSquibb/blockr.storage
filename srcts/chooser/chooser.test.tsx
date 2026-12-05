@@ -8,21 +8,13 @@
 import { act } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { fieldError, find, openDialog, pointerPress, press, step, type } from "@blockr/ui/stubs";
+import { deferred } from "../testing/index.ts";
 import { chooseKey } from "./index.ts";
 import type { KeyChoice } from "./index.ts";
 
 // Waits for what React Aria scheduled, such as moving the focus.
 async function settle(): Promise<void> {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-}
-
-// A promise and what resolves it.
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 // What closes each chooser that a test left open, before the page's body

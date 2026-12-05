@@ -13,9 +13,8 @@
 //
 // The plugin starts in these steps:
 // 1. Its load() sends the request backend, which core lets through before any
-//    board is open, and resolves at once, so that core opens the board that R
-//    sent. Under the load lock, core calls no load(), so the plugin sends the
-//    request as its start first runs.
+//    board is open. Under the load lock, core calls no load(), so the plugin
+//    sends the request as its start first runs.
 // 2. Once R replies, the plugin makes the client of the storage API from the
 //    reply.
 // 3. It asks the backend's capabilities and user, and once both have come, it
@@ -32,9 +31,42 @@
 // It tells the user why, lists no records and greys out Save, as if the
 // request had failed. It sends the request again as the next board opens.
 //
+// If the page's URL names no record, load() resolves at once, and core opens
+// the board that R sent. If the URL names a record, load() takes these
+// steps, as Opening has them
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#opening):
+// 1. It waits for R's reply to the request backend, and for the backend's
+//    capabilities and user.
+// 2. It reads the record's version through read_version, with the owner from
+//    `user`, or else the user whom the backend's user gives, and the version
+//    from `version`, or else the latest.
+// 3. It resolves with the board's text, which core opens in place of the
+//    board that R sent, and with loaded().
+// If a step fails, load() rejects with the reason, and core opens the board
+// that R sent and tells the user why. The first step fails if the plugin does
+// not use the backend, and load() then rejects with what the plugin tells the
+// user. If the store refuses the version's board, core opens the board that R
+// sent too, and tells the user why. Once a board has opened, core calls
+// loaded() with true if that board came from load(), and with false otherwise.
+// The plugin holds the record as open only if core passes true. Otherwise the
+// plugin holds no record open, and the URL keeps naming the record, so that a
+// reload tries it again.
+//
 // The plugin saves or opens one board at a time. A board that opens without
 // the plugin's call, as where another plugin calls core.store.open(), holds no
 // record, so the plugin then drops the record.
+//
+// The URL follows the open record
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-url).
+// As a record opens, and as a save adds a version, the plugin replaces the URL
+// in place through history.replaceState(), so that Back leaves the app rather
+// than opening the record before. The URL names the record's key in `id`, its
+// owner in `user` only if another user owns it, and its version in
+// `version` only if the user picked it, in the version history or in a
+// link, until the next save. Wherever the plugin drops the record, the URL
+// drops all three. Under the load lock, the page opens its opening board
+// whatever the URL names, so the plugin leaves the URL as it is, and takes no
+// record from it as open.
 //
 // Each notification that the plugin raises holds until the plugin next does
 // the same, such as the next save for a save's, so that a save that works
@@ -53,7 +85,8 @@ import type { Sharing } from "../sharing/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, Listed, ListedVersion, OpenVersion } from "./controls.ts";
-import { withoutRecord } from "./url.ts";
+import { namedRecord, withoutRecord, withRecord } from "./url.ts";
+import type { NamedRecord } from "./url.ts";
 import { otherApi, recordLabel } from "./labels.ts";
 
 /**
@@ -79,8 +112,10 @@ export interface RecordStorageOptions {
    */
   readonly openSharing?: (sharing: Sharing, signal: AbortSignal) => Promise<void>;
   /**
-   * The page's window, in which "New in a new tab" opens a tab, and through
-   * whose document Download downloads a file, the page's unless given.
+   * The page's window, the page's unless given: its URL names the record that
+   * opens as the page starts, its history keeps the URL in step with the open
+   * record, "New in a new tab" opens a tab in it, and Download downloads a
+   * file through its document.
    */
   readonly window?: Window;
   /** The time now, as the clock gives it unless given. */
@@ -133,6 +168,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Whether the backend has answered the capabilities and the user that the
   // plugin asks for as it starts, and the plugin uses it.
   let reached = false;
+  // The calls of the capabilities and the user, from when R has named the
+  // backend until both replies have come, which load() waits for. They resolve
+  // with why the plugin does not use the backend, if it does not.
+  let reaching: Promise<Raised | undefined> | undefined;
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
   // counts.
@@ -141,9 +180,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let versions: readonly ListedVersion[] | undefined;
   let versionings = 0;
 
-  // The open record, and the board object and the board's text that the
-  // plugin opened or saved last.
+  // The open record, whether the user picked its version, and the board
+  // object and the board's text that the plugin opened or saved last.
   let open: OpenVersion | undefined;
+  let picked = false;
   let last: { readonly board: Board; readonly text: string } | undefined;
   // What the plugin does, where it saves or opens a board, and whether the
   // key chooser is open.
@@ -194,24 +234,23 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       return;
     }
     emit();
-    reach(client);
+    reaching = reach(client);
   }
 
   // Asks the backend's capabilities and user as the plugin starts, and lists
-  // the records once both replies have come.
+  // the records once both replies have come. It resolves with why the plugin
+  // does not use the backend, if it does not.
   // If the backend speaks another version of the storage API than the client,
   // or refuses the user with unauthorized, the plugin does not use it. If
   // either call fails otherwise, the plugin tells the user why, and lists the
   // records still.
-  function reach(made: StorageClient): void {
-    void Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+  function reach(made: StorageClient): Promise<Raised | undefined> {
+    return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
       if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
-        refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
-        return;
+        return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
       if (who.status === "rejected" && unauthorized(who.reason)) {
-        refuse("user", failure(who.reason));
-        return;
+        return refuse("user", failure(who.reason));
       }
       reached = true;
       capabilities = capable.status === "fulfilled" ? capable.value : undefined;
@@ -220,18 +259,20 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       notice("user", who.status === "rejected" ? failure(who.reason) : undefined);
       emit();
       listRecords(made);
+      return undefined;
     });
   }
 
-  // Drops the client of a backend that the plugin does not use, and tells the
-  // user why. The plugin then lists no records, and Save stays greyed out, as
-  // if the request backend had failed. The request goes out again as the next
-  // board opens, so the plugin tells the user again after core has withdrawn
-  // the notification.
-  function refuse(doing: Doing, why: Raised): void {
+  // Drops the client of a backend that the plugin does not use, tells the user
+  // why, and returns that reason. The plugin then lists no records, and Save
+  // stays greyed out, as if the request backend had failed. The request goes
+  // out again as the next board opens, so the plugin tells the user again after
+  // core has withdrawn the notification.
+  function refuse(doing: Doing, why: Raised): Raised {
     client = undefined;
     asked = undefined;
     notice(doing, why);
+    return why;
   }
 
   // Lists the records, as the plugin starts and after each save of its own.
@@ -274,24 +315,48 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // Holds the record as open, with the board on the page as the one that the
-  // plugin opened or saved last.
-  function hold(record: OpenVersion, board: Board, text: string): void {
+  // plugin opened or saved last, and whether the user picked its version, and
+  // has the URL name it.
+  function hold(record: OpenVersion, board: Board, text: string, chosen = false): void {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = undefined;
       versionings += 1;
     }
     open = record;
+    picked = chosen;
     last = { board, text };
+    follow();
   }
 
-  // Drops the open record, so that the board on the page is held by none.
+  // Drops the open record, so that the board on the page is held by none, and
+  // drops the record from the URL, which may name one that did not load.
   function drop(): void {
-    if (open === undefined) return;
+    const held = open !== undefined;
     open = undefined;
+    picked = false;
     last = undefined;
     versions = undefined;
     versionings += 1;
-    emit();
+    follow();
+    if (held) emit();
+  }
+
+  // Replaces the page's URL in place with one that names the open record, or
+  // none, keeping every other parameter. Under the load lock, the page opens
+  // its opening board whatever the URL names, so the URL stays as it is.
+  function follow(): void {
+    if (core === undefined || core.lock.load) return;
+    const win = page();
+    const named: NamedRecord | undefined =
+      open === undefined
+        ? undefined
+        : {
+            key: open.key,
+            ...(open.owner === user?.owner ? {} : { owner: open.owner }),
+            ...(picked ? { version: open.version } : {}),
+          };
+    const href = withRecord(win.location.href, named);
+    if (href !== win.location.href) win.history.replaceState(win.history.state, "", href);
   }
 
   // Whether the user may add versions to the record: the listing says so of
@@ -446,7 +511,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // Opens the version of the record, or its latest where no version is given,
-  // in place of the board on the page. A record that does not open leaves the
+  // in place of the board on the page. A version given is one that the user
+  // picked, which the URL then names. A record that does not open leaves the
   // board as it was: where the backend fails, the plugin tells the user why,
   // and where the store refuses the board, core does.
   async function openRecord(owner: Owner, key: Key, version?: Version): Promise<void> {
@@ -466,7 +532,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
       if (!(await openBoard(at, reply.board))) return;
       const opened = current();
-      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save());
+      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save(), version !== undefined);
       listVersions();
     } finally {
       busy = undefined;
@@ -553,6 +619,35 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     );
   }
 
+  // Reads the version of the record that the page's URL names, and resolves
+  // with the text of its board and with loaded(), which core calls with whether
+  // that board opened. It first waits for R to name the backend, and for the
+  // backend's capabilities and user. The record is open only if its board
+  // opened, with its version as one that the user picked if the URL names it.
+  // Core calls loaded() before the frontend draws the board, so the controls
+  // show the record from their first draw. It rejects with the reason if the
+  // record does not load. If the plugin does not use the backend, the reason is
+  // the one that the plugin tells the user.
+  async function loadNamed(named: NamedRecord): Promise<{ readonly text: string; loaded(opened: boolean): void }> {
+    await asked;
+    const refused = await reaching;
+    const made = client;
+    if (made === undefined) throw new Error(refused?.message ?? "The plugin reaches no backend.");
+    const owner = named.owner ?? user?.owner;
+    if (owner === undefined) throw new Error("The backend did not say who the user is.");
+    const reply = await made.readVersion({ owner, key: named.key, ...(named.version === undefined ? {} : { version: named.version }) });
+    const record: OpenVersion = { owner, key: named.key, version: reply.version, saved: reply.saved };
+    return {
+      text: reply.board,
+      loaded(opened) {
+        if (!opened) return;
+        open = record;
+        picked = named.version !== undefined;
+        emit();
+      },
+    };
+  }
+
   // The CoreApi of the board that is open.
   function current(): CoreApi {
     if (core === undefined) throw new Error("No board is open.");
@@ -605,7 +700,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         core = at;
         plugin = id;
         ask(at, id, boards + 1);
-        return Promise.resolve(undefined);
+        const named = namedRecord(page().location.href);
+        return named === undefined ? Promise.resolve(undefined) : loadNamed(named);
       },
     },
     start({ core: at, plugin: id, signal: aborts }) {
@@ -613,7 +709,19 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       plugin = id;
       signal = aborts;
       boards += 1;
-      if (!opening) drop();
+      if (boards === 1) {
+        // The page's first board: the version that load() read for the
+        // record that the URL names, if core said through loaded() that its
+        // board opened. The plugin keeps the board's text only now, since
+        // core adds the board options that the plugins require after
+        // loaded().
+        if (open !== undefined) {
+          hold(open, at.store.board(), at.store.save(), picked);
+          listVersions();
+        }
+      } else if (!opening) {
+        drop();
+      }
       ask(at, id, boards);
       return undefined;
     },

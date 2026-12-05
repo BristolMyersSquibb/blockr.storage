@@ -6,7 +6,9 @@
 // reaches a backend in memory (./backend.ts). The key chooser is a stand-in
 // that the test drives, as the user would: it picks a key or closes the
 // chooser. The sharing settings are a stand-in too, which records what the
-// plugin opened them with.
+// plugin opened them with. The page's window is a stand-in as well, whose URL
+// the test gives, and whose history records each URL that the plugin puts in
+// its place.
 
 import type { Json, JsonBoard, PluginClassId, StorageControl } from "@blockr/core";
 import { HELLO, stubCore } from "@blockr/core/stubs";
@@ -24,6 +26,9 @@ export const NOW = new Date(2026, 10, 6, 9, 24, 30);
 
 /** The user whom the backend knows. */
 export const USER: UserReply = { owner: "jane", name: "Jane Doe" };
+
+/** The URL of the app's page, which names the dock's view and no record. */
+export const PAGE = "https://example.com/app/?view=main";
 
 /** The URL of R's endpoint, as R's reply to the request backend gives it. */
 export const ENDPOINT = "session/0123abcd/dataobj/blockr-storage?w=&nonce=1f2e3d";
@@ -124,6 +129,8 @@ export interface StartedOptions {
   readonly capabilities?: Partial<CapabilitiesReply>;
   /** The client that the plugin makes, the backend's own unless given. */
   readonly client?: (backend: MemoryBackend) => StorageClient;
+  /** The URL of the page as it starts, PAGE unless given. */
+  readonly url?: string;
 }
 
 /** What `started()` resolves with. */
@@ -142,6 +149,14 @@ export interface Started {
   readonly plugin: PluginClassId;
   /** The window in which "New in a new tab" opens a tab, with the URLs that it opened. */
   readonly opened: readonly string[];
+  /** The page's URL now. */
+  readonly url: () => string;
+  /**
+   * Each URL that the plugin put in the place of the page's URL, in order,
+   * through `history.replaceState()`, which the page's history offers alone,
+   * so that the plugin pushes none.
+   */
+  readonly replaced: readonly string[];
   /** The storage controls, as a frontend draws them now. */
   readonly controls: () => readonly StorageControl[];
   /**
@@ -179,8 +194,17 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const chooser = standIn();
   const sharings: OpenSharing[] = [];
   const opened: string[] = [];
+  const replaced: string[] = [];
+  const location = { href: options.url ?? PAGE };
   const page = {
-    location: { href: "https://example.com/app/?id=sales-review&user=john&version=7&view=main" },
+    location,
+    history: {
+      state: null,
+      replaceState(_state: unknown, _unused: string, url: string) {
+        location.href = new URL(url, location.href).href;
+        replaced.push(location.href);
+      },
+    },
     document,
     open(url: string) {
       opened.push(url);
@@ -238,6 +262,8 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     made,
     plugin,
     opened,
+    url: () => location.href,
+    replaced,
     controls,
     control,
     has: (...ids) => find(ids) !== undefined,
