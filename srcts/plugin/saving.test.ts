@@ -12,7 +12,7 @@ import type { Notification } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord, StoredVersion } from "../testing/index.ts";
 
 afterEach(() => {
@@ -33,17 +33,6 @@ function seeded(): StoredRecord[] {
     },
     { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
-}
-
-// A promise and what settles it.
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void; readonly reject: (error: Error) => void } {
-  let resolve: (value: T) => void = () => undefined;
-  let reject: (error: Error) => void = () => undefined;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
 }
 
 // The notifications that hold, by their codes and messages.

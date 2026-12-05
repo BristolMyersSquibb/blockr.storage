@@ -10,7 +10,7 @@
 import type { Json, StorageControl } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { before, boardText, ENDPOINT, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ENDPOINT, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
@@ -43,15 +43,6 @@ function shape(controls: readonly StorageControl[]): unknown[] {
     if (control.kind === "button") return Object.fromEntries(Object.entries(control).filter(([name]) => name !== "run"));
     return control;
   });
-}
-
-// A promise and what resolves it.
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 describe("starting", () => {

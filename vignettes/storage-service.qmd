@@ -90,7 +90,9 @@ members <- function(schema, none = "None") {
 }
 
 # The members of a reply's schema, followed by the members of the objects
-# of each array that it holds.
+# of each array that it holds, or `{}` for a reply without members.
+# The span `{}` names its language, so Quarto highlights it.
+# The package downlit does not link a highlighted span to R's help page on `{`.
 shape <- function(schema) {
   schema <- resolve(schema)
   arrays <- Filter(function(x) !is.null(x$items$properties), schema$properties)
@@ -99,7 +101,7 @@ shape <- function(schema) {
     chr_ply(lst_xtr(arrays, "items"), members),
     recycle0 = TRUE
   )
-  paste(c(members(schema, code("{}")), each), collapse = ", ")
+  paste(c(members(schema, "`{}`{.json}"), each), collapse = ", ")
 }
 
 # The codes that every operation, or every operation of a capability, fails
@@ -220,7 +222,7 @@ The client sends each operation as one HTTP request:
 
 1. The client sends a POST to the service's URL, with the operation's name appended to the URL's path.
    For the URL above, `list_records` goes to `https://example.com/storage/list_records`.
-2. The request's body holds the operation's args as a JSON object, or `{}` for an operation that takes none.
+2. The request's body holds the operation's args as a JSON object, or `{}`{.json} for an operation that takes none.
    The two operations that carry a board, `create_record` and `add_version`, send the JSON board alone as the body instead, and their other args in the URL's query ([The board](#the-board)).
    The request carries the header `Content-Type: application/json`.
 3. The browser adds its cookies for the service to the request ([Who the user is](#who-the-user-is)).
