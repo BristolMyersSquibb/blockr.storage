@@ -20,9 +20,8 @@
 
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
+import { showOverlay } from "../overlay/index.ts";
 
 /**
  * What the key chooser asks of the plugin: the key to start from, whether a
@@ -54,31 +53,7 @@ export interface KeyChoice {
  * chooser or the signal aborts first.
  */
 export function chooseKey(choice: KeyChoice, signal?: AbortSignal, doc: Document = document): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal?.aborted === true) {
-      resolve(false);
-      return;
-    }
-    const el = doc.createElement("div");
-    doc.body.append(el);
-    const root = createRoot(el);
-    let open = true;
-    const close = (saved: boolean): void => {
-      if (!open) return;
-      open = false;
-      signal?.removeEventListener("abort", aborted);
-      root.unmount();
-      el.remove();
-      resolve(saved);
-    };
-    const aborted = (): void => {
-      close(false);
-    };
-    signal?.addEventListener("abort", aborted);
-    flushSync(() => {
-      root.render(<KeyChooser choice={choice} onClose={close} />);
-    });
-  });
+  return showOverlay((close) => <KeyChooser choice={choice} onClose={close} />, false, signal, doc);
 }
 
 // What the chooser says where the user holds a record of the key.

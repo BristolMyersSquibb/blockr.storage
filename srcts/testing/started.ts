@@ -3,20 +3,28 @@
 // would, with R played from the fixtures of core's wire protocol
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.1.12#testing).
 // R answers the plugin's request backend, and the client of the storage API
-// reaches a backend in memory (./backend.ts). The key chooser is a stand-in
-// that the test drives, as the user would: it picks a key or closes the
-// chooser. The page's window is a stand-in too, whose URL the test gives, and
-// whose history records each URL that the plugin puts in its place.
+// reaches a backend in memory (./backend.ts). The key chooser and the drafts
+// dialog are stand-ins that the test drives, as the user would: the test picks
+// a key or closes the chooser, and restores or discards a draft. The page's
+// window is a stand-in too, whose URL the test gives, and whose history
+// records each URL that the plugin puts in its place. Its IndexedDB lives in
+// memory, through fake-indexeddb, and its Web Locks API is a stand-in
+// (./locks.ts), each of its own unless the test gives one, as two pages of one
+// origin share theirs.
 
 import type { Json, JsonBoard, PluginClassId, StorageControl } from "@blockr/core";
 import { HELLO, stubCore } from "@blockr/core/stubs";
 import type { StubCore } from "@blockr/core/stubs";
+import { IDBFactory } from "fake-indexeddb";
 import type { KeyChoice } from "../chooser/index.ts";
 import type { StorageClient, Time, UserReply } from "../client/index.ts";
+import type { DraftsChoice } from "../drafts/index.ts";
 import { recordStorage } from "../plugin/index.ts";
 import type { RecordStorage } from "../plugin/index.ts";
 import { memoryBackend } from "./backend.ts";
 import type { MemoryBackend, StoredRecord } from "./backend.ts";
+import { standInLocks } from "./locks.ts";
+import type { StandInLocks } from "./locks.ts";
 
 /** The time now, for the plugin: 09:24 on 6 November 2026, where the test runs. */
 export const NOW = new Date(2026, 10, 6, 9, 24, 30);
@@ -92,6 +100,24 @@ export interface Chooser {
   readonly pick: (key: string) => Promise<string | undefined>;
 }
 
+/** A drafts dialog that is open, which the stand-in recorded. */
+export interface DraftsDialog {
+  /** What the plugin asked of the dialog. */
+  readonly choice: DraftsChoice;
+  /** The signal that closes the dialog. */
+  readonly signal: AbortSignal;
+  /** Closes the dialog, as the user closes it. */
+  readonly close: () => void;
+}
+
+/** The stand-in for the drafts dialog. */
+export interface DraftsDialogs {
+  /** Each dialog that the plugin opened, in order. */
+  readonly opened: readonly DraftsDialog[];
+  /** The dialog that the plugin opened last. It throws where it opened none. */
+  readonly last: () => DraftsDialog;
+}
+
 /** What `started()` takes. */
 export interface StartedOptions {
   /** The records that the backend keeps, none unless given. */
@@ -115,6 +141,18 @@ export interface StartedOptions {
   readonly client?: (backend: MemoryBackend) => StorageClient;
   /** The URL of the page as it starts, PAGE unless given. */
   readonly url?: string;
+  /** The values that R holds of blockr options, by name, none unless given. */
+  readonly blockrOptions?: Readonly<Record<string, Json>>;
+  /**
+   * The page's IndexedDB, one in memory of its own unless given, or null for
+   * a page that has none.
+   */
+  readonly indexedDB?: IDBFactory | null;
+  /**
+   * The page's Web Locks API, a stand-in of its own unless given, or null for
+   * a page that lacks it, as a page outside a secure context does.
+   */
+  readonly locks?: StandInLocks | null;
 }
 
 /** What `started()` resolves with. */
@@ -125,6 +163,12 @@ export interface Started {
   readonly backend: MemoryBackend;
   /** The stand-in for the key chooser. */
   readonly chooser: Chooser;
+  /** The stand-in for the drafts dialog. */
+  readonly draftsDialogs: DraftsDialogs;
+  /** The page's IndexedDB, or undefined where it has none. */
+  readonly indexedDB: IDBFactory | undefined;
+  /** The page's Web Locks API, or undefined where it lacks it. */
+  readonly locks: StandInLocks | undefined;
   /** The plugin's class without its id, as its module gives it. */
   readonly made: RecordStorage;
   /** The id of the plugin's class. */
@@ -174,6 +218,9 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? []);
   const client = options.client?.(backend) ?? backend.client;
   const chooser = standIn();
+  const draftsDialogs = dialogStandIn();
+  const indexedDB = options.indexedDB === undefined ? new IDBFactory() : (options.indexedDB ?? undefined);
+  const locks = options.locks === undefined ? standInLocks() : (options.locks ?? undefined);
   const opened: string[] = [];
   const replaced: string[] = [];
   const location = { href: options.url ?? PAGE };
@@ -187,15 +234,18 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
       },
     },
     document,
+    indexedDB,
+    navigator: { locks },
     open(url: string) {
       opened.push(url);
       return null;
     },
   } as unknown as Window;
-  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, window: page, now: () => NOW });
+  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, showDrafts: draftsDialogs.showDrafts, window: page, now: () => NOW });
   const reply = options.backend ?? FOLDER;
   const stub = await stubCore({
     hello: helloWith(options.load),
+    ...(options.blockrOptions === undefined ? {} : { blockrOptions: options.blockrOptions }),
     offered: { "blockr.storage": { record_storage_plugin: { api: 1, default: made } } },
     answer: (request) => (request.kind === "request" && request.type === "plugin" && request.name === "backend" ? (typeof reply === "function" ? reply() : reply) : undefined),
   });
@@ -230,6 +280,9 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     stub,
     backend,
     chooser,
+    draftsDialogs,
+    indexedDB,
+    locks,
     made,
     plugin,
     opened,
@@ -271,5 +324,32 @@ function standIn(): Chooser & { readonly chooseKey: (choice: KeyChoice, signal: 
       if (failed === undefined) choosing.close(true);
       return failed;
     },
+  };
+}
+
+// The stand-in for the drafts dialog, with the showDrafts() that the plugin
+// calls.
+function dialogStandIn(): DraftsDialogs & { readonly showDrafts: (choice: DraftsChoice, signal: AbortSignal) => Promise<void> } {
+  const opened: DraftsDialog[] = [];
+  return {
+    opened,
+    last: () => {
+      const dialog = opened.at(-1);
+      if (dialog === undefined) throw new Error("The plugin opened no drafts dialog.");
+      return dialog;
+    },
+    showDrafts: (choice, signal) =>
+      new Promise((resolve) => {
+        opened.push({
+          choice,
+          signal,
+          close: () => {
+            resolve();
+          },
+        });
+        signal.addEventListener("abort", () => {
+          resolve();
+        });
+      }),
   };
 }
