@@ -25,7 +25,10 @@ export interface RecordsState {
    * it failed.
    */
   readonly records: readonly Listed[] | undefined;
-  /** Whether the plugin waits for a listing. */
+  /**
+   * Whether the plugin waits for a listing, or for the backend to answer as
+   * the plugin starts.
+   */
   readonly listing: boolean;
   /** The user as an owner of records, once the backend's `user` has come. */
   readonly user: Owner | undefined;
@@ -40,7 +43,10 @@ export interface RecordsState {
   readonly listingVersions: boolean;
   /** Whether the plugin saves or opens a board, while Load greys out. */
   readonly busy: boolean;
-  /** Whether the backend saves, which Upload and Delete need. */
+  /**
+   * Whether the backend saves, which Upload and Delete need: it has answered
+   * as the plugin starts, and its capabilities do not say otherwise.
+   */
   readonly saving: boolean;
   /** Whether the backend keeps versions, which a row needs to expand. */
   readonly versioning: boolean;

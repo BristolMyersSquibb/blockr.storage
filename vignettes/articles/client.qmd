@@ -460,6 +460,7 @@ The plugin does not use the backend that R's reply names in two cases:
 Both are faults of the deployment: the service and the app are out of step, or the sign-in that guards the app does not reach the service.
 So the plugin does not save and open files in the backend's place, as core's own Save and Open do.
 It lists no records, and Save is greyed out, as if the request `backend` had failed.
+The dialog of records shows no records either, and leaves out Upload and Delete.
 As the next board opens, the plugin sends the request again, and so tells the user again after core has withdrawn the error.
 
 R never replies that there is no backend.

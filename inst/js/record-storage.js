@@ -1496,13 +1496,13 @@ function recordStorage(options = {}) {
   const dialogs = {
     state: () => shown ??= {
       records,
-      listing: listing || client === void 0 && asked !== void 0,
+      listing: listing || asked !== void 0 && !reached,
       user: user?.owner,
       open,
       versions,
       listingVersions,
       busy: busy !== void 0,
-      saving: capabilities?.saving !== false,
+      saving: reached && capabilities?.saving !== false,
       versioning: capabilities?.versioning !== false,
       now: now()
     },
@@ -1526,7 +1526,7 @@ function recordStorage(options = {}) {
     newBoard,
     newTab,
     all: () => browse((aborts) => {
-      if (client !== void 0) listRecords(client);
+      if (reached && client !== void 0) listRecords(client);
       return openRecords(dialogs, aborts, page().document);
     }),
     allVersions: () => browse((aborts) => {

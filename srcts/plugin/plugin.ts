@@ -838,13 +838,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     state: () =>
       (shown ??= {
         records,
-        listing: listing || (client === undefined && asked !== undefined),
+        listing: listing || (asked !== undefined && !reached),
         user: user?.owner,
         open,
         versions,
         listingVersions,
         busy: busy !== undefined,
-        saving: capabilities?.saving !== false,
+        saving: reached && capabilities?.saving !== false,
         versioning: capabilities?.versioning !== false,
         now: now(),
       }),
@@ -870,7 +870,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     newTab,
     all: () =>
       browse((aborts) => {
-        if (client !== undefined) listRecords(client);
+        if (reached && client !== undefined) listRecords(client);
         return openRecords(dialogs, aborts, page().document);
       }),
     allVersions: () =>

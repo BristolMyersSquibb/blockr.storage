@@ -13,7 +13,7 @@ import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { find, openDialog, pointerPress, press, rowCheckbox, rows, step, toggle, type } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
 import type { Started, StartedOptions, StoredRecord } from "../testing/index.ts";
 import { search } from "./index.ts";
 
@@ -322,6 +322,38 @@ describe("opening the dialog", () => {
     await settle(s);
 
     expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+  });
+
+  test("says that it waits for the listing until the backend has answered as the plugin starts, and shows Upload from then on", async () => {
+    // The backend holds its reply to user until the test lets it go.
+    const answered = deferred<undefined>();
+    const s = await started({
+      records: seeded(),
+      client: (backend) => ({ ...backend.client, user: () => answered.promise.then(() => backend.client.user()) }),
+    });
+    await step(() => {
+      void s.run("workflows", "all");
+    });
+    await settle(s);
+
+    expect(openDialog().textContent).toContain("Listing the workflows…");
+    expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).not.toContain("Upload");
+
+    await step(() => {
+      answered.resolve(undefined);
+    });
+    await settle(s);
+
+    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).toContain("Upload");
+  });
+
+  test("shows no workflow and leaves out Upload if the plugin does not use the backend", async () => {
+    await browsing({ client: (backend) => ({ ...backend.client, user: () => Promise.reject(new StorageError("unauthorized", "Sign in again.")) }) });
+
+    expect(shown()).toEqual([]);
+    expect(openDialog().textContent).toContain("The workflows could not be listed.");
+    expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).not.toContain("Upload");
   });
 
   test("says where no workflow is saved yet", async () => {
