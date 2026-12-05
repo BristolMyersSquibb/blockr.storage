@@ -64,11 +64,11 @@ The client sends each operation as one HTTP request:
     name appended to the URL’s path. For the URL above, `list_records`
     goes to `https://example.com/storage/list_records`.
 2.  The request’s body holds the operation’s args as a JSON object, or
-    [`{}`](https://rdrr.io/r/base/Paren.html) for an operation that
-    takes none. The two operations that carry a board, `create_record`
-    and `add_version`, send the JSON board alone as the body instead,
-    and their other args in the URL’s query ([The board](#the-board)).
-    The request carries the header `Content-Type: application/json`.
+    `{}` for an operation that takes none. The two operations that carry
+    a board, `create_record` and `add_version`, send the JSON board
+    alone as the body instead, and their other args in the URL’s query
+    ([The board](#the-board)). The request carries the header
+    `Content-Type: application/json`.
 3.  The browser adds its cookies for the service to the request ([Who
     the user is](#who-the-user-is)). The client adds no credential of
     its own.
@@ -181,12 +181,12 @@ marked `?` may be left out.
 | `suggest_key` | `{ name }` | `{ key }` |  |
 | `create_record` | `{ key }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key`, `forbidden` |
 | `add_version` | `{ owner, key }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
-| `delete_version` | `{ owner, key, version }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
-| `delete_record` | `{ owner, key }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
+| `delete_version` | `{ owner, key, version }` | `{}` | `not_found`, `forbidden` |
+| `delete_record` | `{ owner, key }` | `{}` | `not_found`, `forbidden` |
 | `access` | `{ owner, key }` | `{ access, shares }`, each of `shares` `{ principal, name, group, writable }` | `not_found` |
-| `set_access` | `{ owner, key, access }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
-| `share` | `{ owner, key, principal, group, writable }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
-| `unshare` | `{ owner, key, principal }` | [`{}`](https://rdrr.io/r/base/Paren.html) | `not_found`, `forbidden` |
+| `set_access` | `{ owner, key, access }` | `{}` | `not_found`, `forbidden` |
+| `share` | `{ owner, key, principal, group, writable }` | `{}` | `not_found`, `forbidden` |
+| `unshare` | `{ owner, key, principal }` | `{}` | `not_found`, `forbidden` |
 | `find_users` | `{ query }` | `{ users }`, each of `users` `{ principal, name, email?, username? }` |  |
 | `find_groups` | `{ query }` | `{ groups }`, each of `groups` `{ principal, name }` |  |
 

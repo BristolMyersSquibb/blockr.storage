@@ -115,7 +115,7 @@
 <p>The client sends each operation as one HTTP request:</p>
 <ol type="1">
 <li>The client sends a POST to the service’s URL, with the operation’s name appended to the URL’s path. For the URL above, <code>list_records</code> goes to <code>https://example.com/storage/list_records</code>.</li>
-<li>The request’s body holds the operation’s args as a JSON object, or <code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code> for an operation that takes none. The two operations that carry a board, <code>create_record</code> and <code>add_version</code>, send the JSON board alone as the body instead, and their other args in the URL’s query (<a href="#the-board">The board</a>). The request carries the header <code>Content-Type: application/json</code>.</li>
+<li>The request’s body holds the operation’s args as a JSON object, or <code class="sourceCode json"><span class="fu">{}</span></code> for an operation that takes none. The two operations that carry a board, <code>create_record</code> and <code>add_version</code>, send the JSON board alone as the body instead, and their other args in the URL’s query (<a href="#the-board">The board</a>). The request carries the header <code>Content-Type: application/json</code>.</li>
 <li>The browser adds its cookies for the service to the request (<a href="#who-the-user-is">Who the user is</a>). The client adds no credential of its own.</li>
 <li>The service replies with the status 200 and the operation’s reply, a JSON object. Where the operation fails, the service replies with the status of the failure’s code and the failure instead (<a href="#failures">Failures</a>).</li>
 </ol>
@@ -298,7 +298,7 @@ Content-Type: application/json
 <tr class="odd">
 <td style="text-align: left;"><code>delete_version</code></td>
 <td style="text-align: left;"><code>{ owner, key, version }</code></td>
-<td style="text-align: left;"><code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code></td>
+<td style="text-align: left;"><code class="sourceCode json"><span class="fu">{}</span></code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
 </td>
@@ -306,7 +306,7 @@ Content-Type: application/json
 <tr class="even">
 <td style="text-align: left;"><code>delete_record</code></td>
 <td style="text-align: left;"><code>{ owner, key }</code></td>
-<td style="text-align: left;"><code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code></td>
+<td style="text-align: left;"><code class="sourceCode json"><span class="fu">{}</span></code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
 </td>
@@ -322,7 +322,7 @@ Content-Type: application/json
 <tr class="even">
 <td style="text-align: left;"><code>set_access</code></td>
 <td style="text-align: left;"><code>{ owner, key, access }</code></td>
-<td style="text-align: left;"><code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code></td>
+<td style="text-align: left;"><code class="sourceCode json"><span class="fu">{}</span></code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
 </td>
@@ -330,7 +330,7 @@ Content-Type: application/json
 <tr class="odd">
 <td style="text-align: left;"><code>share</code></td>
 <td style="text-align: left;"><code>{ owner, key, principal, group, writable }</code></td>
-<td style="text-align: left;"><code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code></td>
+<td style="text-align: left;"><code class="sourceCode json"><span class="fu">{}</span></code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
 </td>
@@ -338,7 +338,7 @@ Content-Type: application/json
 <tr class="even">
 <td style="text-align: left;"><code>unshare</code></td>
 <td style="text-align: left;"><code>{ owner, key, principal }</code></td>
-<td style="text-align: left;"><code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code></td>
+<td style="text-align: left;"><code class="sourceCode json"><span class="fu">{}</span></code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
 </td>

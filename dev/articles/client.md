@@ -348,8 +348,9 @@ the module `js/record-storage.js`. So core runs the plugin in every app
 wherever blockr.storage is installed, in place of its own storage
 plugin. The module’s default export is the class without its id: its
 `storage`, which gives the plugin’s `controls()`, `subscribe()` and
-[`load()`](https://rdrr.io/r/base/load.html), and its `start`. The class
-keeps no state, so the board holds nothing for it.
+[`load()`](https://bristolmyerssquibb.github.io/blockr.core/dev/articles/typescript/Saving-and-opening.html#storageload),
+and its `start`. The class keeps no state, so the board holds nothing
+for it.
 
 Opening a board starts core again, and the plugin’s `start` with it. So
 what has to outlive an opening lives in the module, which loads once per
