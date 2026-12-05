@@ -12,11 +12,11 @@
 # - The file `<key>.json` holds the board's text `text`, the raw body of the
 #   client's request, which R writes as it came, without reading it.
 # - The file `data.txt` holds the metadata of the pin, which pins writes as
-#   YAML.
+#   YAML, with the board's name `name` as the pin's title.
 # - The file `index.html` is a page that names the record and links its file.
 # - The file `manifest.json` makes the bundle static content of the category
 #   `pin`.
-write_bundle <- function(path, key, text) {
+write_bundle <- function(path, key, name, text) {
 
   dir <- tempfile("bundle-")
   dir.create(dir)
@@ -26,7 +26,7 @@ write_bundle <- function(path, key, text) {
   files <- c(file, "data.txt", "index.html", "manifest.json")
 
   writeBin(text, file.path(dir, file))
-  yaml::write_yaml(pin_metadata(key, file.path(dir, file)),
+  yaml::write_yaml(pin_metadata(name, file.path(dir, file)),
                    file.path(dir, "data.txt"))
   writeLines(bundle_index(key, file), file.path(dir, "index.html"))
   writeLines(json_text(bundle_manifest(files)),
@@ -43,17 +43,17 @@ write_bundle <- function(path, key, text) {
 }
 
 # The metadata of the pin for the board's file at `path`, as
-# `pins::pin_upload()` writes it into `data.txt`: the key as the pin's title,
-# the record tag, and the time of the save in UTC.
+# `pins::pin_upload()` writes it into `data.txt`: the board's name `name` as
+# the pin's title, the record tag, and the time of the save in UTC.
 # Its `pin_hash` is the xxhash64 of the file that `digest::digest()` gives, as
 # pins hashes a file.
-pin_metadata <- function(key, path) {
+pin_metadata <- function(name, path) {
   list(
     file = basename(path),
     file_size = as.integer(file.size(path)),
     pin_hash = digest::digest(file = path, algo = "xxhash64"),
     type = "file",
-    title = key,
+    title = name,
     description = NULL,
     tags = list(record_tag()),
     urls = NULL,

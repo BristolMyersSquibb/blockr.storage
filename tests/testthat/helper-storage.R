@@ -84,6 +84,11 @@ example_board <- function() {
   board_text(api_args("create_record")[["board"]])
 }
 
+# The example board's name, which the client sends beside the board.
+example_name <- function() {
+  api_args("create_record")[["name"]]
+}
+
 # Sets the blockr options of blockr.storage as R options, with the pins
 # backend `pins`, unsets their environment variables, and puts R on Posit
 # Connect or off it, for the duration of the calling test.
@@ -168,7 +173,8 @@ local_endpoint <- function(user = "jane", env = parent.frame()) {
 
 # Sends the operation to the endpoint as the client sends it: a POST of the
 # args as JSON, or for an operation that carries a board, a POST of the
-# board's text alone, with the other args in the URL's query.
+# board's text alone, with the other args in the URL's query (see
+# `query_value()`).
 # The query always holds Shiny's own args, `w` and `nonce`, as the URL of the
 # endpoint does.
 # It gives the response's status in `status`, its text in `text`, and its
@@ -187,7 +193,7 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
         query,
         paste0(
           "&", names(args), "=",
-          chr_ply(args, utils::URLencode, reserved = TRUE),
+          chr_ply(args, query_value),
           collapse = ""
         )
       )
@@ -228,6 +234,18 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
   )
 }
 
+# The text `x` as the client's URLSearchParams writes it into a URL's query:
+# a space as `+`, and every other byte of its UTF-8 but letters, digits and
+# `-._~` as `%` and the byte's hex.
+query_value <- function(x) {
+  gsub(
+    "%20",
+    "+",
+    utils::URLencode(enc2utf8(x), reserved = TRUE, repeated = TRUE),
+    fixed = TRUE
+  )
+}
+
 # The JSON of the reply to the operation, which has to come with the status
 # 200.
 storage_reply <- function(ctx, operation, ..., board = NULL) {
@@ -239,8 +257,8 @@ storage_reply <- function(ctx, operation, ..., board = NULL) {
 # Creates the record of the description's example, sales-review, or another
 # under the key `key`, and gives the reply of create_record.
 create_example <- function(ctx, key = "sales-review",
-                           board = example_board()) {
-  storage_reply(ctx, "create_record", key = key, board = board)
+                           board = example_board(), name = example_name()) {
+  storage_reply(ctx, "create_record", key = key, name = name, board = board)
 }
 
 # The shape of a JSON value: each member of an object with its shape, by
@@ -310,23 +328,31 @@ renamed_board <- function(name) {
   board_text(board)
 }
 
+# Adds a version to the visitor's record `key`, with the example board under
+# the name `name`, and gives the response as `storage_call()` gives it.
+add_renamed <- function(ctx, name = "Sales review, second draft",
+                        key = "sales-review") {
+  storage_call(
+    ctx,
+    "add_version",
+    owner = ctx$owner,
+    key = key,
+    name = name,
+    board = renamed_board(name)
+  )
+}
+
 # A function of a test's context that creates the record `key` with the
 # example board, and adds a second version a second later if `second` is
 # set, as a test's setup.
 record_setup <- function(key = "sales-review", second = FALSE) {
   function(ctx) {
 
-    created <- create_example(ctx, key)
+    create_example(ctx, key)
 
     if (second) {
       wait_next_second()
-      storage_reply(
-        ctx,
-        "add_version",
-        owner = created$owner,
-        key = key,
-        board = renamed_board("Sales review, second draft")
-      )
+      testthat::expect_identical(add_renamed(ctx, key = key)$status, 200L)
     }
   }
 }

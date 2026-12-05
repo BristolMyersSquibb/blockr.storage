@@ -350,19 +350,20 @@ function two(n) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
+  const menu = view.lock ? [] : [workflows(view, actions)];
   const avatar = avatarOf(view);
-  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
+  return [...menu, saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
 }
 function workflows(view, actions) {
-  const label = view.open === void 0 ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
-  if (view.lock) return { kind: "status", id: "workflows", text: label };
+  const { open } = view;
   const opens = view.busy !== void 0;
-  const records = (view.records ?? []).slice(0, RECORDS).map(
+  const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
+  const records = others.slice(0, RECORDS).map(
     (record, i) => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: recordLabel(record, view.user?.owner),
-      ...tooltip(savedAgo(record.saved, view.now)),
+      label: record.name,
+      tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key)
     })
@@ -370,7 +371,7 @@ function workflows(view, actions) {
   return {
     kind: "menu",
     id: "workflows",
-    label,
+    label: "Open",
     items: [
       ...records,
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
@@ -378,11 +379,16 @@ function workflows(view, actions) {
     ]
   };
 }
+function recordTooltip(record, saved, view) {
+  const label = recordLabel(record, view.user?.owner);
+  return saved === void 0 ? label : `${label} \xB7 ${saved}`;
+}
 function saveStatus(view) {
+  const { open } = view;
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
-  if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
-  return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
+  if (open === void 0) return { kind: "status", id: "status", text: "Not saved" };
+  return { kind: "status", id: "status", text: ago(open.saved, view.now), tooltip: recordTooltip(open, savedAt(open.saved, view.now), view) };
 }
 function saveMenu(view, actions) {
   const blocked = !view.ready || !view.saving || view.busy !== void 0;
@@ -650,7 +656,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
+      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
       if (started === boards) hold({ ...record, version: reply.version, saved: reply.saved }, board, text);
       notice("save", saved(record));
     } catch (error) {
@@ -714,7 +720,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, board: text });
+      const reply = await made.createRecord({ key, name: board.name, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) hold(record, board, text);
       notice("save", saved(record));

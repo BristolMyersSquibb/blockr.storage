@@ -58,8 +58,8 @@ const description = JSON.parse(readFileSync(join(import.meta.dirname, "..", ".."
 // request, and their other args in the URL's query, by the names of those
 // args.
 const BOARD_QUERIES: Readonly<Record<string, readonly string[]>> = {
-  create_record: ["key"],
-  add_version: ["owner", "key"],
+  create_record: ["key", "name"],
+  add_version: ["owner", "key", "name"],
 };
 
 // The operations in the order of the table of The operations, each with the
@@ -188,5 +188,5 @@ test("a board as a string, and a misspelt property, fit no schema", () => {
   const read = media(description.paths["/read_version"]?.post.responses["200"] ?? {});
   expect(misfits({ ...(read.example as object), board: "{}" }, read.schema)).not.toEqual([]);
   const listed = media(description.paths["/list_records"]?.post.responses["200"] ?? {});
-  expect(misfits({ records: [{ owner: "jane", key: "k", saved: "2026-12-01T09:30:15Z", writeable: true }] }, listed.schema)).not.toEqual([]);
+  expect(misfits({ records: [{ owner: "jane", key: "k", name: "K", saved: "2026-12-01T09:30:15Z", writeable: true }] }, listed.schema)).not.toEqual([]);
 });

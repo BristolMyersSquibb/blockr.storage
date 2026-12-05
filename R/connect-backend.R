@@ -6,6 +6,9 @@
 # It gives the JSON of its reply, or ends with a failure of the storage API.
 # A record is a pin, a content item of the category `pin`, named by the
 # record's key, which Connect keeps unique among its owner's content.
+# The item's title is the name of the board in the record's latest version,
+# which the client sends with each save.
+# Connect does not take every name as a title (see `connect_title_message()`).
 # Each version of a record is a bundle of the content item, named by the
 # bundle's id (see connect-bundle.R).
 # R calls Connect on the visitor's key alone, so that a visitor reaches only
@@ -46,12 +49,18 @@ connect_operations <- function(session, tag) {
       connect_suggest_key(visitor(), args$name)
     },
     create_record = function(args) {
-      args <- take_args(args, "create_record", c("key", "board"))
-      connect_create_record(visitor(), args$key, args$board, tag)
+      args <- take_args(args, "create_record", c("key", "name", "board"))
+      connect_create_record(visitor(), args$key, args$name, args$board, tag)
     },
     add_version = function(args) {
-      args <- take_args(args, "add_version", c("owner", "key", "board"))
-      connect_add_version(visitor(), args$owner, args$key, args$board)
+      args <- take_args(args, "add_version", c("owner", "key", "name", "board"))
+      connect_add_version(
+        visitor(),
+        args$owner,
+        args$key,
+        args$name,
+        args$board
+      )
     },
     delete_version = function(args) {
       args <- take_args(args, "delete_version", c("owner", "key", "version"))
@@ -153,6 +162,8 @@ connect_name <- function(user) {
 # that the visitor's key sees and may open, or if the Connect tag `tag` is
 # set, those of them that carry the tag, which Connect's search gives in
 # pages.
+# A record's name is its content item's title, or its key if the item has no
+# title, as an item that another tool created may not.
 connect_list_records <- function(api_key, tag) {
 
   what <- "list the workflows"
@@ -189,6 +200,7 @@ connect_list_records <- function(api_key, tag) {
           list(
             owner = items[[i]][["owner"]][["username"]],
             key = items[[i]][["name"]],
+            name = coal(items[[i]][["title"]], items[[i]][["name"]]),
             saved = saved[i],
             writable = items[[i]][["app_role"]] %in% c("owner", "editor")
           )
@@ -305,12 +317,13 @@ connect_suggest_key <- function(api_key, name) {
 }
 
 # Creates the record's content item under the key `key`, which Connect takes
-# as the item's name if it takes the name, and adds its first version.
+# as the item's name if it takes the name, with the board's name `name` as its
+# title, and adds its first version.
 # Connect's reply names the item's owner by GUID alone, so R reads the
 # visitor's username first, which the reply names the owner by.
 # A content item keeps its name, so if the Connect tag or the first version
 # fails, R deletes the item, and the key is free again.
-connect_create_record <- function(api_key, key, text, tag) {
+connect_create_record <- function(api_key, key, name, text, tag) {
 
   owner <- connect_me(api_key)[["username"]]
 
@@ -318,13 +331,14 @@ connect_create_record <- function(api_key, key, text, tag) {
     connect_perform(
       httr2::req_body_json(
         connect_request("v1", "content", key = api_key),
-        list(name = key, title = key, access_type = "acl")
+        list(name = key, title = name, access_type = "acl")
       ),
       paste0("create the workflow ", key),
       key_taken = paste0(
         "A content item of yours on Posit Connect has the name ", key,
         " already."
-      )
+      ),
+      invalid = connect_title_message(key)
     )
   )
 
@@ -335,10 +349,15 @@ connect_create_record <- function(api_key, key, text, tag) {
       if (not_null(tag)) {
         connect_apply_tag(api_key, guid, tag)
       }
-      connect_deploy(api_key, guid, key, text)
+      connect_deploy(api_key, guid, key, name, text)
     },
     error = function(e) {
-      connect_discard(connect_request("v1", "content", guid, key = api_key))
+      connect_attempt(
+        httr2::req_method(
+          connect_request("v1", "content", guid, key = api_key),
+          "DELETE"
+        )
+      )
       stop(e)
     }
   )
@@ -346,16 +365,76 @@ connect_create_record <- function(api_key, key, text, tag) {
   json_text(c(list(owner = owner, key = key), bundle_version(bundle)))
 }
 
-connect_add_version <- function(api_key, owner, key, text) {
+# Adds a version to the record, and first sets the title of its content item
+# to the board's name `name`, if the title differs, as pins sets the title
+# before it deploys a bundle.
+# If the version's deploy fails, R sets the title back, so that the title stays
+# that of the board in the record's latest version.
+# If Connect does not take the title back, the failure of the save says so.
+connect_add_version <- function(api_key, owner, key, name, text) {
 
   item <- connect_find_record(api_key, owner, key)
-  bundle <- connect_deploy(api_key, item[["guid"]], key, text)
+  guid <- item[["guid"]]
+  renamed <- !identical(item[["title"]], name)
+
+  if (renamed) {
+    connect_perform(
+      connect_update_request(api_key, guid, list(title = name)),
+      paste0("save the workflow ", key),
+      invalid = connect_title_message(key)
+    )
+  }
+
+  bundle <- tryCatch(
+    connect_deploy(api_key, guid, key, name, text),
+    error = function(e) {
+      kept <- renamed && !connect_attempt(
+        connect_update_request(api_key, guid, list(title = item[["title"]]))
+      )
+      # The message may end without a period, as Connect's answer may.
+      if (kept) {
+        e$message <- paste0(
+          sub("\\.?$", ".", e$message),
+          " The workflow keeps the title \"", name, "\" on Posit Connect ",
+          "until its next save."
+        )
+      }
+      stop(e)
+    }
+  )
 
   json_text(bundle_version(bundle))
 }
 
-# Adds a version of the record `key` that holds the board's text `text` to
-# the content item `guid`, as pins deploys a bundle:
+# The message of the failure `invalid` of a save of the record `key`, if
+# Connect does not take the board's name as the title of the record's content
+# item.
+# Connect takes a title of 3 to 1024 characters, and refuses another with its
+# error code 122, while a board's name may be shorter, as "Q3" is.
+# The save then fails, rather than give the item another title, so that the
+# user picks the name under which the record is listed.
+connect_title_message <- function(key) {
+  paste0(
+    "Posit Connect takes a board's name of 3 to 1024 characters, so it did ",
+    "not save the workflow ", key, ". Rename the board, then save again."
+  )
+}
+
+# The request that sets the fields `fields` of the content item `guid`, by
+# name.
+connect_update_request <- function(api_key, guid, fields) {
+  httr2::req_method(
+    httr2::req_body_json(
+      connect_request("v1", "content", guid, key = api_key),
+      fields
+    ),
+    "PATCH"
+  )
+}
+
+# Adds a version of the record `key` that holds the board's text `text`, of
+# the board named `name`, to the content item `guid`, as pins deploys a
+# bundle:
 # 1. It uploads the bundle of the version (see `write_bundle()`).
 # 2. It deploys the bundle, which makes it the bundle that the item serves.
 # 3. It waits for the task of the deploy to finish.
@@ -363,12 +442,12 @@ connect_add_version <- function(api_key, owner, key, text) {
 # the time of the save.
 # If the deploy fails, R deletes the bundle, so that each bundle of a
 # record is a version that Connect served.
-connect_deploy <- function(api_key, guid, key, text) {
+connect_deploy <- function(api_key, guid, key, name, text) {
 
   path <- tempfile("bundle-", fileext = ".tar.gz")
   on.exit(unlink(path), add = TRUE)
 
-  write_bundle(path, key, text)
+  write_bundle(path, key, name, text)
 
   what <- paste0("save the workflow ", key)
 
@@ -397,10 +476,13 @@ connect_deploy <- function(api_key, guid, key, text) {
 
   if (!identical(done[["code"]], 0L)) {
 
-    connect_discard(
-      connect_request(
-        "v1", "content", guid, "bundles", bundle[["id"]],
-        key = api_key
+    connect_attempt(
+      httr2::req_method(
+        connect_request(
+          "v1", "content", guid, "bundles", bundle[["id"]],
+          key = api_key
+        ),
+        "DELETE"
       )
     )
 
@@ -444,14 +526,13 @@ connect_task <- function(api_key, id, what) {
   }
 }
 
-# Deletes what the request `req` names, as R undoes what a failed save left,
-# whatever Connect answers, so that the failure of the save is the one that
-# the operation reports.
-connect_discard <- function(req) {
-  tryCatch(
-    httr2::req_perform(httr2::req_method(req, "DELETE")),
-    error = function(e) NULL
-  )
+# Makes the request `req`, which undoes what a failed save left, and gives
+# whether Connect took it.
+# A failure of the request does not end the operation, so that the operation
+# reports the failure of the save.
+connect_attempt <- function(req) {
+  resp <- tryCatch(httr2::req_perform(req), error = function(e) NULL)
+  not_null(resp) && httr2::resp_status(resp) < 300L
 }
 
 # Deletes a version of the record, but for the bundle that its content item
@@ -558,13 +639,7 @@ connect_set_access <- function(api_key, owner, key, access) {
   item <- connect_find_record(api_key, owner, key)
 
   connect_perform(
-    httr2::req_method(
-      httr2::req_body_json(
-        connect_request("v1", "content", item[["guid"]], key = api_key),
-        list(access_type = access)
-      ),
-      "PATCH"
-    ),
+    connect_update_request(api_key, item[["guid"]], list(access_type = access)),
     paste0("change who may open the workflow ", key, " of ", owner)
   )
 

@@ -45,6 +45,7 @@ test_that("create_record creates a record with the board as its version", {
     ctx,
     "create_record",
     key = args$key,
+    name = args$name,
     board = board_text(args$board)
   )
 
@@ -57,7 +58,7 @@ test_that("create_record creates a record with the board as its version", {
   meta <- pins::pin_meta(pins::board_folder(ctx$folder), "sales-review")
 
   expect_identical(meta$tags, "blockr-board")
-  expect_identical(meta$title, "sales-review")
+  expect_identical(meta$title, "Sales review")
   expect_identical(meta$file, "sales-review.json")
   expect_identical(meta$local$version, reply$version)
 })
@@ -71,7 +72,8 @@ test_that("create_record refuses a key that any pin in the folder holds", {
 
   for (key in c("sales-review", "q3-cohorts")) {
     expect_storage_failure(
-      storage_call(ctx, "create_record", key = key, board = example_board()),
+      storage_call(ctx, "create_record", key = key, name = example_name(),
+                   board = example_board()),
       "key_taken",
       paste0("A pin in the folder holds the key ", key, " already.")
     )
@@ -91,13 +93,14 @@ test_that("list_records gives every record, the latest save first", {
 
   wait_next_second()
   first <- create_example(ctx)
-  create_example(ctx, "q3-cohorts")
+  create_example(ctx, "q3-cohorts", name = "Q3 cohorts")
   wait_next_second()
   latest <- storage_reply(
     ctx,
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = "Sales review, renamed",
     board = board_text(list(format = 1L))
   )
 
@@ -110,16 +113,43 @@ test_that("list_records gives every record, the latest save first", {
       list(
         owner = "jane",
         key = "sales-review",
+        name = "Sales review, renamed",
         saved = latest$saved,
         writable = TRUE
       ),
       list(
         owner = "jane",
         key = "q3-cohorts",
+        name = "Q3 cohorts",
         saved = first$saved,
         writable = TRUE
       )
     )
+  )
+})
+
+test_that("list_records gives each board's name as the client sent it", {
+
+  ctx <- local_endpoint()
+
+  # A name with each character that the query encodes: a space, which it
+  # carries as +, and +, &, =, %, # and a letter beyond ASCII.
+  create_example(ctx, "q3-cohorts", name = "Q3 & Q4 = 50% + #1 \u00fc")
+
+  # Names that YAML, in which pins writes a pin's title, would read as a
+  # number, a logical, a null, a map or more than one line, were they not
+  # quoted.
+  yaml <- c("123", "1e5", "yes", "TRUE", "null", "~", "", "a: b", "x\ny")
+
+  for (i in seq_along(yaml)) {
+    create_example(ctx, paste0("record-", i), name = yaml[i])
+  }
+
+  listed <- storage_reply(ctx, "list_records")$records
+
+  expect_setequal(
+    chr_xtr(listed, "name"),
+    c("Q3 & Q4 = 50% + #1 \u00fc", yaml)
   )
 })
 
@@ -135,6 +165,7 @@ test_that("record_versions gives every version, the latest first", {
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = example_name(),
     board = board_text(list(format = 1L))
   )
 
@@ -166,6 +197,7 @@ test_that("of two versions of one second, the one written last comes first", {
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = example_name(),
     board = board_text(list(format = 1L))
   )
 
@@ -216,6 +248,7 @@ test_that("R stores the board's text as it came, and gives it back", {
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = example_name(),
     board = example_board()
   )
 
@@ -330,6 +363,7 @@ test_that("add_version adds the board to the record as its latest version", {
     "add_version",
     owner = args$owner,
     key = args$key,
+    name = args$name,
     board = board_text(args$board)
   )
 
@@ -360,6 +394,7 @@ test_that("a board that the latest version of the second holds adds none", {
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = example_name(),
     board = example_board()
   )
 
@@ -389,6 +424,7 @@ test_that("delete_version deletes a version, but for the latest", {
     "add_version",
     owner = "jane",
     key = "sales-review",
+    name = example_name(),
     board = board_text(list(format = 1L))
   )
 
@@ -485,12 +521,15 @@ test_that("each operation gives each failure as the description gives it", {
     record_versions = list(not_found = list(owner = "omar", key = "x")),
     read_version = list(not_found = list(owner = "jane", key = "x")),
     create_record = list(
-      key_taken = list(key = "sales-review", board = example_board()),
-      invalid_key = list(key = "..", board = example_board()),
+      key_taken = list(key = "sales-review", name = example_name(),
+                       board = example_board()),
+      invalid_key = list(key = "..", name = example_name(),
+                         board = example_board()),
       invalid = list(key = "x")
     ),
     add_version = list(
-      not_found = list(owner = "jane", key = "x", board = example_board())
+      not_found = list(owner = "jane", key = "x", name = example_name(),
+                       board = example_board())
     ),
     delete_version = list(
       not_found = list(owner = "jane", key = "sales-review", version = "x")
@@ -542,8 +581,17 @@ test_that("an operation whose args do not fit it fails with invalid", {
       "The operation list_records takes no arg owner."
     ),
     list(
-      storage_call(ctx, "add_version", owner = "jane", key = "a"),
+      storage_call(ctx, "add_version", owner = "jane", key = "a", name = "A"),
       "The args of add_version lack the board."
+    ),
+    list(
+      storage_call(ctx, "add_version", owner = "jane", key = "a",
+                   board = example_board()),
+      "The args of add_version lack the name."
+    ),
+    list(
+      storage_call(ctx, "create_record", key = "a", board = example_board()),
+      "The args of create_record lack the name."
     ),
     list(
       storage_call(ctx, "create_record", key = "a", tag = "b",
@@ -629,7 +677,8 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
   for (key in keys) {
 
     expect_storage_failure(
-      storage_call(ctx, "create_record", key = key, board = example_board()),
+      storage_call(ctx, "create_record", key = key, name = example_name(),
+                   board = example_board()),
       "invalid_key",
       paste0(
         "A key is not empty, is neither . nor .., and holds no slash or ",
@@ -646,7 +695,7 @@ test_that("R refuses a key or a version that leads pins out of its folder", {
 
     expect_storage_failure(
       storage_call(ctx, "add_version", owner = "jane", key = key,
-                   board = example_board()),
+                   name = example_name(), board = example_board()),
       "not_found"
     )
     expect_storage_failure(
@@ -709,7 +758,7 @@ test_that("a pin without the record tag is no record", {
 
   expect_storage_failure(
     storage_call(ctx, "add_version", owner = "jane", key = "q3-cohorts",
-                 board = example_board()),
+                 name = example_name(), board = example_board()),
     "not_found",
     said
   )

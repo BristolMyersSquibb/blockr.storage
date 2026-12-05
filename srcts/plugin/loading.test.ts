@@ -30,8 +30,8 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
     {
@@ -39,8 +39,8 @@ function seeded(): StoredRecord[] {
       key: "q3-cohorts",
       writable: false,
       versions: [
-        { version: "3", saved: before(3600), board: boardText("Q3 cohorts") },
-        { version: "2", saved: before(3 * 86400), board: boardText("Q3 cohorts, first draft") },
+        { version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") },
+        { version: "2", saved: before(3 * 86400), name: "Q3 cohorts, first draft", board: boardText("Q3 cohorts, first draft") },
       ],
     },
   ];
@@ -92,8 +92,7 @@ describe("a URL that names a record", () => {
     expect(s.reads).toEqual([{ owner: "jane", key: "sales-review" }]);
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(1);
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
-    expect(s.control("status")).toMatchObject({ text: "5 mins ago" });
+    expect(s.control("status")).toMatchObject({ text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" });
     expect(history(s)).toEqual(["5 mins ago (Current)", "2 days ago"]);
     expect(notices(s)).toEqual([]);
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main");
@@ -114,8 +113,7 @@ describe("a URL that names a record", () => {
 
     expect(s.reads).toEqual([{ owner: "john", key: "q3-cohorts", version: "2" }]);
     expect(s.stub.core.store.board().name).toBe("Q3 cohorts, first draft");
-    expect(s.control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
-    expect(s.control("status")).toMatchObject({ text: "3 days ago" });
+    expect(s.control("status")).toMatchObject({ text: "3 days ago", tooltip: "john/q3-cohorts · Saved at 09:24 on Nov 03, 2026" });
     expect(history(s)).toEqual(["1 hour ago", "3 days ago (Current)"]);
     expect(s.url()).toBe("https://example.com/app/?id=q3-cohorts&user=john&version=2&view=main");
   });
@@ -183,7 +181,7 @@ describe("a URL that names a record", () => {
 
     expect(s.reads).toEqual([{ owner: "jane", key: "sales-review" }]);
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.control("workflows")).toMatchObject({ label: "jane/sales-review" });
+    expect(s.control("status")).toMatchObject({ tooltip: "jane/sales-review · Saved at 09:19" });
     expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The user could not be read." }]);
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&user=jane");
   });
@@ -222,7 +220,6 @@ describe("a record that does not load", () => {
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(errors).toHaveLength(1);
     expect(notices(s)).toEqual([{ kind: "core", code: "board_open_failed", message: `${FAILED}${why}` }]);
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.url()).toBe(`https://example.com/app/${query}`);
     expect(s.replaced).toEqual([]);
@@ -255,7 +252,6 @@ describe("a record that does not load", () => {
         message: expect.stringMatching(/^The board that the storage plugin "record_storage_plugin of blockr\.storage" named did not open, so core opens the board that R sent: .+/) as unknown,
       },
     ]);
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.url()).toBe("https://example.com/app/?id=sales-review");
     expect(s.replaced).toEqual([]);
@@ -345,7 +341,7 @@ describe("a URL that names no record", () => {
     await s.settle();
 
     expect(s.reads).toEqual([]);
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
+    expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.url()).toBe("https://example.com/app/?view=main");
     expect(s.replaced).toEqual([]);
   });
@@ -368,7 +364,8 @@ describe("the load lock", () => {
 
     expect(s.reads).toEqual([]);
     expect(s.stub.core.store.board().name).toBe("Iris review");
-    expect(s.control("workflows")).toEqual({ kind: "status", id: "workflows", text: "Untitled workflow" });
+    expect(s.has("workflows")).toBe(false);
+    expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save…" });
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main");
   });

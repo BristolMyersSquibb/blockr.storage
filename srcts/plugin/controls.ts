@@ -90,29 +90,33 @@ export interface Actions {
 const RECORDS = 10;
 const VERSIONS = 3;
 
-// The storage controls, in the order in which a frontend draws them.
+// The storage controls, in the order in which a frontend draws them. Under the
+// load lock, they leave out the workflows menu, since all but its last row open
+// a board, and that row leaves the app's opening board.
 export function controlsOf(view: View, actions: Actions): StorageControl[] {
+  const menu = view.lock ? [] : [workflows(view, actions)];
   const avatar = avatarOf(view);
-  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...(avatar === undefined ? [] : [avatar])];
+  return [...menu, saveStatus(view), saveMenu(view, actions), ...(avatar === undefined ? [] : [avatar])];
 }
 
-// The workflows menu, named after the open record, or "Untitled workflow"
-// where no record holds the board. It holds the ten records of the latest
-// saves, each of which opens its record in place, then "New workflow" and "New
-// in a new tab". Until the listing comes, and where it fails, it holds those
-// two rows alone. Under the load lock, a status with the same text takes its
-// place, since all but its last row open a board, and that row leaves the
-// app's opening board.
+// The workflows menu, labeled "Open", since each of its rows opens something.
+// It holds the ten records of the latest saves other than the open one, each
+// of which opens its record in place, then "New workflow" and "New in a new
+// tab". A record's row says the name of the board in the record's latest
+// version. Two records may hold boards of the same name, so the row's tooltip
+// gives the record's key, with how long ago the record was saved. Until the
+// listing comes, and if it fails, the menu holds "New workflow" and "New in a
+// new tab" alone. The save status names the open record.
 function workflows(view: View, actions: Actions): StorageControl {
-  const label = view.open === undefined ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
-  if (view.lock) return { kind: "status", id: "workflows", text: label };
+  const { open } = view;
   const opens = view.busy !== undefined;
-  const records = (view.records ?? []).slice(0, RECORDS).map(
+  const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
+  const records = others.slice(0, RECORDS).map(
     (record, i): StorageControl => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: recordLabel(record, view.user?.owner),
-      ...tooltip(savedAgo(record.saved, view.now)),
+      label: record.name,
+      tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key),
     }),
@@ -120,7 +124,7 @@ function workflows(view: View, actions: Actions): StorageControl {
   return {
     kind: "menu",
     id: "workflows",
-    label,
+    label: "Open",
     items: [
       ...records,
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
@@ -129,15 +133,26 @@ function workflows(view: View, actions: Actions): StorageControl {
   };
 }
 
+// The tooltip that names a record by its label, then says when the record was
+// saved, as "jane/q3-cohorts · Saved 2 days ago". It is the label alone if
+// `saved` is undefined, as it is if the record's time is no time.
+function recordTooltip(record: { readonly owner: Owner; readonly key: Key }, saved: string | undefined, view: View): string {
+  const label = recordLabel(record, view.user?.owner);
+  return saved === undefined ? label : `${label} · ${saved}`;
+}
+
 // The save status: "Read-only" if the backend saves nothing, "Saving…" while
 // a save runs, "Not saved" if no record holds the board, and otherwise how
-// long ago the open version was saved, with the time of the save as its
-// tooltip.
+// long ago the open version was saved. Its tooltip then names the open record,
+// as the rows of the workflows menu name theirs, and gives the time of the
+// save, as "sales-review · Saved at 14:32", so that the user sees which record
+// Save adds a version to.
 function saveStatus(view: View): StorageControl {
+  const { open } = view;
   if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
-  if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
-  return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
+  if (open === undefined) return { kind: "status", id: "status", text: "Not saved" };
+  return { kind: "status", id: "status", text: ago(open.saved, view.now), tooltip: recordTooltip(open, savedAt(open.saved, view.now), view) };
 }
 
 // The Save menu: "Save…" alone if no record holds the board, and otherwise
