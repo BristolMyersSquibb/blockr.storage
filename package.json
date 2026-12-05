@@ -31,6 +31,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",
     "jiti": "^2.7.0",
     "linkinator": "^8.1.0",

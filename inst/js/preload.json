@@ -2,9 +2,9 @@
   "record-storage.js": [
     "@blockr/core/util",
     "react",
+    "@blockr/ui",
     "react-dom",
     "react-dom/client",
-    "@blockr/ui",
     "react/jsx-runtime"
   ]
 }

@@ -23,9 +23,13 @@
 #' rows that it passes to [blockr.core::serve()] in `plugins`, as in
 #' `subset(available_plugins(), package != "blockr.storage")`.
 #' The module gives the plugin's storage controls, which every frontend draws:
-#' the workflows menu, which opens records and starts a new board, the save
-#' status, the Save menu and, for a user who signed in to the backend, an
-#' avatar.
+#' the workflows menu, which opens records and starts a new board, the drafts
+#' button, the save status, the Save menu and, for a user who signed in to the
+#' backend, an avatar.
+#' The drafts button shows when the browser holds drafts of unsaved work from
+#' an earlier session, and lets the user restore or discard them.
+#' The plugin writes those drafts to the browser's own storage, so drafts need
+#' no backend.
 #'
 #' The plugin reaches every backend through the storage API, whose description
 #' ships with the package as `storage-api.json`.
@@ -89,6 +93,25 @@
 #'
 #' Where `pins_backend` is unset, R creates the folder of
 #' [pins::board_local()] once an operation needs it.
+#'
+#' The plugin reads two more blockr options in the browser, through
+#' blockr.core's client, so that drafts work even if the request `backend`
+#' fails.
+#' R neither reads nor checks them:
+#'
+#' * The blockr option `storage_drafts` says when the plugin checks the board
+#'   for unsaved work after a change, and writes a draft if it finds some:
+#'   * Its default, `TRUE`, checks 5 seconds after the first change.
+#'   * A number checks that many seconds after the first change, and `0`
+#'     after every step.
+#'   * The value `FALSE` writes no drafts, and leaves out the drafts button.
+#' * The blockr option `storage_draft_ttl` is the number of days that a draft
+#'   lasts, 7 by default.
+#'   When the first board of a page opens, the plugin deletes the drafts of
+#'   the app that were last written longer ago.
+#'
+#' If one of the two has a value that the plugin does not take, the plugin
+#' raises an error notification that names the value, and writes no drafts.
 #'
 #' @section The folder backend:
 #' Every visitor of the app shares the folder.
