@@ -343,6 +343,44 @@ describe("the sharing settings", () => {
     expect(noShares()).toBe("Only you can edit it.");
   });
 
+  test("run one change at a time, and keep the controls focusable while a change runs, though they take no input", async () => {
+    const record = salesReview("acl", [JOHN, ANALYSTS]);
+    let allow: () => void = () => undefined;
+    const { calls } = await opened(record, ALL, {
+      setAccess: ({ access: set }) =>
+        new Promise((resolve) => {
+          allow = () => {
+            record.access = set;
+            resolve({});
+          };
+        }),
+    });
+
+    await pick("Public");
+
+    const controls = [...openDialog().querySelectorAll<HTMLInputElement | HTMLButtonElement>('[role="radiogroup"] input, [role="grid"] button'), search()];
+    expect(controls.length).toBe(9);
+    expect(controls.filter((control) => control.disabled)).toEqual([]);
+
+    await pointerPress(button("Remove Analysts"));
+    await picked(canDo("Analysts"), step, "Can edit");
+    await pick("Private");
+    const field = await typed("ma");
+    await pointerPress(optionFromLabel(field, "Mary Major"));
+    await settle();
+
+    expect(calls).toEqual(["access", "setAccess", "findUsers", "findGroups"]);
+
+    await step(() => {
+      allow();
+    });
+    await settle();
+
+    expect(calls).toEqual(["access", "setAccess", "findUsers", "findGroups", "access"]);
+    expect(record).toMatchObject({ access: "all", shares: [JOHN, ANALYSTS] });
+    expect(access()).toBe("Public");
+  });
+
   test("find the users and the groups whose name starts with what the user types, once the user pauses", async () => {
     const { calls } = await opened(salesReview("acl", [ANALYSTS]));
 

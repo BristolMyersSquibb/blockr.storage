@@ -357,6 +357,7 @@ When the user removes the last share under Restricted, the settings keep Restric
 
 The settings read the access through `access` when they open, and show "Loading…" until it comes.
 They run one change at a time, and read the access again after each change, whether the change worked or not.
+While a change runs, their controls take no input, but they keep the focus rather than grey out, since a disabled control loses the focus to the page.
 So they show what the backend holds.
 If a change or a search fails, the settings show the failure's message, and raise no notification.
 If the read after a change fails, they show why in place of the access, the shares and the search, rather than the access as it was before the change.

@@ -37,7 +37,9 @@
 // After each change, the dialog reads the record's access again, so that it
 // shows what the backend holds. Where a change fails, it shows the failure's
 // message, and where the read fails, it shows why in place of the access and
-// the shares. It runs one change at a time.
+// the shares. It runs one change at a time. While a change runs, the controls
+// take no input, but they keep the focus rather than grey out, since a control
+// that greys out loses the focus to the page.
 // It closes as the user closes it, and as the next board opens. A change that
 // fails after it closed goes to the plugin, which raises a notification.
 
@@ -208,7 +210,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
           </Heading>
           {capabilities.visibility && held === undefined && pending ? <Text elementType="p">Loading…</Text> : null}
           {capabilities.visibility && shown !== undefined ? (
-            <RadioGroup label="Who can open it" value={shown} isDisabled={pending} onChange={pick}>
+            <RadioGroup label="Who can open it" value={shown} isReadOnly={pending} onChange={pick}>
               {choices.map(({ choice, label, description }) => (
                 <Radio key={choice} value={choice} description={description}>
                   {label}
@@ -226,7 +228,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
                   so that the arrow keys open the list of a select. The shares
                   are the list's children rather than its items, since React
                   Aria keeps what it drew for an item until the item changes,
-                  and a share's controls grey out while a change runs. */}
+                  and a share's controls take no input while a change runs. */}
               <GridList
                 aria-labelledby={sharesTitle}
                 keyboardNavigationBehavior="tab"
@@ -242,10 +244,9 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
                       <Select
                         aria-label={`What ${share.name} can do`}
                         value={share.writable ? "edit" : "view"}
-                        isDisabled={pending}
                         onChange={(picked) => {
                           const writable = picked === "edit";
-                          if (picked === null || writable === share.writable) return;
+                          if (pending || picked === null || writable === share.writable) return;
                           change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
                         }}
                       >
@@ -256,7 +257,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
                     <Button
                       variant="secondary"
                       aria-label={`Remove ${share.name}`}
-                      isDisabled={pending}
+                      isPending={pending}
                       onPress={() => {
                         if (shown === "restricted") setRestricting(true);
                         change(() => client.unshare({ owner, key, principal: share.principal }));
@@ -274,13 +275,12 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
               label={searchLabel(capabilities, opensToEveryone)}
               placeholder="Type a name"
               items={rows}
-              disabledKeys={rows.filter((row) => row.listed).map((row) => row.principal)}
+              disabledKeys={rows.filter((row) => pending || row.listed).map((row) => row.principal)}
               inputValue={search.query}
               onInputChange={search.type}
               value={null}
               onChange={add}
               outdated={search.searching}
-              isDisabled={pending}
               isInvalid={search.failure !== undefined}
               errorMessage={search.failure}
               allowsEmptyCollection

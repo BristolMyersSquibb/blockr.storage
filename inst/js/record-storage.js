@@ -369,7 +369,7 @@ function SharingSettings({ sharing, onClose }) {
           key
         ] }),
         capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx2(Text2, { elementType: "p", children: "Loading\u2026" }) : null,
-        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx2(RadioGroup, { label: "Who can open it", value: shown, isDisabled: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx2(Radio, { value: choice, description, children: label }, choice)) }) : null,
+        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx2(RadioGroup, { label: "Who can open it", value: shown, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx2(Radio, { value: choice, description, children: label }, choice)) }) : null,
         showsShares ? /* @__PURE__ */ jsxs2("div", { style: SECTION, children: [
           /* @__PURE__ */ jsx2("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
           /* @__PURE__ */ jsx2(
@@ -388,10 +388,9 @@ function SharingSettings({ sharing, onClose }) {
                   {
                     "aria-label": `What ${share.name} can do`,
                     value: share.writable ? "edit" : "view",
-                    isDisabled: pending,
                     onChange: (picked) => {
                       const writable = picked === "edit";
-                      if (picked === null || writable === share.writable) return;
+                      if (pending || picked === null || writable === share.writable) return;
                       change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
                     },
                     children: [
@@ -405,7 +404,7 @@ function SharingSettings({ sharing, onClose }) {
                   {
                     variant: "secondary",
                     "aria-label": `Remove ${share.name}`,
-                    isDisabled: pending,
+                    isPending: pending,
                     onPress: () => {
                       if (shown === "restricted") setRestricting(true);
                       change(() => client.unshare({ owner, key, principal: share.principal }));
@@ -423,13 +422,12 @@ function SharingSettings({ sharing, onClose }) {
             label: searchLabel(capabilities, opensToEveryone),
             placeholder: "Type a name",
             items: rows,
-            disabledKeys: rows.filter((row) => row.listed).map((row) => row.principal),
+            disabledKeys: rows.filter((row) => pending || row.listed).map((row) => row.principal),
             inputValue: search.query,
             onInputChange: search.type,
             value: null,
             onChange: add,
             outdated: search.searching,
-            isDisabled: pending,
             isInvalid: search.failure !== void 0,
             errorMessage: search.failure,
             allowsEmptyCollection: true,
