@@ -158,7 +158,8 @@ var STATUS = {
   forbidden: 403,
   unauthorized: 401,
   unsupported: 501,
-  invalid: 400
+  invalid: 400,
+  failed: 500
 };
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -226,12 +227,13 @@ function serviceSender(url) {
     }
     throw new StorageError(
       "failed",
-      code === void 0 ? `The storage service replied to ${operation} with the status ${String(response.status)}.` : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`
+      code === void 0 || code === "failed" ? `The storage service replied to ${operation} with the status ${String(response.status)}.` : `The storage service replied to ${operation} with the status ${String(response.status)}, but with no failure of the code ${code}.`
     );
   };
 }
 
 // srcts/client/client.ts
+var API_VERSION = 1;
 function createStorageClient(backend) {
   const send = sender(backend);
   async function call(url, args) {
@@ -243,8 +245,8 @@ function createStorageClient(backend) {
     if (board !== void 0 && typeof board !== "string") {
       throw new TypeError(`The board of ${operation} is the text of a JSON board, as core.store.save() writes it.`);
     }
-    const given = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
-    return boardText(operation, await send(operation, given, board));
+    const given2 = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
+    return boardText(operation, await send(operation, given2, board));
   }
   return {
     capabilities: () => call("/capabilities", {}),
@@ -319,6 +321,9 @@ function initials(name) {
   const [first, second] = words;
   const letters = first !== void 0 && second !== void 0 ? [firstLetter(first), firstLetter(second)] : Array.from(name).slice(0, 2);
   return letters.join("").toUpperCase();
+}
+function otherApi(api2) {
+  return `The storage service speaks version ${String(api2)} of the storage API, but this app speaks version ${String(API_VERSION)}.`;
 }
 function firstLetter(word) {
   return Array.from(word)[0] ?? "";
@@ -890,12 +895,13 @@ function workflows(view, actions) {
   };
 }
 function saveStatus(view) {
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
   if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
 function saveMenu(view, actions) {
-  const blocked = !view.ready || view.busy !== void 0;
+  const blocked = !view.ready || !view.saving || view.busy !== void 0;
   const { open } = view;
   if (open === void 0) {
     return {
@@ -946,18 +952,35 @@ function tooltip(text) {
 }
 
 // srcts/plugin/url.ts
-var RECORD_PARAMS = ["id", "user", "version"];
-function withoutRecord(href) {
+var RECORD_PARAMS = [
+  ["id", "key"],
+  ["user", "owner"],
+  ["version", "version"]
+];
+function namedRecord(href) {
+  const params = new URL(href).searchParams;
+  const key = given(params.get("id"));
+  if (key === void 0) return void 0;
+  const owner = given(params.get("user"));
+  const version = given(params.get("version"));
+  return { key, ...owner === void 0 ? {} : { owner }, ...version === void 0 ? {} : { version } };
+}
+function withRecord(href, record) {
   const url = new URL(href);
-  for (const name of RECORD_PARAMS) url.searchParams.delete(name);
+  const wanted = (member) => record?.[member];
+  if (RECORD_PARAMS.every(([name, member]) => given(url.searchParams.get(name)) === wanted(member))) return href;
+  for (const [name, member] of RECORD_PARAMS) {
+    const value = wanted(member);
+    if (value === void 0) url.searchParams.delete(name);
+    else url.searchParams.set(name, value);
+  }
   return url.href;
 }
-function withRecord(href, record, user, version) {
-  const url = new URL(withoutRecord(href));
-  url.searchParams.set("id", record.key);
-  if (record.owner !== user) url.searchParams.set("user", record.owner);
-  if (version !== void 0) url.searchParams.set("version", version);
-  return url.href;
+function withoutRecord(href) {
+  return withRecord(href, void 0);
+}
+function given(value) {
+  return value === null || value === "" ? void 0 : value;
 }
 
 // srcts/plugin/plugin.ts
@@ -978,6 +1001,8 @@ function recordStorage(options = {}) {
   let client;
   let capabilities;
   let user;
+  let reached = false;
+  let reaching;
   let records;
   let listings = 0;
   let listing = false;
@@ -985,6 +1010,7 @@ function recordStorage(options = {}) {
   let versionings = 0;
   let listingVersions = false;
   let open;
+  let picked = false;
   let last;
   let busy;
   let choosing = false;
@@ -1037,28 +1063,31 @@ function recordStorage(options = {}) {
       return;
     }
     emit();
-    const made = client;
-    made.capabilities().then(
-      (reply2) => {
-        capabilities = reply2;
-        notice("capabilities");
-        emit();
-      },
-      (error) => {
-        notice("capabilities", failure2(error));
+    reaching = reach(client);
+  }
+  function reach(made) {
+    return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
+        return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
-    );
-    made.user().then(
-      (reply2) => {
-        user = reply2;
-        notice("user");
-        emit();
-      },
-      (error) => {
-        notice("user", failure2(error));
+      if (who.status === "rejected" && unauthorized(who.reason)) {
+        return refuse("user", failure2(who.reason));
       }
-    );
-    listRecords(made);
+      reached = true;
+      capabilities = capable.status === "fulfilled" ? capable.value : void 0;
+      notice("capabilities", ...capable.status === "rejected" ? [failure2(capable.reason)] : []);
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", ...who.status === "rejected" ? [failure2(who.reason)] : []);
+      emit();
+      listRecords(made);
+      return void 0;
+    });
+  }
+  function refuse(doing, why) {
+    client = void 0;
+    asked = void 0;
+    notice(doing, why);
+    return why;
   }
   function listRecords(made) {
     const call = ++listings;
@@ -1103,23 +1132,40 @@ function recordStorage(options = {}) {
       }
     );
   }
-  function hold(record, board, text) {
+  function hold(record, board, text, chosen = false) {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = void 0;
       versionings += 1;
       listingVersions = false;
     }
     open = record;
+    picked = chosen;
     last = { board, text };
+    follow();
   }
   function drop() {
-    if (open === void 0) return;
+    const held2 = open !== void 0;
     open = void 0;
+    picked = false;
     last = void 0;
     versions = void 0;
     versionings += 1;
     listingVersions = false;
-    emit();
+    follow();
+    if (held2) emit();
+  }
+  function follow() {
+    if (core === void 0 || core.lock.load) return;
+    const win = page();
+    const href = withRecord(win.location.href, open === void 0 ? void 0 : asNamed(open, picked ? open.version : void 0));
+    if (href !== win.location.href) win.history.replaceState(win.history.state, "", href);
+  }
+  function asNamed(record, version) {
+    return {
+      key: record.key,
+      ...record.owner === user?.owner ? {} : { owner: record.owner },
+      ...version === void 0 ? {} : { version }
+    };
   }
   function writable(record) {
     return records?.find((listed) => listed.owner === record.owner && listed.key === record.key)?.writable !== false;
@@ -1131,7 +1177,7 @@ function recordStorage(options = {}) {
     const at = core;
     const made = client;
     const record = open;
-    if (at === void 0 || made === void 0 || busy !== void 0 || choosing) return;
+    if (at === void 0 || made === void 0 || !reached || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     if (record === void 0) {
       await chooseFor(made, at.store.board().name);
@@ -1183,7 +1229,7 @@ function recordStorage(options = {}) {
   async function saveAs() {
     const made = client;
     const record = open;
-    if (made === void 0 || record === void 0 || busy !== void 0 || choosing) return;
+    if (made === void 0 || record === void 0 || capabilities?.saving === false || busy !== void 0 || choosing) return;
     notice("save");
     await chooseFor(made, `${record.key}-copy`);
   }
@@ -1252,7 +1298,7 @@ function recordStorage(options = {}) {
       }
       if (!await openBoard(at, reply.board)) return;
       const opened = current();
-      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save());
+      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save(), version !== void 0);
       listVersions();
     } finally {
       busy = void 0;
@@ -1299,6 +1345,25 @@ function recordStorage(options = {}) {
     } catch (error) {
       notice("download", failure2(error));
     }
+  }
+  async function loadNamed(named) {
+    await asked;
+    const refused = await reaching;
+    const made = client;
+    if (made === void 0) throw new Error(refused?.message ?? "The plugin reaches no backend.");
+    const owner = named.owner ?? user?.owner;
+    if (owner === void 0) throw new Error("The backend did not say who the user is.");
+    const reply = await made.readVersion({ owner, key: named.key, ...named.version === void 0 ? {} : { version: named.version } });
+    const record = { owner, key: named.key, version: reply.version, saved: reply.saved };
+    return {
+      text: reply.board,
+      loaded(opened) {
+        if (!opened) return;
+        open = record;
+        picked = named.version !== void 0;
+        emit();
+      }
+    };
   }
   function current() {
     if (core === void 0) throw new Error("No board is open.");
@@ -1446,7 +1511,7 @@ function recordStorage(options = {}) {
     load: (record, version) => {
       void openRecord(record.owner, record.key, version);
     },
-    link: (record, version) => withRecord(page().location.href, record, user?.owner, version),
+    link: (record, version) => withRecord(page().location.href, asNamed(record, version)),
     downloadRecords,
     downloadVersion,
     deleteRecords,
@@ -1474,7 +1539,7 @@ function recordStorage(options = {}) {
       controls: ({ core: at }) => controlsOf(
         {
           lock: at.lock.load,
-          ready: client !== void 0,
+          ready: reached,
           busy,
           user,
           signedIn: backend?.backend === "service" || backend?.backend === "connect",
@@ -1482,6 +1547,7 @@ function recordStorage(options = {}) {
           open,
           versions,
           versioning: capabilities?.versioning !== false,
+          saving: capabilities?.saving !== false,
           now: now()
         },
         actions
@@ -1491,7 +1557,8 @@ function recordStorage(options = {}) {
         core = at;
         plugin = id;
         ask(at, id, boards + 1);
-        return Promise.resolve(void 0);
+        const named = namedRecord(page().location.href);
+        return named === void 0 ? Promise.resolve(void 0) : loadNamed(named);
       }
     },
     start({ core: at, plugin: id, signal: aborts }) {
@@ -1499,7 +1566,14 @@ function recordStorage(options = {}) {
       plugin = id;
       signal = aborts;
       boards += 1;
-      if (!opening) drop();
+      if (boards === 1) {
+        if (open !== void 0) {
+          hold(open, at.store.board(), at.store.save(), picked);
+          listVersions();
+        }
+      } else if (!opening) {
+        drop();
+      }
       ask(at, id, boards);
       return void 0;
     }
@@ -1512,6 +1586,9 @@ function failure2(error, said) {
     code: error instanceof StorageError ? error.code : "failed",
     message: said === void 0 ? message : `${said} ${message}`
   };
+}
+function unauthorized(error) {
+  return error instanceof StorageError && error.code === "unauthorized";
 }
 
 // srcts/modules/record-storage/index.ts

@@ -169,24 +169,29 @@ folder_record_versions <- function(board, owner, key) {
 
 # The version of the record, or its latest where `version` is `NULL`, with the
 # board that it holds.
-# R writes the JSON of the reply around the text of the board as it stored it,
-# without reading the board.
+# An earlier version that lacks the record tag holds no record, as one that
+# today's blockr.session saved before a deployment converted the record by
+# adding a version, so R refuses it with `not_found`.
 folder_read_version <- function(board, owner, key, version) {
 
   versions <- find_record(board, owner, key)
   version <- coal(version, versions$version[1L])
   i <- version_index(versions, version, owner, key)
 
+  if (i > 1L && !holds_record(board, key, version)) {
+    storage_fail(
+      "not_found",
+      "The version ", version, " of the pin ", key,
+      " holds no workflow that blockr.storage can open."
+    )
+  }
+
   path <- pins::pin_download(board, key, version)
 
-  head <- json_text(
-    list(version = version, saved = time_text(versions$created[i]))
-  )
-
-  c(
-    charToRaw(sub("\\}$", ",\"board\":", head)),
-    readBin(path, "raw", file.size(path)),
-    charToRaw("}")
+  version_reply(
+    version,
+    time_text(versions$created[i]),
+    readBin(path, "raw", file.size(path))
   )
 }
 

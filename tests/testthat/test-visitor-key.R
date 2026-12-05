@@ -243,9 +243,10 @@ test_that("backend fails where Connect refuses to list the integrations", {
 
   err <- expect_error(
     send_backend(plugin_requests(new_record_storage_plugin()), session),
-    class = "storage_connect_failed"
+    class = "storage_failure"
   )
 
+  expect_identical(err$code, "failed")
   expect_match(
     conditionMessage(err),
     paste0("the status 401: ", refused$body$error),

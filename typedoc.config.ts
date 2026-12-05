@@ -21,9 +21,9 @@ const reference: Reference = {
           title: "Storage client",
           description:
             "The client of the storage API, which the plugin makes from R's reply to its request `backend`, " +
-            "and the error with which its methods reject.",
+            "the version of the storage API that it speaks, and the error with which its methods reject.",
           members: {
-            Client: ["createStorageClient", "StorageClient", "Backend"],
+            Client: ["createStorageClient", "StorageClient", "Backend", "API_VERSION"],
             Failures: ["StorageError", "Code"],
           },
         },

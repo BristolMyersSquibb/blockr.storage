@@ -8,8 +8,8 @@
 # each R process, and keeps it in that process, under the token.
 # No reply carries the key, so the browser never holds it.
 # R makes each call of the exchange on the content's own key,
-# `CONNECT_API_KEY`, at the address that `CONNECT_SERVER` gives, which may be
-# one that only R reaches.
+# `CONNECT_API_KEY`, at the address that `CONNECT_SERVER` gives (see
+# connect-api.R).
 # It never falls back to that key for a visitor without one of their own,
 # since every visitor would then save under the publisher's account, and list,
 # open and overwrite the records of all the others.
@@ -28,10 +28,11 @@ visitor_keys <- new.env(parent = emptyenv())
 # 2. It fails where Shiny's session names no user.
 # 3. It exchanges the visitor's session token for a key, unless the process
 #    keeps one under that token already, and replies with the URL of R's
-#    endpoint, which serves no operation on Connect yet.
+#    endpoint, which serves the operations of the Connect backend on that key,
+#    with the Connect tag `tag` (see connect-backend.R).
 # The option asks for Connect's pins on the visitor's own key, so the request
 # fails where R cannot get that key, rather than serving no backend.
-connect_backend <- function() {
+connect_backend <- function(tag = NULL) {
 
   session <- request_session()
   integrations <- app_integrations()
@@ -57,7 +58,9 @@ connect_backend <- function() {
 
   visitor_key(session, exchange_audience(integrations))
 
-  list(backend = "connect", url = register_endpoint(list()))
+  operations <- connect_operations(session, tag)
+
+  list(backend = "connect", url = register_endpoint(operations))
 }
 
 # The visitor's key: the one that the process keeps under the session's token,
@@ -134,10 +137,10 @@ app_integrations <- function() {
   resp <- httr2::req_perform(req)
 
   if (httr2::resp_status(resp) != 200L) {
-    blockr_abort(
+    storage_fail(
+      "failed",
       "Posit Connect refused to list the integrations of the app, and ",
-      "answered with {connect_failure(resp)}",
-      class = "storage_connect_failed"
+      "answered with ", connect_failure(resp)
     )
   }
 
@@ -179,57 +182,5 @@ session_token <- function(session) {
 
   if (is_text(token)) {
     token
-  }
-}
-
-# A request to Connect's API, at the path of `...` under `__api__`, on the
-# content's own key, at the address that `CONNECT_SERVER` gives.
-# R reads every response itself, so that a failure says what Connect answered.
-connect_request <- function(...) {
-
-  req <- httr2::request(connect_env("CONNECT_SERVER"))
-  req <- httr2::req_url_path_append(req, "__api__", ...)
-  req <- httr2::req_headers(
-    req,
-    Authorization = paste("Key", connect_env("CONNECT_API_KEY"))
-  )
-
-  httr2::req_error(req, is_error = function(resp) FALSE)
-}
-
-# The value of the environment variable `name`, which Posit Connect sets for
-# the content that it runs.
-connect_env <- function(name) {
-
-  value <- Sys.getenv(name)
-
-  if (!nzchar(value)) {
-    blockr_abort(
-      "R reads the environment variable {name}, which Posit Connect sets for ",
-      "the content that it runs, but finds it unset.",
-      class = "storage_connect_unset"
-    )
-  }
-
-  value
-}
-
-# What Connect answered, for a message: its status, and the error that it
-# gives where it gives one.
-connect_failure <- function(resp) {
-
-  status <- paste("the status", httr2::resp_status(resp))
-
-  error <- if (httr2::resp_has_body(resp)) {
-    tryCatch(
-      json_value(httr2::resp_body_raw(resp))[["error"]],
-      error = function(e) NULL
-    )
-  }
-
-  if (is_text(error)) {
-    paste0(status, ": ", error)
-  } else {
-    paste0(status, ".")
   }
 }

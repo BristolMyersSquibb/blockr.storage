@@ -10,6 +10,10 @@
 // cannot, such as the search. "All versions…" opens the dialog of versions,
 // which lists every version of the open record.
 //
+// If the backend saves nothing, both saves grey out, and the save status says
+// that the user may open workflows but not save them
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
+//
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
 
@@ -34,8 +38,9 @@ export interface OpenVersion {
 export interface View {
   // Whether the load lock is on.
   readonly lock: boolean;
-  // Whether the plugin has made the client of the storage API, which saving
-  // needs.
+  // Whether the backend has answered the plugin's questions as it starts, its
+  // capabilities and its user, and the plugin uses the backend. Saving needs
+  // both answers, since the capabilities say whether the backend saves records.
   readonly ready: boolean;
   // What the plugin does, where it saves or opens a board.
   readonly busy: "saving" | "opening" | undefined;
@@ -54,6 +59,9 @@ export interface View {
   // Whether the backend keeps versions, which it does unless its capabilities
   // say otherwise.
   readonly versioning: boolean;
+  // Whether the backend saves records, which it does unless its capabilities
+  // say otherwise.
+  readonly saving: boolean;
   // The time now.
   readonly now: Date;
 }
@@ -124,21 +132,24 @@ function workflows(view: View, actions: Actions): StorageControl {
   };
 }
 
-// The save status: "Saving…" while a save runs, "Not saved" where no record
-// holds the board, and otherwise how long ago the open version was saved, with
-// the time of the save as its tooltip.
+// The save status: "Read-only" if the backend saves nothing, "Saving…" while
+// a save runs, "Not saved" if no record holds the board, and otherwise how
+// long ago the open version was saved, with the time of the save as its
+// tooltip.
 function saveStatus(view: View): StorageControl {
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
   if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
 
-// The Save menu: "Save…" alone where no record holds the board, and otherwise
+// The Save menu: "Save…" alone if no record holds the board, and otherwise
 // Save, "Save as new workflow…", Download and the version history. Save and
 // "Save as new workflow…" grey out while the plugin saves or opens a board,
-// and before it has the client that saving needs.
+// until the backend has answered as the plugin starts, and if the backend
+// saves nothing.
 function saveMenu(view: View, actions: Actions): StorageControl {
-  const blocked = !view.ready || view.busy !== undefined;
+  const blocked = !view.ready || !view.saving || view.busy !== undefined;
   const { open } = view;
   if (open === undefined) {
     return {

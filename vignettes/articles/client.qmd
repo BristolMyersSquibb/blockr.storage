@@ -98,11 +98,15 @@ A method rejects with a `StorageError`, whose `code` is the code of the backend'
 Its `message` is the failure's message, which is for the user to read.
 A failure of the code `unauthorized` may carry the URL of the service's sign-in, in `signIn`.
 
-The code `failed` stands for a failure that the backend did not report:
+A backend fails with the code `failed` if no other code names why the operation failed.
+On Connect, R fails with `failed` and Connect's message for a failure of Connect that no other code stands for ([The Connect backend](#the-connect-backend)).
+
+The client gives the code `failed`, with a message of its own, to a failure that the backend did not report:
 
 - A backend that could not be reached.
 - A backend that replied with a status of no code, or with no JSON of the API, such as a failure of another code than its status gives.
-  R replies with the status 500 to an operation that fails for a fault of its own, such as a folder that it cannot write.
+  R replies with the status 500 and the error's text, rather than a failure, to an operation that fails for a fault of its own, such as a folder that it cannot write.
+  The text of an error of R may name internal paths, so the client does not show it.
 
 A reply of the status 401 that holds no failure of the API rejects with `unauthorized` instead.
 Such a 401 still says that nobody is signed in.
@@ -159,13 +163,68 @@ The key holds the lesser of the visitor's role and the role that the integration
 R never falls back to the app's own key, on which every visitor would save under the publisher's account.
 Where Connect gives no key, the request fails with Connect's status and error.
 Since `pins_backend` asks for the visitor's key, each failure names what is missing, and R never answers that there is no backend.
-The endpoint serves no operation on Connect yet.
 
 The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
 A run of the tests records them where the environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it.
 Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
 For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds.
 One of the template `anthropic` with a made-up key will do, since the run never uses it.
+
+### The Connect backend
+
+Once R holds the visitor's key, its endpoint serves each operation of the storage API through Connect's API, on that key.
+So a visitor reaches only the records that their own key reaches.
+The function `connect_operations()` in [`R/connect-backend.R`][connect-backend] makes the operations, and `connect_perform()` in [`R/connect-api.R`][connect-api-r] makes each call to Connect.
+The [R reference](../reference/new_record_storage_plugin.html) says what a visitor sees on Connect: records as pins, keys, failures, capabilities, shares and the Connect tag.
+
+A record is a pin, a content item of the category `pin` that the record's key names, and each version of the record is a bundle of that content item.
+Each operation on a record first finds its content item through `GET /v1/content?name=<key>&include=owner`, as the pin of that name that the record's owner owns.
+Then R makes these calls, at paths under `/__api__` but for the files of a version:
+
+| Operation | What R calls |
+|---|---|
+| `capabilities` | None. R gives every capability, and Connect refuses an operation that the visitor's key may not make |
+| `user` | `GET /v1/user` |
+| `list_records` | `GET /v1/content?include=owner`, or `GET /v1/search/content?q=tag:"<tag>"&include=owner` page by page if the Connect tag is set. R keeps the pins whose `app_role` is not `none` |
+| `record_versions` | `GET /v1/content/{guid}/bundles`, page by page |
+| `read_version` | The version's `data.txt`, then the file that it names, from the path `/content/{guid}/_rev<version>/` |
+| `suggest_key` | `GET /v1/user`, then `GET /v1/content?name=<key>&include=owner` for each key that R tries, until the visitor owns no content item of that name |
+| `create_record` | `GET /v1/user` for the visitor's username, `POST /v1/content`, then `GET /v1/tags` and `POST /v1/content/{guid}/tags` if the Connect tag is set. Then R uploads and deploys the first version as `add_version` does. If a call after `POST /v1/content` fails, `DELETE /v1/content/{guid}` frees the key again |
+| `add_version` | `POST /v1/content/{guid}/bundles` with the version's bundle, `POST /v1/content/{guid}/deploy`, then `GET /v1/tasks/{id}` until the deploy finishes. If the deploy fails, `DELETE /v1/content/{guid}/bundles/{id}` |
+| `delete_version` | `DELETE /v1/content/{guid}/bundles/{version}` |
+| `delete_record` | `DELETE /v1/content/{guid}` |
+| `access` | `GET /v1/content/{guid}/permissions`, then `GET /v1/users/{guid}` or `GET /v1/groups/{guid}` for the name of each share |
+| `set_access` | `PATCH /v1/content/{guid}` |
+| `share` | `GET /v1/content/{guid}/permissions`, then `PUT /v1/content/{guid}/permissions/{id}` on the principal's permission, or `POST /v1/content/{guid}/permissions` if the principal holds none |
+| `unshare` | `GET /v1/content/{guid}/permissions`, then `DELETE /v1/content/{guid}/permissions/{id}` |
+| `find_users` | `GET /v1/users?prefix=<query>`, page by page |
+| `find_groups` | `GET /v1/groups?prefix=<query>`, page by page |
+
+R writes the files of each version itself, with `write_bundle()` in [`R/connect-bundle.R`][connect-bundle], rather than through pins.
+A save through pins makes at least six calls to Connect, and a read through pins makes at least six.
+R makes at least four for a save, and three for a read.
+The files follow pins' own format, so `pins::pin_download()` reads every record that R saved.
+
+The function `connect_fail()` maps Connect's failures to the codes of the storage API, for the calls to Connect's API and for the reads of a version's files alike:
+
+- A 404 gives `not_found`, a 403 `forbidden`, and a 401 `unauthorized`.
+- A 409 with Connect's code 26 gives `key_taken`.
+- A 400 with Connect's code 5 gives `invalid_key`.
+- Any other failure gives `failed`, with a message that says what R asked of Connect and what Connect answered.
+
+R also fails with `failed` if Connect fails to deploy a version, or if Connect does not have the Connect tag that the blockr option `storage_tag` names ([Failures](#failures)).
+
+The tests of the operations, in [`test-connect-backend.R`][connect-backend-test], call them through R's endpoint, as the client does, against fixtures of the calls that R makes to Connect.
+A fixture holds the calls of one test in order: each call's method, URL and body, and Connect's reply.
+A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the visitor's.
+A run of the tests records the fixtures if `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key on it, as it records those of the exchange.
+That run calls Connect from the R that runs the tests, with `CONNECT_API_KEY_A` as the visitor's key.
+It creates the records that each test needs, and deletes them as the test ends.
+A fixture keeps only the test's own records and the account of that key.
+The run puts made-up values in place of the server's address and of the account's names, email and GUID.
+
+Some cases need what the run cannot make with a key of the Publisher role: a Connect tag, a group, a share with another user, a refusal with 403, and a deploy that fails.
+Their tests build Connect's replies from the description of Connect's API instead, with `built_call()` and `share_calls()` in [`helper-connect.R`][helper-connect].
 
 ## Record storage
 
@@ -180,22 +239,24 @@ So what has to outlive an opening lives in the module, which loads once per page
 - The backend, and the client of the storage API.
 - The backend's capabilities and user.
 - The listing, which `list_records` gives.
-- The open record, with its versions.
+- The open record, with its versions, and whether the user picked its version.
 - The board object and the board's text that the plugin opened or saved last.
 
 The function `recordStorage()` makes the class with that state, and the module calls it once.
 
 ### Starting
 
-1. The plugin's `storage.load()` sends the request `backend`, which core lets through before any board is open, and resolves at once.
-   Core then opens the board that R sent.
+1. The plugin's `storage.load()` sends the request `backend`, which core lets through before any board is open.
+   If the page's URL names no record, `storage.load()` resolves at once, and core opens the board that R sent.
+   If the URL names a record, `storage.load()` opens that record instead, as [The URL](#the-url) describes.
 2. Once R replies, the plugin makes the client of the storage API from the reply.
-3. The plugin asks the backend's `capabilities` and `user`, and lists the records.
+3. The plugin asks the backend's `capabilities` and `user`.
+4. Once both replies have come, the plugin lists the records.
    As each reply comes, the plugin calls back through `subscribe()`, and the frontend draws the controls again.
 
 Under the load lock, core calls no `storage.load()`, so the plugin sends `backend` as its `start` first runs.
 Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens.
-Until a client exists, Save is greyed out.
+Until the backend has answered `capabilities` and `user`, Save is greyed out, since the capabilities say whether the backend saves records.
 
 ### The controls
 
@@ -217,6 +278,9 @@ The plugin's `subscribe()` calls back each minute, so that the save status says 
 Under the load lock, the controls leave out what opens a board.
 A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history.
 So neither the dialog of records nor the dialog of versions opens under that lock.
+
+If the plugin does not use the backend, the workflows menu lists no records, and Save is greyed out ([A backend that the plugin does not use](#a-backend-that-the-plugin-does-not-use)).
+If the backend saves nothing, Save and "Save as new workflow…" are greyed out ([A backend that saves nothing](#a-backend-that-saves-nothing)).
 
 ### Saving
 
@@ -269,6 +333,55 @@ A board that opens without the plugin's call, as where another plugin calls `cor
 
 Download gives the open version as the backend stores it, in a file named after the key, as `sales-review.json`.
 
+### The URL
+
+The page's URL names the open record in three query parameters, as today's does: `id` holds its key, `user` its owner and `version` its version.
+A link made today names its record the same way.
+So it opens the record once a deployment has converted it.
+
+If the URL names a record as the page starts, `storage.load()` takes these steps:
+
+1. It waits for R's reply to the request `backend`, and for the backend's `capabilities` and `user`.
+2. It reads the record's version through `read_version`.
+   The owner comes from `user`, or else from the backend's `user`.
+   The version comes from `version`, or else it is the latest.
+3. It resolves with the board's text and a function `loaded()`.
+   Core opens that board in place of the board that R sent, before anything is drawn or evaluated.
+
+Once a board has opened, core calls `loaded()` with true if that board came from `storage.load()`, and with false otherwise.
+The plugin holds the record as open only if core passes true.
+Core calls `loaded()` before the frontend draws the board, so the controls show the record from their first draw.
+
+If a step fails, `storage.load()` rejects with the reason, and core opens the board that R sent.
+Core does the same if the store refuses the record's board, and then passes false to `loaded()`.
+In both cases, core tells the user why through a notification of the code `board_open_failed`.
+The plugin then holds no record open, so the next save asks for a key rather than adding the board that R sent to the record.
+The URL keeps naming the record, so that a reload tries it again.
+
+The first step fails if the plugin does not use the backend that R names ([A backend that the plugin does not use](#a-backend-that-the-plugin-does-not-use)).
+Then `storage.load()` rejects with the reason that the plugin gives the user.
+
+If the URL names no record, `storage.load()` resolves at once.
+The plugin reads no other parameter, such as today's `board_name`, `new` and `recover`, and leaves each of them in the URL.
+
+From then on, the plugin keeps the URL in step with the open record:
+
+| Event | The URL |
+|---|---|
+| A record opens, from the URL, a row of the workflows menu or the version history | Names the record |
+| A save adds a version to the open record | Names the record, without `version` |
+| A save creates a record, at a first save or through "Save as new workflow…" | Names the new record |
+| New, a save that finds the record deleted, or a board that opens without the plugin's call | Names no record |
+
+The URL names `user` only if another user owns the record.
+It names `version` only if the user picked the version, in the version history or in a link, and the next save drops it.
+The plugin replaces the URL in place, through `history.replaceState()`.
+So Back leaves the app rather than opening the record before, which could drop unsaved work.
+The plugin keeps every other parameter of the URL, such as the dock's `view`.
+
+Under the load lock, the page opens its opening board whatever the URL names.
+So the plugin leaves the URL as it is, and takes no record from it as open.
+
 ### The dialog of records
 
 "All workflows…" opens the dialog of records, a modal dialog of blockr.ui's components, with a search field, Upload, a table of the records, and Close.
@@ -281,15 +394,16 @@ So it knows no backend, and the plugin holds what the controls and the dialog sh
 - The search field filters the records by their key and their owner, ignoring case.
   The table shows ten rows, and ten more as it scrolls to its end.
   The backend neither searches nor pages.
-- Each row shows the record's key, with its owner before it where another user owns it, and how long ago it was saved.
+- Each row shows the record's key, with its owner before it if another user owns it, and how long ago it was saved.
   It has Load, which closes the dialog and opens the record in place, a link that opens the record in a new tab, Download and Delete.
 - A row expands to the record's versions, which the plugin asks `record_versions` for.
   Each version has the same four, but the open version has no Load and no Delete, and the latest version has no Delete, since `delete_version` refuses it.
-  Where the backend keeps no versions, as its capability `versioning` says, no row expands.
-- A row's checkbox selects its record, and the header's checkbox selects every record that the search leaves, the rows that the table does not show yet included.
+  If the backend keeps no versions, as its capability `versioning` says, no row expands.
+- A record's row has a checkbox that selects the record, and the header's checkbox selects every record that the search leaves, the rows that the table does not show yet included.
+  A version's row has no checkbox.
   The selection downloads the records that it holds, and deletes those of them that the user owns.
-- The link names the record's key in the URL's `id`, its owner in `user` where another user owns it, and a version in `version`.
-  It keeps every other query parameter, such as the dock's `view`.
+- The link opens the page's URL, which names the row's record as [The URL](#the-url) describes.
+  The link of a version's row names the version in `version` as well.
 
 Download gives the JSON board that a version stores.
 A record's latest version comes in a file named after its key, as `sales-review.json`, and a version in a file named after the key and the version, as `sales-review_v6.json`.
@@ -310,7 +424,7 @@ Upload takes one or several files, and stores each in turn as a new record:
 3. It asks `suggest_key` for a key from the file's name without `.json`, such as `sales-review-1` for `sales-review (1).json`.
    So an upload never adds a version to another record.
 4. It creates the record through `create_record`.
-   Where the backend refuses the key, as where another page took it in the meantime, it skips the file.
+   If the backend refuses the key, as when another page took it in the meantime, it skips the file.
 5. Once every file is done, the plugin lists the records again, and tells the user what it uploaded and why it skipped each file it skipped.
 
 If the backend's capability `saving` is false, the dialog leaves out Upload and Delete.
@@ -334,6 +448,30 @@ The dialog asks the plugin for all that it shows and does through the same `Reco
 
 If the backend's capability `saving` is false, the dialog leaves out Delete.
 
+### A backend that the plugin does not use
+
+The plugin does not use the backend that R's reply names in two cases:
+
+- The backend's `capabilities` give in `api` another version of the storage API than the one that the client speaks, `API_VERSION`.
+  An error of the code `api_mismatch` names both versions.
+- A service refuses `user` with `unauthorized` as the plugin starts.
+  An error with the service's code and message says so.
+
+Both are faults of the deployment: the service and the app are out of step, or the sign-in that guards the app does not reach the service.
+So the plugin does not save and open files in the backend's place, as core's own Save and Open do.
+It lists no records, and Save is greyed out, as if the request `backend` had failed.
+As the next board opens, the plugin sends the request again, and so tells the user again after core has withdrawn the error.
+
+R never replies that there is no backend.
+If R cannot reach Connect's pins with the visitor's key, the request `backend` fails instead ([The visitor's key](#the-visitors-key)).
+
+### A backend that saves nothing
+
+If the backend's capability `saving` is false, as on Connect for a visitor with the Viewer role, the controls list and open records as with a backend.
+Save and "Save as new workflow…" are greyed out, and the save status reads "Read-only".
+Its tooltip says that the user may open workflows here but not save them.
+The dialogs leave out Upload and Delete.
+
 ### Notifications
 
 The plugin raises its notifications through `core.notifications.notify()`, and the frontend shows them as toasts:
@@ -345,7 +483,8 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 | `deleted` | Message | "Deleted workflow" with the record, "Deleted version" with the version, or how many records a delete of the selection deleted. |
 | `uploaded` | Message | "Uploaded" with the file and its key, or how many files an upload stored. |
 | `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message, or a file that Upload skipped since the store refused it, with the store's message. |
-| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. Where a download, a delete or an upload in one of the dialogs fails, a sentence that names what failed comes first, as "The workflow sales-review was not deleted." |
+| `api_mismatch` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
+| The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. If a download, a delete or an upload in one of the dialogs fails, a sentence that names what failed comes first, as "The workflow sales-review was not deleted." |
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
@@ -365,14 +504,18 @@ A failure that the key chooser shows raises no notification.
 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, the dialogs, the labels, the zip file, core's `download()`, and `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `store.check()` and `notifications.notify()`.
+- **Calls:** the client of the storage API, the key chooser, the dialogs, the labels, the zip file, `CoreApi`, `download()` of `@blockr/core/util`, and the page's `location` and `history`.
+  It calls these members of `CoreApi`: `request()`, `store.board()`, `store.save()`, `store.open()`, `store.check()`, `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
   [`saving.test.ts`][saving-test] covers Save, the key chooser's part in it and "Save as new workflow…".
   [`opening.test.ts`][opening-test] covers opening, New and Download.
-  [`backend.test.ts`][backend-test] covers R's reply to `backend`, the URL of "New in a new tab" and the URLs of the dialog's links.
-  The tests of the dialogs cover what the plugin does for them.
+  [`without-backend.test.ts`][without-backend-test] covers a backend that the plugin does not use, in each case, and one that saves nothing.
+  [`loading.test.ts`][loading-test] covers `storage.load()`, for a URL that names a record, one that names none, and a record that does not load.
+  [`url.test.ts`][url-test] covers what a URL names, and how the plugin keeps the URL in step with the open record.
+  [`backend.test.ts`][backend-test] covers R's reply to `backend`.
+  The tests of the dialogs cover what the plugin does for them, the URLs of their links among it.
 
 ### The key chooser
 
@@ -401,7 +544,7 @@ A failure that the key chooser shows raises no notification.
 
 ### The labels
 
-- **Entry point:** [`srcts/labels/index.ts`][labels-index], which offers `ago()`, `savedAgo()`, `savedAt()`, `recordLabel()` and `initials()`.
+- **Entry point:** [`srcts/labels/index.ts`][labels-index], which offers `ago()`, `savedAgo()`, `savedAt()`, `recordLabel()`, `initials()` and `otherApi()`.
 - **Data:** none.
 - **Calls:** nothing beyond JavaScript's `Date`.
 - **Tests:** [`labels.test.ts`][labels-test] covers how long ago a version was saved, the time of a save, the label of a record and the initials of a user.
@@ -454,6 +597,9 @@ A failure that the key chooser shows raises no notification.
 [labels]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels
 [labels-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/index.ts
 [labels-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/labels.test.ts
+[without-backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts
+[loading-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/loading.test.ts
+[url-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts
 [backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts
 [chooser]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser
 [chooser-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/index.ts
@@ -480,3 +626,8 @@ A failure that the key chooser shows raises no notification.
 [openapi-config]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/openapi-ts.config.ts
 [fixtures]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect
 [connect-api]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api
+[connect-backend]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-backend.R
+[connect-api-r]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-api.R
+[connect-bundle]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/R/connect-bundle.R
+[connect-backend-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/test-connect-backend.R
+[helper-connect]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/helper-connect.R

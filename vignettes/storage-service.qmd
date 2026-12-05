@@ -104,7 +104,7 @@ shape <- function(schema) {
 
 # The codes that every operation, or every operation of a capability, fails
 # with, which the table of the operations leaves out.
-common <- c("invalid", "unauthorized", "unsupported")
+common <- c("invalid", "unauthorized", "unsupported", "failed")
 
 # The args of an operation: the members of its JSON body, or, for an
 # operation that carries a board, the args of its query and the board as the
@@ -264,12 +264,16 @@ Each code has a status of its own:
 codes_table()
 ```
 
-Every operation can fail with `invalid` and `unauthorized`.
+Every operation can fail with `invalid`, `unauthorized` and `failed`.
 An operation that a capability gives can also fail with `unsupported`.
 The table of the operations below gives the other failures of each.
 
+A service replies `failed` if no other code names why the operation failed, such as a database that does not answer.
+The user reads its message, as with every failure.
+So the message should not hold the text of the service's own errors, since that text may name internal paths or hosts.
+
 The client checks that a failure carries the code of its status.
-It takes any other status, and a reply that is no such JSON, for a failure of its own code, `failed`.
+It takes any other status, and a reply that is no such JSON, for a failure of the code `failed`, with a message of its own.
 So a failure whose code does not fit its status reaches the user as `failed`, without the service's message.
 A reply of the status 401 that holds no failure is the one exception.
 The client takes it for `unauthorized`, since such a 401 still says that nobody is signed in ([On Posit Connect](#on-posit-connect)).
@@ -361,6 +365,7 @@ In the reply of `list_records`, `writable` says whether the user may add version
 The user may add versions to each of their own records.
 They may also add versions to a record that is shared with them `writable`, directly or through a group.
 Where the user may not, `add_version` refuses with `forbidden`.
+If the user may not create records at all, `create_record` refuses with `forbidden` too.
 
 ### The board
 

@@ -1,8 +1,12 @@
-// The text that the controls and the dialog of records show: how long ago a
-// version was saved, the time of the save, the label of a record, and the
-// initials of the user
+// The text that the controls and the dialogs show: how long ago a version
+// was saved, the time of the save, the label of a record, and the initials of
+// the user
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls).
+// Also what the plugin says if the backend speaks another version of the
+// storage API
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
 
+import { API_VERSION } from "../client/index.ts";
 import type { Key, Owner, Time } from "../client/index.ts";
 
 // The months, as today's save status writes a date.
@@ -76,6 +80,12 @@ export function initials(name: string): string {
   const [first, second] = words;
   const letters = first !== undefined && second !== undefined ? [firstLetter(first), firstLetter(second)] : Array.from(name).slice(0, 2);
   return letters.join("").toUpperCase();
+}
+
+// What the plugin says if the backend speaks another version of the storage
+// API than the client, naming both versions.
+export function otherApi(api: number): string {
+  return `The storage service speaks version ${String(api)} of the storage API, but this app speaks version ${String(API_VERSION)}.`;
 }
 
 // The first letter of a word that is not empty.

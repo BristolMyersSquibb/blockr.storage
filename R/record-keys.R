@@ -27,17 +27,28 @@ key_from_name <- function(name) {
 
 # The key, or where `taken()` says that the key is taken, the key with `-2`,
 # `-3` and on appended, whichever comes first that is free.
-free_key <- function(key, taken) {
+# A backend that takes keys of at most `max_length` characters gets the key
+# cut so that its suffix fits, without hyphens at the cut.
+free_key <- function(key, taken, max_length = NULL) {
 
-  free <- key
+  free <- fit_key(key, "", max_length)
   n <- 1L
 
   while (taken(free)) {
     n <- n + 1L
-    free <- paste0(key, "-", n)
+    free <- fit_key(key, paste0("-", n), max_length)
   }
 
   free
+}
+
+fit_key <- function(key, suffix, max_length) {
+
+  if (not_null(max_length)) {
+    key <- sub("-+$", "", substr(key, 1L, max_length - nchar(suffix)))
+  }
+
+  paste0(key, suffix)
 }
 
 # Whether `x`, a string, names a folder of its own inside the folder that pins

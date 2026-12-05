@@ -196,7 +196,8 @@ describe("a service", () => {
   });
 
   test.each([
-    ["another status", 500, "Internal Server Error", "with the status 500"],
+    ["another status", 502, "Bad Gateway", "with the status 502."],
+    ["the status 500 without the failure", 500, "Internal Server Error", "with the status 500."],
     ["the status of a code without the failure", 404, "Not Found", "with the status 404, but with no failure of the code not_found"],
     ["the status of one code with the failure of another", 404, JSON.stringify({ error: { code: "forbidden", message: "No." } }), "no failure of the code not_found"],
     ["the status of a code with a failure of a code that the API lacks", 404, JSON.stringify({ error: { code: "gone", message: "Gone." } }), "no failure of the code not_found"],
