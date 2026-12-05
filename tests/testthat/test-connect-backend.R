@@ -972,9 +972,10 @@ test_that("find_users finds the users whose names start with the query", {
     function(ctx) storage_reply(ctx, "find_users", query = ctx$owner)
   )
 
+  expect_fits(reply, api_reply("find_users"))
   expect_length(reply$users, 1L)
   expect_identical(
-    reply$users[[1L]][c("principal", "name", "username")],
+    reply$users[[1L]],
     list(
       principal = "00000000-0000-4000-a000-000000000001",
       name = "User A",
@@ -1054,7 +1055,7 @@ test_that("share fails if Connect refuses the principal", {
   )
 })
 
-test_that("access names each user and group that the record is shared with", {
+test_that("access names each share, and gives each user's username", {
 
   s <- share_calls()
 
@@ -1084,6 +1085,7 @@ test_that("access names each user and group that the record is shared with", {
         list(
           principal = s$alice,
           name = "Alice Martin",
+          username = "amartin",
           group = FALSE,
           writable = TRUE
         ),

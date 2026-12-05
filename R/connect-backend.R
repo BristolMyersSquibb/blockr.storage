@@ -506,7 +506,7 @@ connect_delete_record <- function(api_key, owner, key) {
 
 # Who may open the record: its content item's access type, and every user and
 # group of its permissions, collaborators included, each named from Connect's
-# users or groups.
+# users or groups, and each user with their username.
 # A collaborator, whose role is `owner`, may add versions.
 connect_access <- function(api_key, owner, key) {
 
@@ -538,11 +538,16 @@ connect_share_of <- function(permission, api_key, what) {
     )
   )
 
-  list(
-    principal = principal,
-    name = if (group) found[["name"]] else connect_name(found),
-    group = group,
-    writable = identical(permission[["role"]], "owner")
+  c(
+    list(
+      principal = principal,
+      name = if (group) found[["name"]] else connect_name(found)
+    ),
+    if (!group) list(username = found[["username"]]),
+    list(
+      group = group,
+      writable = identical(permission[["role"]], "owner")
+    )
   )
 }
 
@@ -671,13 +676,12 @@ connect_find_users <- function(api_key, query) {
   json_text(list(users = lapply(users, found_user)))
 }
 
-# A user whom the search found, with the user's email if Connect gives
-# one, which it does not for a key whose role lacks `users:read-email`.
+# A user whom the search found, with their username.
 found_user <- function(user) {
-  c(
-    list(principal = user[["guid"]], name = connect_name(user)),
-    if (is_text(user[["email"]])) list(email = user[["email"]]),
-    list(username = user[["username"]])
+  list(
+    principal = user[["guid"]],
+    name = connect_name(user),
+    username = user[["username"]]
   )
 }
 

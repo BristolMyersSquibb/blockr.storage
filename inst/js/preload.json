@@ -5,6 +5,8 @@
     "@blockr/ui",
     "react-dom",
     "react-dom/client",
-    "react/jsx-runtime"
+    "react/jsx-runtime",
+    "react-aria-components",
+    "./vendor-35c3ed8d.js"
   ]
 }

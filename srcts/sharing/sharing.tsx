@@ -9,22 +9,24 @@
 //   sets the access through set_access, and picking Private also removes
 //   every share through unshare.
 // - The shares: the users and groups that the record is shared with, those
-//   that Connect's own settings added included, each with "Can view" or "Can
-//   edit", which sets the share's `writable` through share, and Remove, which
-//   calls unshare. A group is marked as one.
+//   that Connect's own settings added included. Each has a radio in the
+//   column "Can view" and one in the column "Can edit", which set the share's
+//   `writable` through share, and Remove, which calls unshare.
 // - The search: a field in which the user types the start of a name, and the
-//   list of the users and groups whose name starts with it, each user with
-//   their email, or else their username, and each group marked as one.
-//   Picking one shares the record with it through share, as "Can view".
-//   The list greys out whoever holds a share already, as "Already shared",
-//   since share would set that share to "Can view".
+//   list of the users and groups whose name starts with it. Picking one shares
+//   the record with it through share, as "Can view". The list greys out
+//   whoever holds a share already, as "Already shared", since share would set
+//   that share to "Can view".
+// In the shares and in the search, an icon before each name tells a user from
+// a group, and the username that the backend gives follows a user's name,
+// unless it is the name.
 // The shares and the search show under Restricted, Logged-in and Public.
 // Under Logged-in and Public, everyone may open the record, so a share that
 // can only view changes nothing. A share that can edit still lets its user
 // save, so the dialog lists only the shares that can edit there, each with
-// Remove, and its search adds a share that can edit. The search's list then
-// greys out whoever can edit already, as "Can already edit". The shares that
-// can only view stay, and show again as the user picks Restricted.
+// Remove alone, and its search adds a share that can edit. The search's list
+// then greys out whoever can edit already, as "Can already edit". The shares
+// that can only view stay, and show again as the user picks Restricted.
 //
 // The dialog leaves out what the backend's capabilities do not give: the
 // access without `visibility`, the shares without `sharing`, the search's
@@ -45,10 +47,12 @@
 
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { RadioGroup as AriaRadioGroup } from "react-aria-components";
 import type { Key as ItemId } from "react-aria-components";
-import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Modal, Radio, RadioGroup, Select, SelectItem, Text } from "@blockr/ui";
+import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Icon, Modal, Radio, RadioGroup, Text } from "@blockr/ui";
 import { errorMessage } from "@blockr/core/util";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
+import { User, Users } from "../icons/index.ts";
 import { openOverlay } from "../overlay/index.ts";
 
 /**
@@ -119,7 +123,6 @@ interface Found {
   readonly principal: Principal;
   readonly name: string;
   readonly group: boolean;
-  readonly email?: string;
   readonly username?: string;
 }
 
@@ -129,13 +132,16 @@ interface Row extends Found {
   readonly listed: boolean;
 }
 
-// What a row of the search's list shows after the name: for whoever the
-// dialog lists already, "Already shared", or "Can already edit" where
-// everyone may open the record; "Group" for a group; and a user's email, or
-// else their username.
-function noteOf(row: Row, opensToEveryone: boolean): string | undefined {
-  if (row.listed) return opensToEveryone ? "Can already edit" : "Already shared";
-  return row.group ? "Group" : (row.email ?? row.username);
+// The icon before the name of a user or a group, which tells the two apart,
+// and which a screen reader reads as "Group" for a group.
+function kindIcon(group: boolean): ReactElement {
+  return <span style={KIND}>{group ? <Icon icon={Users} label="Group" /> : <Icon icon={User} />}</span>;
+}
+
+// The username that follows a user's name, unless it is the name, as Connect
+// names a user who has no first or last name by their username.
+function usernameOf({ name, username }: Pick<Found, "name" | "username">): string | undefined {
+  return username === name ? undefined : username;
 }
 
 // How long the search waits for the user's pause in typing, as today's does.
@@ -220,53 +226,78 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
           ) : null}
           {showsShares ? (
             <div style={SECTION}>
-              <h3 id={sharesTitle} style={SUBTITLE}>
-                {opensToEveryone ? "Who can also edit it" : "Shared with"}
-              </h3>
+              {/* The title of the shares, and the names of the columns of
+                  their radios, which the radios carry as their labels. */}
+              <div style={HEAD}>
+                <h3 id={sharesTitle} style={SUBTITLE}>
+                  {opensToEveryone ? "Who can also edit it" : "Shared with"}
+                </h3>
+                {opensToEveryone || listed.length === 0 ? null : (
+                  <>
+                    <span aria-hidden style={COLUMNS}>
+                      <span style={COLUMN}>Can view</span>
+                      <span style={COLUMN}>Can edit</span>
+                    </span>
+                    <span style={REMOVE} />
+                  </>
+                )}
+              </div>
               {/* Tab moves between the controls of a share, and every other
                   key stays with the control, as in core's inputs of a block,
-                  so that the arrow keys open the list of a select. The shares
+                  so that the arrow keys move between the radios. The shares
                   are the list's children rather than its items, since React
                   Aria keeps what it drew for an item until the item changes,
-                  and a share's controls take no input while a change runs. */}
+                  and a share's controls take no input while a change runs.
+                  The list's one column may be narrower than a row's content,
+                  so that a long name is cut short rather than the row cut
+                  off. The radios of a share are a group of React Aria's own,
+                  rather than blockr.ui's, since blockr.ui's puts room between
+                  them, which the names of the columns could not follow. */}
               <GridList
                 aria-labelledby={sharesTitle}
                 keyboardNavigationBehavior="tab"
+                style={SHARES}
                 renderEmptyState={() => (opensToEveryone ? "Only you can edit it." : "Not shared with anyone.")}
               >
-                {listed.map((share) => (
-                  <GridListItem key={share.principal} id={share.principal} textValue={share.name}>
-                    <span style={WHO}>
-                      <span style={NAME}>{share.name}</span>
-                      {share.group ? <span style={NOTE}>Group</span> : null}
-                    </span>
-                    {opensToEveryone ? null : (
-                      <Select
-                        aria-label={`What ${share.name} can do`}
-                        value={share.writable ? "edit" : "view"}
-                        onChange={(picked) => {
-                          const writable = picked === "edit";
-                          if (pending || picked === null || writable === share.writable) return;
-                          change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable }));
+                {listed.map((share) => {
+                  const username = usernameOf(share);
+                  return (
+                    <GridListItem key={share.principal} id={share.principal} textValue={share.name} style={ROW}>
+                      <span style={WHO}>
+                        {kindIcon(share.group)}
+                        <span style={NAME}>{share.name}</span>
+                        {username === undefined ? null : <span style={USERNAME}>{username}</span>}
+                      </span>
+                      {opensToEveryone ? null : (
+                        <AriaRadioGroup
+                          aria-label={`What ${share.name} can do`}
+                          orientation="horizontal"
+                          style={COLUMNS}
+                          value={share.writable ? "edit" : "view"}
+                          isReadOnly={pending}
+                          onChange={(picked) => {
+                            change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
+                          }}
+                        >
+                          <Radio value="view" aria-label="Can view" />
+                          <Radio value="edit" aria-label="Can edit" />
+                        </AriaRadioGroup>
+                      )}
+                      <Button
+                        variant="secondary"
+                        aria-label={`Remove ${share.name}`}
+                        style={REMOVE}
+                        isPending={pending}
+                        onPress={() => {
+                          if (shown === "restricted") setRestricting(true);
+                          change(() => client.unshare({ owner, key, principal: share.principal }));
                         }}
                       >
-                        <SelectItem id="view">Can view</SelectItem>
-                        <SelectItem id="edit">Can edit</SelectItem>
-                      </Select>
-                    )}
-                    <Button
-                      variant="secondary"
-                      aria-label={`Remove ${share.name}`}
-                      isPending={pending}
-                      onPress={() => {
-                        if (shown === "restricted") setRestricting(true);
-                        change(() => client.unshare({ owner, key, principal: share.principal }));
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </GridListItem>
-                ))}
+                        Remove
+                      </Button>
+                    </GridListItem>
+                  );
+                })}
               </GridList>
             </div>
           ) : null}
@@ -286,12 +317,23 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
               allowsEmptyCollection
               renderEmptyState={() => (search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities))}
             >
+              {/* A row's username and whether the dialog lists the share are
+                  its description, which a screen reader reads after the
+                  name, the second at the end of the row. */}
               {(row: Row) => {
-                const note = noteOf(row, opensToEveryone);
+                const username = usernameOf(row);
                 return (
                   <ComboBoxItem id={row.principal} textValue={row.name}>
-                    <Text slot="label">{row.name}</Text>
-                    {note === undefined ? null : <Text slot="description">{note}</Text>}
+                    <Text slot="label" style={LABEL}>
+                      {kindIcon(row.group)}
+                      {row.name}
+                    </Text>
+                    {username === undefined && !row.listed ? null : (
+                      <Text slot="description" style={DETAILS}>
+                        {username === undefined ? null : <span style={CUT}>{username}</span>}{" "}
+                        {row.listed ? <span style={STATUS}>{opensToEveryone ? "Can already edit" : "Already shared"}</span> : null}
+                      </Text>
+                    )}
                   </ComboBoxItem>
                 );
               }}
@@ -520,17 +562,41 @@ function nothingFound({ user_discovery: users, group_discovery: groups }: Sharin
 
 // The title, without the margin of a heading, in the size and the weight of
 // the title of blockr.ui's AlertDialog, as the key chooser has it, the parts of
-// the dialog one below the other, a part's own title, a share's name with a
-// group's mark after it, which take the room that the select and Remove
-// leave, the name, cut short where it is too long, the muted text of the
-// mark, the failure's message in the colour of an error, and the buttons, in
-// a row at the end of the dialog.
+// the dialog one below the other, a part's own title, which takes the room
+// that the names of the columns leave, the failure's message in the colour of
+// an error, and the buttons, in a row at the end of the dialog.
 const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
 const BODY = { display: "flex", flexDirection: "column", gap: "1rem" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" } as const;
-const SUBTITLE = { margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
-const WHO = { flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: "0.5rem" } as const;
-const NAME = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-const NOTE = { flexShrink: 0, color: "var(--bk-color-muted-foreground)" } as const;
+const SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
 const FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" } as const;
 const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;
+
+// The row above the shares and the row of each share, which put the same room
+// between their parts and after the last, so that each column of radios
+// stands under its name, and Remove under the room left for it. A share's
+// row has blockr.ui's room, which the row above takes.
+const GAP = "0.5rem";
+const HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP } as const;
+const ROW = { gap: GAP, paddingRight: GAP } as const;
+// The list of shares, whose one column may be narrower than a row's content.
+const SHARES = { gridTemplateColumns: "minmax(0, 1fr)" } as const;
+// The two columns of radios and their names, each name and radio in the middle
+// of its column, the names muted, and Remove, as wide in each row.
+const COLUMNS = { display: "grid", gridTemplateColumns: "repeat(2, 4rem)", justifyItems: "center", flexShrink: 0 } as const;
+const COLUMN = { fontSize: "0.75rem", color: "var(--bk-color-muted-foreground)" } as const;
+const REMOVE = { width: "4.75rem", flexShrink: 0, justifyContent: "center" } as const;
+// A share's icon, name and username, which take the room that the radios and
+// Remove leave: the icon muted, the name cut short where it is too long, and
+// the username muted, which gives way first.
+const WHO = { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "0.5rem" } as const;
+const KIND = { display: "flex", flexShrink: 0, color: "var(--bk-color-muted-foreground)" } as const;
+const NAME = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+const USERNAME = { ...NAME, flexShrink: 100, color: "var(--bk-color-muted-foreground)" } as const;
+// A row of the search's list: the icon before the name, the username, cut
+// short where it is too long, and whether the dialog lists the share, in a
+// smaller size at the end of the row.
+const LABEL = { display: "flex", alignItems: "center", gap: "0.5rem" } as const;
+const DETAILS = { display: "flex", alignItems: "baseline", gap: "0.5rem" } as const;
+const CUT = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" } as const;
+const STATUS = { marginLeft: "auto", flexShrink: 0, fontSize: "0.75rem" } as const;

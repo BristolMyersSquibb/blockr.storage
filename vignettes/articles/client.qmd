@@ -23,6 +23,7 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
 | [`sharing/`][sharing] | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
 | [`overlay/`][overlay] | How the key chooser and the sharing settings open at the end of the page's body, and close. |
+| [`icons/`][icons] | The icons of Lucide that the package draws, from `@blockr/ui/icons`, which the build bundles into the package's vendor file. |
 | [`client/`][client] | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | [`testing/`][testing] | What the tests of the plugin share: a backend in memory, and the plugin started on core's `CoreApi` for tests. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
@@ -50,9 +51,12 @@ The build, `npm run build`, runs [`srcts/build/build.ts`][build-ts]:
 | File | What the build writes it from | Who reads it |
 |---|---|---|
 | `inst/js/<name>.js` | Each module in `srcts/modules/`, unminified, through blockr.core's build preset, `@blockr/core/build`, which extends blockr.ui's, as `inst/js/record-storage.js` from `srcts/modules/record-storage/index.ts` | The page |
+| `inst/js/vendor-<hash>.js` | The icons that `srcts/icons/index.ts` lists, minified, with a hash of the file's content in its name | The module, which imports the icons from it |
+| `inst/js/LICENSES` | The licenses of what the vendor file holds, through `licenses()` of `@blockr/ui/build` | Whoever reads the package's files, as the field `Copyright` of `DESCRIPTION` says |
 | `inst/js/preload.json` | What each module imports up front | Core's R code, which names those files in the head of the page |
 
-The module imports React, blockr.ui's components and core's helpers in `@blockr/core/util`, which the page's import map names, so the bundle holds none of them.
+The module imports React, React Aria's components, blockr.ui's components and core's helpers in `@blockr/core/util`, which the page's import map names, so the bundle holds none of them.
+It imports the icons from the vendor file, which R serves beside it, so the bundle holds none of those either.
 Git keeps what the build writes into `inst/js`, since `R CMD check` and CRAN run no Node, and CI checks that a rebuild changes nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into `vignettes/articles/typescript`, which git ignores too.
@@ -340,13 +344,15 @@ The settings have three parts:
   Picking a radio sets the access through `set_access`.
   Picking Private also removes every share through `unshare`.
 - The shares are the users and groups that the record is shared with, as `access` gives them, collaborators on Connect included.
-  Each share has a select of "Can view" and "Can edit", which sets the share's `writable` through `share`, and Remove, which calls `unshare`.
-  A group's row says "Group" after its name.
+  Each share has a radio in the column "Can view" and one in the column "Can edit", which set the share's `writable` through `share`, and Remove, which calls `unshare`.
 - The search is a field in which the user types the start of a name.
   Once the user pauses, the settings send `find_users` and `find_groups`, and list the users and groups that they find.
-  Each user shows their email, or else their username, after their name, and each group shows "Group".
   Picking a user or a group shares the record with them through `share`, as "Can view".
-  The list greys out each user or group that holds a share already, as "Already shared", since `share` would set that share to "Can view".
+  The list greys out each user or group that holds a share already, as "Already shared" at the end of the row, since `share` would set that share to "Can view".
+
+In the shares and in the search, an icon before each name shows whether it names a user or a group, and a screen reader reads a group's icon as "Group".
+A user's username follows their name, as `find_users` and `access` give it, unless it is the name.
+How the backend names users is its own concern: a backend whose usernames are email addresses gives the email address as the username.
 
 The shares and the search show under Restricted, Logged-in and Public.
 Under Logged-in and Public, everyone may open the record, so a share that can only view changes nothing.
@@ -527,7 +533,8 @@ A change that fails after the user closed the sharing settings raises one, with 
 
 - **Entry point:** [`srcts/build/build.ts`][build-ts], which `npm run build` runs.
 - **Data:** none.
-- **Calls:** esbuild, with blockr.core's build preset and blockr.ui's vendor check, for the modules.
+- **Calls:** esbuild, with blockr.core's build preset and blockr.ui's vendor check, for the modules, and with the preset alone, minified, for the vendor file.
+  It writes `LICENSES` with `licenses()` of `@blockr/ui/build`.
 - **Tests:** none of its own.
   The typescript job of blockr.ci runs the build, and fails where the build leaves `inst/` other than committed.
 
@@ -555,6 +562,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 [overlay]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay
 [overlay-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts
 [overlay-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx
+[icons]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons
 [testing]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing
 [client]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client
 [client-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/client/index.ts

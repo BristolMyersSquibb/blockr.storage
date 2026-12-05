@@ -412,8 +412,9 @@ The operation `share` adds a share, or sets `writable` on the share that the pri
 
 The operations `find_users` and `find_groups` give the users and the groups whose name starts with a query.
 The user picks from them whom to share a record with.
-A user that `find_users` gives carries `email` and `username` where the service has them.
-With these, the user tells apart two users of the same name.
+A user that `find_users` gives carries a `username` where the service has one, and so does a share of a user that `access` gives.
+With it, the user tells apart two users of the same name.
+A service whose usernames are email addresses gives the email address as the username.
 
 ## Who the user is
 

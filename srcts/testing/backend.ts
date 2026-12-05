@@ -49,13 +49,15 @@ export interface MemoryBackend {
 }
 
 /**
- * The users that the backend knows, which `find_users` searches: one with an
- * email, one without, and two whose names start alike.
+ * The users that the backend knows, which `find_users` searches: two whose
+ * names start alike, one without a username, and one whose name is their
+ * username, as Connect names a user who has no first or last name.
  */
 export const KNOWN_USERS: FindUsersReply["users"] = [
-  { principal: "user-john", name: "John Smith", email: "john@example.com", username: "john" },
+  { principal: "user-john", name: "John Smith", username: "john" },
   { principal: "user-johanna", name: "Johanna Berg", username: "jberg" },
-  { principal: "user-mary", name: "Mary Major", email: "mary@example.com", username: "mary" },
+  { principal: "user-mary", name: "Mary Major" },
+  { principal: "user-mmajor", name: "mmajor", username: "mmajor" },
 ];
 
 /** The groups that the backend knows, which `find_groups` searches. */
@@ -69,7 +71,8 @@ export const KNOWN_GROUPS: FindGroupsReply["groups"] = [
  * versioning unless `capabilities` says otherwise, and which stamps each
  * version that it adds with the time given.
  * It shares only the user's own records, with the users and the groups that
- * it knows, `KNOWN_USERS` and `KNOWN_GROUPS`.
+ * it knows, `KNOWN_USERS` and `KNOWN_GROUPS`, and gives each share of a user
+ * with the user's username.
  * An operation that its capabilities do not give fails with `unsupported`, and
  * so do the operations that delete, since the plugin calls none of them yet.
  */
@@ -160,11 +163,11 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
     share: ({ owner, key, principal, group, writable }) => {
       if (!given.sharing) return unsupported("share");
       return onOwn(owner, key, (record) => {
-        const known = (group ? KNOWN_GROUPS : KNOWN_USERS).find((found) => found.principal === principal);
+        const known: { readonly name: string; readonly username?: string } | undefined = (group ? KNOWN_GROUPS : KNOWN_USERS).find((found) => found.principal === principal);
         if (known === undefined) return fail("not_found", `No ${group ? "group" : "user"} ${principal} exists.`);
         const shares = (record.shares ??= []);
         const held = shares.find((share) => share.principal === principal);
-        if (held === undefined) shares.push({ principal, name: known.name, group, writable });
+        if (held === undefined) shares.push({ principal, name: known.name, ...(known.username === undefined ? {} : { username: known.username }), group, writable });
         else held.writable = writable;
         return Promise.resolve({});
       });
