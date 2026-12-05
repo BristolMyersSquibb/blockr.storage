@@ -17,9 +17,10 @@
 //   to delete it.
 // - Delete shows on the user's own records and their versions alone, and asks
 //   first, in a dialog of blockr.ui.
-// - A row's checkbox selects its record, and the header's checkbox every record
-//   that the search leaves. The selection downloads the records that it holds,
-//   and deletes those of them that the user owns.
+// - A record's row has a checkbox that selects the record, and the header's
+//   checkbox selects every record that the search leaves. A version's row has
+//   no checkbox. The selection downloads the records that it holds, and
+//   deletes those of them that the user owns.
 // - Upload adds records from files.
 // If the backend cannot save, the dialog leaves out Upload and Delete.
 // The dialog closes when the user closes it, when Load opens a record, and
@@ -242,7 +243,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
         </div>
       )}
       <Scrolling pages={pages}>
-        <Table aria-label="Workflows" selectionMode="multiple" selectedKeys={selected} onSelectionChange={changeSelection} disabledKeys={lines.filter((line) => line.kind !== "record").map((line) => line.id)} disabledBehavior="selection">
+        <Table aria-label="Workflows" selectionMode="multiple" selectedKeys={selected} onSelectionChange={changeSelection}>
           <TableHeader>
             <Column isRowHeader>Workflow</Column>
             <Column>Saved</Column>
@@ -252,7 +253,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
             {lines.map((line) => {
               if (line.kind === "note") {
                 return (
-                  <Row key={line.id} id={line.id}>
+                  <Row key={line.id} id={line.id} unselectable>
                     <Cell>
                       <span style={NESTED}>{line.text}</span>
                     </Cell>
@@ -311,7 +312,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
               const current = sameRecord(open, record) && open?.version === version.version;
               const label = `Version ${version.version}`;
               return (
-                <Row key={line.id} id={line.id} textValue={label}>
+                <Row key={line.id} id={line.id} textValue={label} unselectable>
                   <Cell>
                     <span style={NESTED}>{current ? `${label} (Current)` : label}</span>
                   </Cell>

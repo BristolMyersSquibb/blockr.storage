@@ -631,7 +631,7 @@ function Records({ source, onClose }) {
         }
       ) : null
     ] }),
-    /* @__PURE__ */ jsx3(Scrolling, { pages, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, disabledKeys: lines.filter((line) => line.kind !== "record").map((line) => line.id), disabledBehavior: "selection", children: [
+    /* @__PURE__ */ jsx3(Scrolling, { pages, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
       /* @__PURE__ */ jsxs3(TableHeader, { children: [
         /* @__PURE__ */ jsx3(Column, { isRowHeader: true, children: "Workflow" }),
         /* @__PURE__ */ jsx3(Column, { children: "Saved" }),
@@ -639,7 +639,7 @@ function Records({ source, onClose }) {
       ] }),
       /* @__PURE__ */ jsx3(TableBody, { renderEmptyState: () => empty(state, query), children: lines.map((line) => {
         if (line.kind === "note") {
-          return /* @__PURE__ */ jsxs3(Row, { id: line.id, children: [
+          return /* @__PURE__ */ jsxs3(Row, { id: line.id, unselectable: true, children: [
             /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: line.text }) }),
             /* @__PURE__ */ jsx3(Cell, {}),
             /* @__PURE__ */ jsx3(Cell, {})
@@ -687,7 +687,7 @@ function Records({ source, onClose }) {
         const { record, version, latest } = line;
         const current = sameRecord(open, record) && open?.version === version.version;
         const label = `Version ${version.version}`;
-        return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label, children: [
+        return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label, unselectable: true, children: [
           /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
           /* @__PURE__ */ jsx3(Cell, { children: ago(version.saved, state.now) }),
           /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(

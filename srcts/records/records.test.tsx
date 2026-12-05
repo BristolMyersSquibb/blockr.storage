@@ -641,6 +641,7 @@ describe("the versions", () => {
     await settle(s);
 
     expect(shown()[1]).toEqual(["Listing the versions…"]);
+    expect(row("Listing the versions…").querySelector('input[type="checkbox"]')).toBeNull();
 
     await step(() => {
       fail?.();
@@ -648,6 +649,7 @@ describe("the versions", () => {
     await settle(s);
 
     expect(shown()[1]).toEqual(["The versions did not load."]);
+    expect(row("The versions did not load.").querySelector('input[type="checkbox"]')).toBeNull();
     expect(notices(s)).toEqual([{ code: "not_found", message: "No workflow jane/sales-review exists.", severity: "error" }]);
   });
 });
@@ -770,6 +772,28 @@ describe("deleting", () => {
 describe("the selection", () => {
   // The checkbox of the table's header, which selects every row.
   const everyRow = (): HTMLInputElement => find(openDialog(), '[role="columnheader"] input[type="checkbox"]', HTMLInputElement);
+
+  test("leaves out the rows of versions, which have no checkbox, when the user presses one or checks the header's checkbox", async () => {
+    const s = await browsing();
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+
+    expect(row("sales-review").querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(row("Version 6").querySelector('input[type="checkbox"]')).toBeNull();
+
+    await pointerPress(row("Version 6"));
+
+    expect(row("Version 6").getAttribute("aria-selected")).not.toBe("true");
+    expect(document.querySelector('[aria-label="Selected workflows"]')).toBeNull();
+
+    await step(() => {
+      toggle(everyRow());
+    });
+
+    expect(named("Selected workflows").textContent).toContain("2 workflows selected");
+    expect(row("sales-review").getAttribute("aria-selected")).toBe("true");
+    expect(row("Version 6").getAttribute("aria-selected")).not.toBe("true");
+  });
 
   test("downloads the records that it holds, and deletes those of them that the user owns, asking first with how many", async () => {
     const records = seeded();
