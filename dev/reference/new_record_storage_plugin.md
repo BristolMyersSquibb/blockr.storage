@@ -138,7 +138,10 @@ board's text as the file `<key>.json`. The version carries the pin tag
 pins whose latest version carries that tag. So a pin whose latest
 version lacks that tag is no record, and reading it fails with
 `not_found`, with a message that says that the pin holds no workflow
-that blockr.storage can open.
+that blockr.storage can open. Reading an earlier version that lacks the
+tag fails in the same way. Such a version is one that blockr.session
+saved before a deployment converted the record, since the conversion
+adds a version.
 
 The user under whom R runs, as
 [`Sys.info()`](https://rdrr.io/r/base/Sys.info.html) gives it, owns

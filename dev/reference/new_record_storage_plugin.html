@@ -198,7 +198,10 @@ The version carries the pin tag <code>blockr-board</code>, and the key as its ti
 R lists and reads only the pins whose latest version carries that tag.
 So a pin whose latest version lacks that tag is no record, and reading it
 fails with <code>not_found</code>, with a message that says that the pin holds no
-workflow that blockr.storage can open.</p>
+workflow that blockr.storage can open.
+Reading an earlier version that lacks the tag fails in the same way.
+Such a version is one that blockr.session saved before a deployment
+converted the record, since the conversion adds a version.</p>
 <p>The user under whom R runs, as <code><a href="https://rdrr.io/r/base/Sys.info.html" class="external-link">Sys.info()</a></code> gives it, owns every record in
 the folder, and may add versions to each.
 The backend's capabilities give <code>saving</code> and <code>versioning</code> alone, so the six

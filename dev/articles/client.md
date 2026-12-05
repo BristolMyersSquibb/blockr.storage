@@ -358,7 +358,8 @@ page:
 - The backend, and the client of the storage API.
 - The backend’s capabilities and user.
 - The listing, which `list_records` gives.
-- The open record, with its versions.
+- The open record, with its versions, and whether the user picked its
+  version.
 - The board object and the board’s text that the plugin opened or saved
   last.
 
@@ -368,8 +369,10 @@ module calls it once.
 ### Starting
 
 1.  The plugin’s `storage.load()` sends the request `backend`, which
-    core lets through before any board is open, and resolves at once.
-    Core then opens the board that R sent.
+    core lets through before any board is open. If the page’s URL names
+    no record, `storage.load()` resolves at once, and core opens the
+    board that R sent. If the URL names a record, `storage.load()` opens
+    that record instead, as [The URL](#the-url) describes.
 2.  Once R replies, the plugin makes the client of the storage API from
     the reply.
 3.  The plugin asks the backend’s `capabilities` and `user`.
@@ -487,6 +490,70 @@ record then too.
 Download gives the open version as the backend stores it, in a file
 named after the key, as `sales-review.json`.
 
+### The URL
+
+The page’s URL names the open record in three query parameters, as
+today’s does: `id` holds its key, `user` its owner and `version` its
+version. A link made today names its record the same way. So it opens
+the record once a deployment has converted it.
+
+If the URL names a record as the page starts, `storage.load()` takes
+these steps:
+
+1.  It waits for R’s reply to the request `backend`, and for the
+    backend’s `capabilities` and `user`.
+2.  It reads the record’s version through `read_version`. The owner
+    comes from `user`, or else from the backend’s `user`. The version
+    comes from `version`, or else it is the latest.
+3.  It resolves with the board’s text and a function `loaded()`. Core
+    opens that board in place of the board that R sent, before anything
+    is drawn or evaluated.
+
+Once a board has opened, core calls `loaded()` with true if that board
+came from `storage.load()`, and with false otherwise. The plugin holds
+the record as open only if core passes true. Core calls `loaded()`
+before the frontend draws the board, so the controls show the record
+from their first draw.
+
+If a step fails, `storage.load()` rejects with the reason, and core
+opens the board that R sent. Core does the same if the store refuses the
+record’s board, and then passes false to `loaded()`. In both cases, core
+tells the user why through a notification of the code
+`board_open_failed`. The plugin then holds no record open, so the next
+save asks for a key rather than adding the board that R sent to the
+record. The URL keeps naming the record, so that a reload tries it
+again.
+
+The first step fails if the plugin does not use the backend that R names
+([A backend that the plugin does not
+use](#a-backend-that-the-plugin-does-not-use)). Then `storage.load()`
+rejects with the reason that the plugin gives the user.
+
+If the URL names no record, `storage.load()` resolves at once. The
+plugin reads no other parameter, such as today’s `board_name`, `new` and
+`recover`, and leaves each of them in the URL.
+
+From then on, the plugin keeps the URL in step with the open record:
+
+| Event | The URL |
+|----|----|
+| A record opens, from the URL, a row of the workflows menu or the version history | Names the record |
+| A save adds a version to the open record | Names the record, without `version` |
+| A save creates a record, at a first save or through “Save as new workflow…” | Names the new record |
+| New, a save that finds the record deleted, or a board that opens without the plugin’s call | Names no record |
+
+The URL names `user` only if another user owns the record. It names
+`version` only if the user picked the version, in the version history or
+in a link, and the next save drops it. The plugin replaces the URL in
+place, through `history.replaceState()`. So Back leaves the app rather
+than opening the record before, which could drop unsaved work. The
+plugin keeps every other parameter of the URL, such as the dock’s
+`view`.
+
+Under the load lock, the page opens its opening board whatever the URL
+names. So the plugin leaves the URL as it is, and takes no record from
+it as open.
+
 ### A backend that the plugin does not use
 
 The plugin does not use the backend that R’s reply names in two cases:
@@ -554,9 +621,10 @@ opens. A failure that the key chooser shows raises no notification.
 - **Data:** what outlives the opening of a board ([Record
   storage](#record-storage)).
 - **Calls:** the client of the storage API, the key chooser, `CoreApi`,
-  and `download()` of `@blockr/core/util`. It calls these members of
-  `CoreApi`: `request()`, `store.board()`, `store.save()`,
-  `store.open()`, `notifications.notify()` and
+  `download()` of `@blockr/core/util`, and the page’s `location` and
+  `history`. It calls these members of `CoreApi`: `request()`,
+  `store.board()`, `store.save()`, `store.open()`,
+  `notifications.notify()` and
   [`log()`](https://rdrr.io/r/base/Log.html).
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in
@@ -571,11 +639,16 @@ opens. A failure that the key chooser shows raises no notification.
   [`without-backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts)
   covers a backend that the plugin does not use, in each case, and one
   that saves nothing.
+  [`loading.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/loading.test.ts)
+  covers `storage.load()`, for a URL that names a record, one that names
+  none, and a record that does not load.
+  [`url.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts)
+  covers what a URL names, and how the plugin keeps the URL in step with
+  the open record.
   [`labels.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts)
   and
   [`backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts)
-  cover the text of the controls, R’s reply to `backend`, and the URL of
-  “New in a new tab”.
+  cover the text of the controls and R’s reply to `backend`.
 
 ### The key chooser
 

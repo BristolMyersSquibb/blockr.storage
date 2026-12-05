@@ -336,14 +336,14 @@
 <li>The backend, and the client of the storage API.</li>
 <li>The backend’s capabilities and user.</li>
 <li>The listing, which <code>list_records</code> gives.</li>
-<li>The open record, with its versions.</li>
+<li>The open record, with its versions, and whether the user picked its version.</li>
 <li>The board object and the board’s text that the plugin opened or saved last.</li>
 </ul>
 <p>The function <code>recordStorage()</code> makes the class with that state, and the module calls it once.</p>
 <section class="level3"><h3 id="starting">Starting<a class="anchor" aria-label="anchor" href="#starting"></a>
 </h3>
 <ol type="1">
-<li>The plugin’s <code>storage.load()</code> sends the request <code>backend</code>, which core lets through before any board is open, and resolves at once. Core then opens the board that R sent.</li>
+<li>The plugin’s <code>storage.load()</code> sends the request <code>backend</code>, which core lets through before any board is open. If the page’s URL names no record, <code>storage.load()</code> resolves at once, and core opens the board that R sent. If the URL names a record, <code>storage.load()</code> opens that record instead, as <a href="#the-url">The URL</a> describes.</li>
 <li>Once R replies, the plugin makes the client of the storage API from the reply.</li>
 <li>The plugin asks the backend’s <code>capabilities</code> and <code>user</code>.</li>
 <li>Once both replies have come, the plugin lists the records. As each reply comes, the plugin calls back through <code>subscribe()</code>, and the frontend draws the controls again.</li>
@@ -420,6 +420,51 @@
 <p>A record that does not open leaves the board as it was. Where the backend fails, the plugin tells the user why. Where the store refuses the board, core does.</p>
 <p>“New workflow” opens the board that R sent, through <code>core.store.open()</code> given no text, and drops the record. Opening a board drops the requests that R still holds, so New waits for R’s reply to <code>backend</code> first. “New in a new tab” opens the page’s URL in a new tab, without the query parameters <code>id</code>, <code>user</code> and <code>version</code>. It opens the tab before it awaits anything, since a browser opens a tab only within the user’s click. A board that opens without the plugin’s call, as where another plugin calls <code>core.store.open()</code>, holds no record, so the plugin drops the record then too.</p>
 <p>Download gives the open version as the backend stores it, in a file named after the key, as <code>sales-review.json</code>.</p>
+</section><section class="level3"><h3 id="the-url">The URL<a class="anchor" aria-label="anchor" href="#the-url"></a>
+</h3>
+<p>The page’s URL names the open record in three query parameters, as today’s does: <code>id</code> holds its key, <code>user</code> its owner and <code>version</code> its version. A link made today names its record the same way. So it opens the record once a deployment has converted it.</p>
+<p>If the URL names a record as the page starts, <code>storage.load()</code> takes these steps:</p>
+<ol type="1">
+<li>It waits for R’s reply to the request <code>backend</code>, and for the backend’s <code>capabilities</code> and <code>user</code>.</li>
+<li>It reads the record’s version through <code>read_version</code>. The owner comes from <code>user</code>, or else from the backend’s <code>user</code>. The version comes from <code>version</code>, or else it is the latest.</li>
+<li>It resolves with the board’s text and a function <code>loaded()</code>. Core opens that board in place of the board that R sent, before anything is drawn or evaluated.</li>
+</ol>
+<p>Once a board has opened, core calls <code>loaded()</code> with true if that board came from <code>storage.load()</code>, and with false otherwise. The plugin holds the record as open only if core passes true. Core calls <code>loaded()</code> before the frontend draws the board, so the controls show the record from their first draw.</p>
+<p>If a step fails, <code>storage.load()</code> rejects with the reason, and core opens the board that R sent. Core does the same if the store refuses the record’s board, and then passes false to <code>loaded()</code>. In both cases, core tells the user why through a notification of the code <code>board_open_failed</code>. The plugin then holds no record open, so the next save asks for a key rather than adding the board that R sent to the record. The URL keeps naming the record, so that a reload tries it again.</p>
+<p>The first step fails if the plugin does not use the backend that R names (<a href="#a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use</a>). Then <code>storage.load()</code> rejects with the reason that the plugin gives the user.</p>
+<p>If the URL names no record, <code>storage.load()</code> resolves at once. The plugin reads no other parameter, such as today’s <code>board_name</code>, <code>new</code> and <code>recover</code>, and leaves each of them in the URL.</p>
+<p>From then on, the plugin keeps the URL in step with the open record:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Event</th>
+<th>The URL</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>A record opens, from the URL, a row of the workflows menu or the version history</td>
+<td>Names the record</td>
+</tr>
+<tr class="even">
+<td>A save adds a version to the open record</td>
+<td>Names the record, without <code>version</code>
+</td>
+</tr>
+<tr class="odd">
+<td>A save creates a record, at a first save or through “Save as new workflow…”</td>
+<td>Names the new record</td>
+</tr>
+<tr class="even">
+<td>New, a save that finds the record deleted, or a board that opens without the plugin’s call</td>
+<td>Names no record</td>
+</tr>
+</tbody>
+</table>
+<p>The URL names <code>user</code> only if another user owns the record. It names <code>version</code> only if the user picked the version, in the version history or in a link, and the next save drops it. The plugin replaces the URL in place, through <code>history.replaceState()</code>. So Back leaves the app rather than opening the record before, which could drop unsaved work. The plugin keeps every other parameter of the URL, such as the dock’s <code>view</code>.</p>
+<p>Under the load lock, the page opens its opening board whatever the URL names. So the plugin leaves the URL as it is, and takes no record from it as open.</p>
 </section><section class="level3"><h3 id="a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use<a class="anchor" aria-label="anchor" href="#a-backend-that-the-plugin-does-not-use"></a>
 </h3>
 <p>The plugin does not use the backend that R’s reply names in two cases:</p>
@@ -497,9 +542,9 @@
 <li>
 <strong>Data:</strong> what outlives the opening of a board (<a href="#record-storage">Record storage</a>).</li>
 <li>
-<strong>Calls:</strong> the client of the storage API, the key chooser, <code>CoreApi</code>, and <code>download()</code> of <code>@blockr/core/util</code>. It calls these members of <code>CoreApi</code>: <code>request()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.open()</code>, <code>notifications.notify()</code> and <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">log()</a></code>.</li>
+<strong>Calls:</strong> the client of the storage API, the key chooser, <code>CoreApi</code>, <code>download()</code> of <code>@blockr/core/util</code>, and the page’s <code>location</code> and <code>history</code>. It calls these members of <code>CoreApi</code>: <code>request()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.open()</code>, <code>notifications.notify()</code> and <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">log()</a></code>.</li>
 <li>
-<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts" class="external-link"><code>without-backend.test.ts</code></a> covers a backend that the plugin does not use, in each case, and one that saves nothing. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts" class="external-link"><code>labels.test.ts</code></a> and <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> cover the text of the controls, R’s reply to <code>backend</code>, and the URL of “New in a new tab”.</li>
+<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts" class="external-link"><code>without-backend.test.ts</code></a> covers a backend that the plugin does not use, in each case, and one that saves nothing. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/loading.test.ts" class="external-link"><code>loading.test.ts</code></a> covers <code>storage.load()</code>, for a URL that names a record, one that names none, and a record that does not load. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts" class="external-link"><code>url.test.ts</code></a> covers what a URL names, and how the plugin keeps the URL in step with the open record. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts" class="external-link"><code>labels.test.ts</code></a> and <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> cover the text of the controls and R’s reply to <code>backend</code>.</li>
 </ul></section><section class="level3"><h3 id="the-key-chooser">The key chooser<a class="anchor" aria-label="anchor" href="#the-key-chooser"></a>
 </h3>
 <ul>
