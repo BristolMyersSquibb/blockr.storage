@@ -14,8 +14,8 @@ export interface StoredVersion {
   readonly version: string;
   /** When it was saved. */
   readonly saved: Time;
-  /** The board's name, as the client sent it beside the board. */
-  readonly name: string;
+  /** The board's name, as the client sent it beside the board, or none for a pin that another tool wrote. */
+  readonly name?: string;
   /** The text of its board, as the client sent it. */
   readonly board: string;
 }
@@ -62,12 +62,12 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
     listRecords: () =>
       Promise.resolve({
         records: records
-          .map((record) => ({
-            owner: record.owner,
-            key: record.key,
-            name: record.versions[0]?.name ?? "",
-            saved: record.versions[0]?.saved ?? saved,
-            writable: record.writable,
+          .map(({ owner, key, writable, versions: [latest] }) => ({
+            owner,
+            key,
+            ...(latest?.name === undefined ? {} : { name: latest.name }),
+            saved: latest?.saved ?? saved,
+            writable,
           }))
           .sort((a, b) => Date.parse(b.saved) - Date.parse(a.saved)),
       }),

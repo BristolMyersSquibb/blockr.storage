@@ -103,10 +103,11 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 // It holds the ten records of the latest saves other than the open one, each
 // of which opens its record in place, then "New workflow" and "New in a new
 // tab". A record's row says the name of the board in the record's latest
-// version. Two records may hold boards of the same name, so the row's tooltip
-// gives the record's key, with how long ago the record was saved. Until the
-// listing comes, and if it fails, the menu holds "New workflow" and "New in a
-// new tab" alone. The save status names the open record.
+// version, or the record's key if the listing gives no name, as for a pin that
+// another tool created. Two records may hold boards of the same name, so the
+// row's tooltip gives the record's key, with how long ago the record was saved.
+// Until the listing comes, and if it fails, the menu holds "New workflow" and
+// "New in a new tab" alone. The save status names the open record.
 function workflows(view: View, actions: Actions): StorageControl {
   const { open } = view;
   const opens = view.busy !== undefined;
@@ -115,7 +116,7 @@ function workflows(view: View, actions: Actions): StorageControl {
     (record, i): StorageControl => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: record.name,
+      label: record.name ?? recordLabel(record, view.user?.owner),
       tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key),

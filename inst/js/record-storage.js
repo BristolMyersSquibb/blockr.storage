@@ -362,7 +362,7 @@ function workflows(view, actions) {
     (record, i) => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: record.name,
+      label: record.name ?? recordLabel(record, view.user?.owner),
       tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key)

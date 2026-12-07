@@ -1145,7 +1145,6 @@
               "required": [
                 "owner",
                 "key",
-                "name",
                 "saved",
                 "writable"
               ],
@@ -1160,7 +1159,7 @@
                 },
                 "name": {
                   "type": "string",
-                  "description": "The name of the board in the record's latest version, which the client sent with that save. A backend that cannot keep that name gives the record's key instead."
+                  "description": "The name of the board in the record's latest version, which the client sent with that save. The backend leaves it out if it holds no name for the record, as for a pin that another tool created without a title."
                 },
                 "saved": {
                   "$ref": "#/components/schemas/Time",

@@ -162,8 +162,9 @@ connect_name <- function(user) {
 # that the visitor's key sees and may open, or if the Connect tag `tag` is
 # set, those of them that carry the tag, which Connect's search gives in
 # pages.
-# A record's name is its content item's title, or its key if the item has no
-# title, as an item that another tool created may not.
+# A record's name is its content item's title.
+# An item that another tool created may have no title, and its record then
+# has no name.
 connect_list_records <- function(api_key, tag) {
 
   what <- "list the workflows"
@@ -197,12 +198,17 @@ connect_list_records <- function(api_key, tag) {
       records = lapply(
         order(saved, decreasing = TRUE),
         function(i) {
-          list(
-            owner = items[[i]][["owner"]][["username"]],
-            key = items[[i]][["name"]],
-            name = coal(items[[i]][["title"]], items[[i]][["name"]]),
-            saved = saved[i],
-            writable = items[[i]][["app_role"]] %in% c("owner", "editor")
+          title <- items[[i]][["title"]]
+          c(
+            list(
+              owner = items[[i]][["owner"]][["username"]],
+              key = items[[i]][["name"]]
+            ),
+            if (is_string(title) && nzchar(title)) list(name = title),
+            list(
+              saved = saved[i],
+              writable = items[[i]][["app_role"]] %in% c("owner", "editor")
+            )
           )
         }
       )
@@ -368,42 +374,23 @@ connect_create_record <- function(api_key, key, name, text, tag) {
 # Adds a version to the record, and first sets the title of its content item
 # to the board's name `name`, if the title differs, as pins sets the title
 # before it deploys a bundle.
-# If the version's deploy fails, R sets the title back, so that the title stays
-# that of the board in the record's latest version.
-# If Connect does not take the title back, the failure of the save says so.
+# So if Connect does not take the name as a title, R saves nothing.
+# If the deploy then fails, the title keeps the new name until the next save.
 connect_add_version <- function(api_key, owner, key, name, text) {
 
   item <- connect_find_record(api_key, owner, key)
-  guid <- item[["guid"]]
-  renamed <- !identical(item[["title"]], name)
 
-  if (renamed) {
+  if (!identical(item[["title"]], name)) {
     connect_perform(
-      connect_update_request(api_key, guid, list(title = name)),
+      connect_update_request(api_key, item[["guid"]], list(title = name)),
       paste0("save the workflow ", key),
       invalid = connect_title_message(key)
     )
   }
 
-  bundle <- tryCatch(
-    connect_deploy(api_key, guid, key, name, text),
-    error = function(e) {
-      kept <- renamed && !connect_attempt(
-        connect_update_request(api_key, guid, list(title = item[["title"]]))
-      )
-      # The message may end without a period, as Connect's answer may.
-      if (kept) {
-        e$message <- paste0(
-          sub("\\.?$", ".", e$message),
-          " The workflow keeps the title \"", name, "\" on Posit Connect ",
-          "until its next save."
-        )
-      }
-      stop(e)
-    }
+  json_text(
+    bundle_version(connect_deploy(api_key, item[["guid"]], key, name, text))
   )
-
-  json_text(bundle_version(bundle))
 }
 
 # The message of the failure `invalid` of a save of the record `key`, if

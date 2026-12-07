@@ -127,12 +127,13 @@ test_that("list_records gives the visitor's records, the latest save first", {
   expect_identical(replay_connect_calls(reversed, list_records), reply)
 })
 
-# A content item without a title, as another tool may create one, built from
-# the recorded listing.
-test_that("list_records names a record by its key if its item has no title", {
+# Content items without a title, as another tool may create them, built from
+# the recorded listing: one item has no title, and the other an empty one.
+test_that("list_records gives no name for a record whose item has no title", {
 
   calls <- change_reply(connect_calls("list_records"), 1L, function(items) {
     items[[1L]]["title"] <- list(NULL)
+    items[[2L]][["title"]] <- ""
     items
   })
 
@@ -142,9 +143,10 @@ test_that("list_records names a record by its key if its item has no title", {
   )
 
   expect_identical(
-    chr_xtr(reply$records, "name"),
-    c("q3-review", "Sales review")
+    chr_xtr(reply$records, "key"),
+    c("q3-review", "sales-review")
   )
+  expect_false("name" %in% unlst(lapply(reply$records, names)))
 })
 
 # Connect's listing with items of other kinds, built from the recorded items.
@@ -947,32 +949,13 @@ test_that("add_version saves nothing if Connect forbids it to set the title", {
 
 # A deploy that fails, built from the recorded save, since R writes no bundle
 # that Connect fails to deploy.
-test_that("add_version sets the title back if its deploy fails", {
+test_that("add_version keeps the new title if its deploy fails", {
   expect_storage_failure(
     replay_connect_calls(failed_deploy_calls(), add_renamed),
     "failed",
     paste(
       "Posit Connect failed to deploy the version of the workflow",
       "sales-review: The bundle holds no index.html."
-    )
-  )
-})
-
-test_that("add_version says if Connect keeps the title of a failed deploy", {
-
-  calls <- failed_deploy_calls(
-    503L,
-    list(code = 0L, error = "Service Unavailable", payload = NULL)
-  )
-
-  expect_storage_failure(
-    replay_connect_calls(calls, add_renamed),
-    "failed",
-    paste(
-      "Posit Connect failed to deploy the version of the workflow",
-      "sales-review: The bundle holds no index.html. The workflow keeps the",
-      "title \"Sales review, second draft\" on Posit Connect until its next",
-      "save."
     )
   )
 })

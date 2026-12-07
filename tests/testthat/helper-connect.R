@@ -840,20 +840,13 @@ add_version_calls <- function() {
 }
 
 # The calls of an add_version, as `add_renamed()` makes them, whose deploy
-# fails after R set the title:
-# 1. Connect's task of the deploy fails.
-# 2. R deletes the bundle.
-# 3. R sets the title back, which Connect answers with the status `status` and
-#    the reply `reply`, by default the content item with its old title.
-failed_deploy_calls <- function(status = 200L, reply = NULL) {
+# fails after R set the title: Connect's task of the deploy fails, and R
+# deletes the bundle.
+failed_deploy_calls <- function() {
 
   recorded <- add_version_calls()
   item <- recorded[[1L]]$reply[[1L]]
   bundle <- recorded[[3L]]$reply$id
-
-  if (is.null(reply)) {
-    reply <- utils::modifyList(recorded[[2L]]$reply, list(title = item$title))
-  }
 
   calls <- change_reply(recorded, length(recorded), function(x) {
     x$code <- 1L
@@ -868,13 +861,6 @@ failed_deploy_calls <- function(status = 200L, reply = NULL) {
         "DELETE",
         paste0("/__api__/v1/content/", item$guid, "/bundles/", bundle),
         status = 204L
-      ),
-      built_call(
-        "PATCH",
-        paste0("/__api__/v1/content/", item$guid),
-        reply,
-        status = status,
-        body = list(title = item$title)
       )
     )
   )

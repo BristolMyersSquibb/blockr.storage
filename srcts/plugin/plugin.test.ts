@@ -269,6 +269,19 @@ describe("the controls", () => {
     ]);
   });
 
+  test("label a row by the record's key if the listing gives no name for the record", async () => {
+    const records = seeded();
+    records.push({ owner: "john", key: "untitled-pin", writable: false, versions: [{ version: "4", saved: before(120), board: boardText("Untitled") }] });
+    const { control } = await started({ records });
+
+    const menu = control("workflows");
+    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : []).toEqual([
+      { kind: "button", id: "open-1", label: "john/untitled-pin", tooltip: "john/untitled-pin · Saved 2 mins ago", disabled: false },
+      { kind: "button", id: "open-2", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
+      { kind: "button", id: "open-3", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
+    ]);
+  });
+
   test("hold the ten records of the latest saves other than the open one", async () => {
     const records: StoredRecord[] = Array.from({ length: 12 }, (_, i) => ({
       owner: "jane",
