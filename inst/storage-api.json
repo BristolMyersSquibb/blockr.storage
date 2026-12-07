@@ -143,12 +143,14 @@
                     {
                       "owner": "jane",
                       "key": "sales-review",
+                      "name": "Sales review",
                       "saved": "2026-12-01T09:30:15Z",
                       "writable": true
                     },
                     {
                       "owner": "omar",
                       "key": "q3-cohorts",
+                      "name": "Q3 cohorts",
                       "saved": "2026-11-28T16:02:44Z",
                       "writable": false
                     }
@@ -343,7 +345,7 @@
       "post": {
         "operationId": "create_record",
         "summary": "Create a record",
-        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key. The board goes as the request's body, and the key in the URL's query.",
+        "description": "Creates a record under the key, with the board as its first version. The record's owner is the user whom the backend knows. The operation fails with `key_taken` where a record of that user holds the key already, so that a first save never adds a version to another record. It fails with `invalid_key` where the backend does not take the key, and with `invalid` if it does not take the board's name. The board goes as the request's body, and the key and the board's name in the URL's query. The backend keeps the name with the record, so that `list_records` gives it without reading the board.",
         "x-capability": "saving",
         "parameters": [
           {
@@ -355,6 +357,16 @@
               "$ref": "#/components/schemas/Key"
             },
             "example": "sales-review"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The board's name.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Sales review"
           }
         ],
         "requestBody": {
@@ -428,7 +440,7 @@
       "post": {
         "operationId": "add_version",
         "summary": "Add a version to a record",
-        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record. The board goes as the request's body, and the owner and the key in the URL's query.",
+        "description": "Adds the board to the record as its latest version. Where the backend keeps no versions, the board replaces the record's one version. The operation fails with `forbidden` where the user may not add versions to the record, and with `invalid` if the backend does not take the board's name. The board goes as the request's body, and the owner, the key and the board's name in the URL's query. The backend keeps the name with the record in place of the one before, so that `list_records` gives the name of the board in the latest version.",
         "x-capability": "saving",
         "parameters": [
           {
@@ -450,6 +462,16 @@
               "$ref": "#/components/schemas/Key"
             },
             "example": "sales-review"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The board's name.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Sales review"
           }
         ],
         "requestBody": {
@@ -1134,6 +1156,10 @@
                 "key": {
                   "$ref": "#/components/schemas/Key",
                   "description": "The record's key."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of the board in the record's latest version, which the client sent with that save. The backend leaves it out if it holds no name for the record, as for a pin that another tool created without a title."
                 },
                 "saved": {
                   "$ref": "#/components/schemas/Time",
