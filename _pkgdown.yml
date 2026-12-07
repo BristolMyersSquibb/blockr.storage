@@ -2,11 +2,7 @@ url: https://bristolmyerssquibb.github.io/blockr.storage/
 template:
   bootstrap: 5
   light-switch: true
-  # The style hides the link to the source of each page of the TypeScript
-  # reference, a file that npm run docs writes and git ignores.
-  includes:
-    in_header: >
-      <style>small.dont-index:has(a[href*="/vignettes/articles/typescript/"]) { display: none; }</style>
+  package: blockr.ui
 
 # The components hold the R reference, the TypeScript reference, the client
 # guides and the articles, with the labels and the paths that the other
