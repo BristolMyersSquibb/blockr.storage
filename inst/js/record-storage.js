@@ -376,27 +376,26 @@ function usePages(rows) {
 }
 function Scrolling({ pages, children }) {
   const box = useRef2(null);
-  const end = useRef2(null);
   const { shown, more } = pages;
   useEffect2(() => {
-    const root = box.current;
-    const target = end.current;
-    if (more === void 0 || root === null || target === null) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) more();
-      },
-      { root, rootMargin: "0px 0px 48px 0px" }
-    );
-    observer.observe(target);
+    const own = box.current;
+    if (more === void 0 || own === null) return;
+    let asked = false;
+    const check = () => {
+      const rows = own.querySelector("table")?.parentElement ?? null;
+      if (asked || rows === null || rows.scrollHeight - rows.scrollTop - rows.clientHeight > NEAR) return;
+      asked = true;
+      more();
+    };
+    const sizes = new ResizeObserver(check);
+    sizes.observe(own);
+    own.addEventListener("scroll", check, { capture: true, passive: true });
     return () => {
-      observer.disconnect();
+      sizes.disconnect();
+      own.removeEventListener("scroll", check, { capture: true });
     };
   }, [more, shown]);
-  return /* @__PURE__ */ jsxs2("div", { ref: box, style: BOX, children: [
-    children,
-    /* @__PURE__ */ jsx2("div", { ref: end, style: END })
-  ] });
+  return /* @__PURE__ */ jsx2("div", { ref: box, style: BOX, children });
 }
 function Actions({
   what,
@@ -465,13 +464,14 @@ function deleteText(deleting, user) {
 }
 var MODAL = { maxWidth: "48rem" };
 var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
-var BOX = { position: "relative", maxHeight: "min(60vh, 28rem)", overflowY: "auto", marginTop: "0.75rem" };
-var END = { height: "1px" };
+var BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
+var NEAR = 48;
 var ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
 var SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" };
 var ICON_LINK = { display: "inline-flex", padding: "0.25rem" };
 var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
 var ICON_BUTTON = { padding: "0.25rem" };
+var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
 
 // srcts/records/source.ts
 function sameRecord(a, b) {
@@ -632,7 +632,7 @@ function Records({ source, onClose }) {
       ) : null
     ] }),
     /* @__PURE__ */ jsx3(Scrolling, { pages, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
-      /* @__PURE__ */ jsxs3(TableHeader, { children: [
+      /* @__PURE__ */ jsxs3(TableHeader, { style: TABLE_HEADER, children: [
         /* @__PURE__ */ jsx3(Column, { isRowHeader: true, children: "Workflow" }),
         /* @__PURE__ */ jsx3(Column, { children: "Saved" }),
         /* @__PURE__ */ jsx3(Column, { "aria-label": "Actions" })
@@ -771,7 +771,7 @@ function Versions({ source, onClose }) {
   };
   return /* @__PURE__ */ jsxs4(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
     /* @__PURE__ */ jsx4(Scrolling, { pages, children: /* @__PURE__ */ jsxs4(Table2, { "aria-label": "Versions", children: [
-      /* @__PURE__ */ jsxs4(TableHeader2, { children: [
+      /* @__PURE__ */ jsxs4(TableHeader2, { style: TABLE_HEADER, children: [
         /* @__PURE__ */ jsx4(Column2, { isRowHeader: true, children: "Version" }),
         /* @__PURE__ */ jsx4(Column2, { children: "Saved" }),
         /* @__PURE__ */ jsx4(Column2, { "aria-label": "Actions" })

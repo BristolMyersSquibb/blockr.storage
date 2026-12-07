@@ -1,7 +1,8 @@
 // What the dialog of records and the dialog of versions share: the modal
-// dialog with its title and Close, the box in which the table scrolls and
-// shows ten more rows each time its end comes into view, the actions of a row,
-// and the dialog that asks before a delete.
+// dialog with its title and Close, the box that holds the table and shows ten
+// more rows each time the table's end comes into view, the look of the
+// table's header, the actions of a row, and the dialog that asks before a
+// delete.
 
 import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -71,35 +72,46 @@ export function usePages(rows: number): Pages {
 }
 
 /**
- * The box in which a table scrolls, below what stays in place above it, and
- * which shows more of the table's rows, as `usePages()` counts them, each time
- * the table's end comes into view.
+ * The box that holds a table, below what stays in place above it, and sets
+ * how tall the table may grow.
+ * The rows scroll in the box of blockr.ui's table, under the table's header.
+ * The box shows more of the rows, as `usePages()` counts them, each time the
+ * rows end at most 48px below the bottom of the box of blockr.ui's table.
+ * So it shows more at once if the rows do not fill that box, and otherwise
+ * once the user scrolls near their end.
  */
 export function Scrolling({ pages, children }: { readonly pages: Pages; readonly children: ReactNode }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
   const { shown, more } = pages;
   useEffect(() => {
-    const root = box.current;
-    const target = end.current;
-    if (more === undefined || root === null || target === null) return;
-    // The observer calls back when it starts observing, so that a table that
-    // does not yet fill its box shows ten more rows at once.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) more();
-      },
-      { root, rootMargin: "0px 0px 48px 0px" },
-    );
-    observer.observe(target);
+    const own = box.current;
+    if (more === undefined || own === null) return;
+    // Once the check has asked for more rows, it asks no more: the effect
+    // runs again once they show.
+    let asked = false;
+    const check = (): void => {
+      const rows = own.querySelector("table")?.parentElement ?? null;
+      if (asked || rows === null || rows.scrollHeight - rows.scrollTop - rows.clientHeight > NEAR) return;
+      asked = true;
+      more();
+    };
+    // React Aria draws the rows only after this effect runs.
+    // The observer reports once the browser has laid them out, and again each
+    // time this box changes size, as when the rows that do not fill it grow
+    // or shrink.
+    const sizes = new ResizeObserver(check);
+    sizes.observe(own);
+    // A scroll event does not bubble, so this box listens for it in the
+    // capture phase, as it passes down to the box of blockr.ui's table.
+    own.addEventListener("scroll", check, { capture: true, passive: true });
     return () => {
-      observer.disconnect();
+      sizes.disconnect();
+      own.removeEventListener("scroll", check, { capture: true });
     };
   }, [more, shown]);
   return (
     <div ref={box} style={BOX}>
       {children}
-      <div ref={end} style={END} />
     </div>
   );
 }
@@ -238,14 +250,17 @@ function deleteText(deleting: Deleting, user: Owner | undefined): string {
 // The modal is wider than blockr.ui's default, for the table's columns.
 const MODAL = { maxWidth: "48rem" } as const;
 const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
-// The table scrolls in a box of its own, below what stays in place above it,
-// such as the search field. The box positions what React Aria hides in each
-// row, such as the input of a row's checkbox, so that the rows below the box's
-// end do not stretch the dialog.
-const BOX = { position: "relative", maxHeight: "min(60vh, 28rem)", overflowY: "auto", marginTop: "0.75rem" } as const;
-// The element at the table's end, which comes into view when the table
-// scrolls to its end.
-const END = { height: "1px" } as const;
+// The table sits in a box of its own, below what stays in place above it,
+// such as the search field.
+// The box lays out the box of blockr.ui's table as a flex item.
+// A flex item that scrolls may shrink below the height of what it holds.
+// So the box of blockr.ui's table grows no taller than this box, and the
+// rows scroll in it.
+// The table's header stays at the top of that box.
+const BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" } as const;
+// Ten more rows show once the rows end at most this many pixels below the
+// bottom of the box of blockr.ui's table.
+const NEAR = 48;
 const ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" } as const;
 const SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" } as const;
 const ICON_LINK = { display: "inline-flex", padding: "0.25rem" } as const;
@@ -253,3 +268,12 @@ const FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem"
 
 /** The look of a button that shows an icon alone. */
 export const ICON_BUTTON = { padding: "0.25rem" } as const;
+
+/**
+ * The look of the header of a dialog's table.
+ * The header stays in view while the rows scroll under it, and blockr.ui
+ * paints it in the colour of a card.
+ * A dialog's table sits on the dialog's colour, `--bk-color-popover`, so its
+ * header takes that colour.
+ */
+export const TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" } as const;

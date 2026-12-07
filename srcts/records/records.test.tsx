@@ -144,37 +144,72 @@ function notices(s: Started): { code: string; message: string; severity: string 
   }));
 }
 
-// Plays the browser's IntersectionObserver, which happy-dom leaves out. It
-// keeps each observer that the dialog makes, and scrollToEnd() tells the one
-// that observes now that the table's end came into view, as the user scrolls
-// it there.
-function observing(): { readonly scrollToEnd: () => Promise<void> } {
-  const live = new Set<{ readonly callback: IntersectionObserverCallback; readonly observer: IntersectionObserver }>();
+// The box in which the rows of the open dialog's table scroll: the box of
+// blockr.ui's table.
+function rowsBox(): HTMLElement {
+  const box = find(openDialog(), "table").parentElement;
+  if (box === null) throw new Error("The table has no box.");
+  return box;
+}
+
+// The DOM that the tests run on, happy-dom, lays nothing out.
+// So measure() gives the box in which the table's rows scroll the heights that
+// the browser would measure: the height of the rows, the height of the box,
+// and how far the box is scrolled.
+function measure(sizes: { readonly rows: number; readonly box: number; readonly top: number }): void {
+  const box = rowsBox();
+  Object.defineProperty(box, "scrollHeight", { configurable: true, value: sizes.rows });
+  Object.defineProperty(box, "clientHeight", { configurable: true, value: sizes.box });
+  Object.defineProperty(box, "scrollTop", { configurable: true, value: sizes.top });
+}
+
+// Scrolls rows 1000px tall in a box 400px tall, as the user does, until they
+// end the pixels given below the bottom of the box.
+function scrollRows(below: number): Promise<void> {
+  return step(() => {
+    measure({ rows: 1000, box: 400, top: 600 - below });
+    rowsBox().dispatchEvent(new Event("scroll"));
+  });
+}
+
+// Scrolls the rows to their end.
+function scrollToEnd(): Promise<void> {
+  return scrollRows(0);
+}
+
+// Plays the browser's ResizeObserver, whose observers never report in
+// happy-dom.
+// The layOut() that it returns gives the box in which the table's rows scroll
+// the heights given, scrolled to its top.
+// Then it reports to each observer, as the browser does once it has laid the
+// page out.
+function resizing(): { readonly layOut: (sizes: { readonly rows: number; readonly box: number }) => Promise<void> } {
+  const live = new Set<() => void>();
   vi.stubGlobal(
-    "IntersectionObserver",
+    "ResizeObserver",
     class {
-      readonly #entry: { readonly callback: IntersectionObserverCallback; readonly observer: IntersectionObserver };
-      constructor(callback: IntersectionObserverCallback) {
-        this.#entry = { callback, observer: this as unknown as IntersectionObserver };
+      readonly #report: () => void;
+      constructor(report: ResizeObserverCallback) {
+        this.#report = () => {
+          report([], this);
+        };
       }
       observe(): void {
-        live.add(this.#entry);
-      }
-      disconnect(): void {
-        live.delete(this.#entry);
+        live.add(this.#report);
       }
       unobserve(): void {
-        live.delete(this.#entry);
+        live.delete(this.#report);
       }
-      takeRecords(): [] {
-        return [];
+      disconnect(): void {
+        live.delete(this.#report);
       }
     },
   );
   return {
-    scrollToEnd: () =>
+    layOut: (sizes) =>
       step(() => {
-        for (const { callback, observer } of [...live]) callback([{ isIntersecting: true } as IntersectionObserverEntry], observer);
+        measure({ ...sizes, top: 0 });
+        for (const report of [...live]) report();
       }),
   };
 }
@@ -447,7 +482,6 @@ describe("the search", () => {
 
 describe("the rows", () => {
   test("show ten records, and ten more as the table scrolls to its end, from the listing that the plugin holds", async () => {
-    const { scrollToEnd } = observing();
     const s = await browsing({ records: many(25) });
     const listed = vi.spyOn(s.backend.client, "listRecords");
 
@@ -459,8 +493,32 @@ describe("the rows", () => {
     expect(listed).not.toHaveBeenCalled();
   });
 
+  test("show ten more only once the rows end at most 48px below the bottom of their box", async () => {
+    await browsing({ records: many(25) });
+
+    await scrollRows(49);
+    expect(shown()).toHaveLength(10);
+    await scrollRows(48);
+    expect(shown()).toHaveLength(20);
+  });
+
+  test("show ten more at once while they do not fill their box", async () => {
+    const { layOut } = resizing();
+    await browsing({ records: many(25) });
+
+    await layOut({ rows: 1000, box: 400 });
+    expect(shown()).toHaveLength(10);
+    await layOut({ rows: 400, box: 400 });
+    expect(shown()).toHaveLength(20);
+  });
+
+  test("pass under a header in the dialog's colour", async () => {
+    await browsing();
+
+    expect(find(openDialog(), "thead", HTMLElement).style.backgroundColor).toBe("var(--bk-color-popover)");
+  });
+
   test("show ten rows again as the search changes", async () => {
-    const { scrollToEnd } = observing();
     await browsing({ records: many(25) });
     await scrollToEnd();
 
@@ -833,7 +891,6 @@ describe("the selection", () => {
   });
 
   test("with select-all takes every record that the search leaves, the rows that the table does not show yet included", async () => {
-    observing();
     const files = downloads();
     const s = await browsing({ records: many(25) });
     await step(() => {
@@ -857,7 +914,6 @@ describe("the selection", () => {
   });
 
   test("keeps the records that the table does not show yet where the user unchecks a row after select-all", async () => {
-    observing();
     await browsing({ records: many(25) });
 
     await step(() => {
@@ -871,7 +927,6 @@ describe("the selection", () => {
   });
 
   test("deletes every record of the user's that select-all takes", async () => {
-    observing();
     const s = await browsing({ records: many(12) });
 
     await step(() => {
@@ -1177,8 +1232,13 @@ describe("the dialog of versions", () => {
     expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
+  test("draws the header of its table in the dialog's colour", async () => {
+    await browsingVersions();
+
+    expect(find(openDialog(), "thead", HTMLElement).style.backgroundColor).toBe("var(--bk-color-popover)");
+  });
+
   test("shows ten versions, and ten more as the table scrolls to its end", async () => {
-    const { scrollToEnd } = observing();
     const versions = Array.from({ length: 25 }, (_, i) => ({ version: String(25 - i), saved: before((i + 1) * 60), board: boardText(`Board, version ${String(25 - i)}`) }));
     await browsingVersions({ records: [{ owner: "jane", key: "board", writable: true, versions }] });
 

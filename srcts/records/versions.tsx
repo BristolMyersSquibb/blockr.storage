@@ -22,7 +22,7 @@ import { Cell, Column, Row, Table, TableBody, TableHeader } from "@blockr/ui";
 import type { Version } from "../client/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
 import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, Scrolling, StorageDialog, usePages } from "./parts.tsx";
+import { Actions, ConfirmDelete, Scrolling, StorageDialog, TABLE_HEADER, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import type { RecordsSource } from "./source.ts";
 
@@ -73,7 +73,7 @@ function Versions({ source, onClose }: { readonly source: RecordsSource; readonl
     <StorageDialog title={`All versions of ${label}`} onClose={onClose}>
       <Scrolling pages={pages}>
         <Table aria-label="Versions">
-          <TableHeader>
+          <TableHeader style={TABLE_HEADER}>
             <Column isRowHeader>Version</Column>
             <Column>Saved</Column>
             <Column aria-label="Actions" />

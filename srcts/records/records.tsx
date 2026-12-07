@@ -34,7 +34,7 @@ import type { Version } from "../client/index.ts";
 import { ChevronDown, ChevronRight, Upload } from "../icons/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
 import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, ICON_BUTTON, Scrolling, StorageDialog, usePages } from "./parts.tsx";
+import { Actions, ConfirmDelete, ICON_BUTTON, Scrolling, StorageDialog, TABLE_HEADER, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import { sameRecord } from "./source.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "./source.ts";
@@ -244,7 +244,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
       )}
       <Scrolling pages={pages}>
         <Table aria-label="Workflows" selectionMode="multiple" selectedKeys={selected} onSelectionChange={changeSelection}>
-          <TableHeader>
+          <TableHeader style={TABLE_HEADER}>
             <Column isRowHeader>Workflow</Column>
             <Column>Saved</Column>
             <Column aria-label="Actions" />

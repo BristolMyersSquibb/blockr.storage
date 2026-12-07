@@ -533,7 +533,8 @@ A failure that the key chooser shows raises no notification.
   Each dialog takes the rest from the plugin, through the `RecordsSource`.
 - **Calls:** React, the labels, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button` and `Tooltip`.
 - **Tests:** [`records.test.tsx`][records-test] starts the plugin as the plugin's tests do, opens the dialogs through "All workflows…" and "All versions…", and drives them as the user would, through blockr.ui's stubs.
-  It plays the browser's `IntersectionObserver`, which happy-dom leaves out, its downloads and its file picker.
+  It plays the browser's downloads and its file picker.
+  Since happy-dom lays nothing out, it also gives the box of each table the heights that the browser would measure, and plays the browser's `ResizeObserver`.
 
 ### The overlays
 
