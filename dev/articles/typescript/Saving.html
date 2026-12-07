@@ -11,7 +11,7 @@
 <link href="../../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../../deps/headroom-0.11.0/headroom.min.js"></script><script src="../../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../../deps/search-1.0.0/fuse.min.js"></script><script src="../../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../../pkgdown.js"></script><meta property="og:title" content="Saving">
 <meta name="robots" content="noindex">
-<style>small.dont-index:has(a[href*="/vignettes/articles/typescript/"]) { display: none; }</style>
+<script>if (window.mermaid) mermaid.initialize({ startOnLoad: false, theme: "default" });</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -163,7 +163,7 @@ file.</td>
 <div class="section level2">
 <h2 id="createrecordargs">CreateRecordArgs<a class="anchor" aria-label="anchor" href="#createrecordargs"></a>
 </h2>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L113" class="external-link">srcts/client/client.ts:113</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L113" class="external-link">srcts/client/client.ts:113</a></p>
 <p>The args of <code>createRecord()</code>. The client sends the board
 alone as the body of the request, and the key in the URL’s query.</p>
 <div class="section level3">
@@ -192,7 +192,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The key to create the record under.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L115" class="external-link">srcts/client/client.ts:115</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L115" class="external-link">srcts/client/client.ts:115</a></td>
 </tr>
 <tr class="even">
 <td>
@@ -202,7 +202,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <td><code>string</code></td>
 <td>The board of the record’s first version, as the text of its JSON, as
 <code>core.store.save()</code> writes it.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L120" class="external-link">srcts/client/client.ts:120</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L120" class="external-link">srcts/client/client.ts:120</a></td>
 </tr>
 </tbody>
 </table>
@@ -275,7 +275,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <div class="section level2">
 <h2 id="addversionargs">AddVersionArgs<a class="anchor" aria-label="anchor" href="#addversionargs"></a>
 </h2>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L128" class="external-link">srcts/client/client.ts:128</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L128" class="external-link">srcts/client/client.ts:128</a></p>
 <p>The args of <code>addVersion()</code>. The client sends the board
 alone as the body of the request, and the owner and the key in the URL’s
 query.</p>
@@ -305,7 +305,7 @@ query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The record’s owner.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L130" class="external-link">srcts/client/client.ts:130</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L130" class="external-link">srcts/client/client.ts:130</a></td>
 </tr>
 <tr class="even">
 <td>
@@ -314,7 +314,7 @@ query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The record’s key.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L132" class="external-link">srcts/client/client.ts:132</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L132" class="external-link">srcts/client/client.ts:132</a></td>
 </tr>
 <tr class="odd">
 <td>
@@ -324,7 +324,7 @@ query.</p>
 <td><code>string</code></td>
 <td>The board of the new version, as the text of its JSON, as
 <code>core.store.save()</code> writes it.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/75db65fe9c5e294a86cbd40ef756a5fb5b3a6161/srcts/client/client.ts#L137" class="external-link">srcts/client/client.ts:137</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/b9232cdeb2683f84eb48fa7d2a82758290417254/srcts/client/client.ts#L137" class="external-link">srcts/client/client.ts:137</a></td>
 </tr>
 </tbody>
 </table>

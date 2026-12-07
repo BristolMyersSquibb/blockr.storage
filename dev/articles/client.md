@@ -625,8 +625,7 @@ opens. A failure that the key chooser shows raises no notification.
   `download()` of `@blockr/core/util`, and the page’s `location` and
   `history`. It calls these members of `CoreApi`: `request()`,
   `store.board()`, `store.save()`, `store.open()`,
-  `notifications.notify()` and
-  [`log()`](https://rdrr.io/r/base/Log.html).
+  `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in
   memory in the place of the client’s. A stand-in for the key chooser

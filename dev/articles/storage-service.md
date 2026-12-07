@@ -25,8 +25,7 @@ failures, the capability that gives the operation, and an example of
 each. Its schemas and examples settle every detail that this vignette
 leaves out. The package’s repository holds it as
 [`inst/storage-api.json`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json),
-and R finds the installed file with
-[`system.file()`](https://rdrr.io/r/base/system.file.html):
+and R finds the installed file with `system.file()`:
 
 ``` r
 

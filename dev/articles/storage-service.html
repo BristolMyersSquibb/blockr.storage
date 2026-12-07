@@ -13,7 +13,7 @@
 <link href="storage-service_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Write a storage service">
 <meta name="robots" content="noindex">
-<style>small.dont-index:has(a[href*="/vignettes/articles/typescript/"]) { display: none; }</style>
+<script>if (window.mermaid) mermaid.initialize({ startOnLoad: false, theme: "default" });</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -90,7 +90,7 @@
 <p>In blockr.session, a backend of one’s own was an R object with methods for the rack generics. The storage API takes their place, and no call to a service goes through R.</p>
 <section class="level2"><h2 id="the-description-of-the-api">The description of the API<a class="anchor" aria-label="anchor" href="#the-description-of-the-api"></a>
 </h2>
-<p>The package installs the description of the storage API, <code>storage-api.json</code>, an OpenAPI 3.1 file. A service is written against this file. It gives each operation with its args, its reply and its failures, the capability that gives the operation, and an example of each. Its schemas and examples settle every detail that this vignette leaves out. The package’s repository holds it as <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, and R finds the installed file with <code><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file()</a></code>:</p>
+<p>The package installs the description of the storage API, <code>storage-api.json</code>, an OpenAPI 3.1 file. A service is written against this file. It gives each operation with its args, its reply and its failures, the capability that gives the operation, and an example of each. Its schemas and examples settle every detail that this vignette leaves out. The package’s repository holds it as <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/inst/storage-api.json" class="external-link"><code>inst/storage-api.json</code></a>, and R finds the installed file with <code>system.file()</code>:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"storage-api.json"</span>, package <span class="op">=</span> <span class="st">"blockr.storage"</span><span class="op">)</span></span>
