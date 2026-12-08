@@ -339,7 +339,7 @@ Download gives the open version as the backend stores it, in a file named after 
 ### The sharing settings
 
 "Share…" opens the sharing settings of the open record, a modal dialog of blockr.ui's components, whose title names the record, as "Share sales-review".
-The plugin passes `openSharing()` the record, the backend's capabilities and the plugin's client of the storage API.
+The plugin passes `openSharing()` the record, the backend's capabilities, the plugin's client of the storage API and the log of blockr.storage.
 The settings close when the user closes them, and when the next board opens.
 
 The settings have three parts:
@@ -371,6 +371,10 @@ They run one change at a time, and read the access again after each change, whet
 While a change runs, their controls take no input, but they keep the focus rather than grey out, since a disabled control loses the focus to the page.
 So they show what the backend holds.
 If a change or a search fails, the settings show the failure's message, and raise no notification.
+Someone may remove a share in Connect's own settings while the sharing settings are open.
+If the user then removes that share, the settings say that it is gone, by the name that they list it by.
+If what failed is not a `StorageError`, it is a fault of code, since the client turns each failure of a call into a `StorageError`.
+The settings then also log it at the level error, through the log of blockr.storage, so that its stack reaches the log.
 If the read after a change fails, they show why in place of the access, the shares and the search, rather than the access as it was before the change.
 If a change fails after the user closed the settings, the plugin raises the failure as a notification, which holds until the user opens the settings again.
 
@@ -594,7 +598,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Entry point:** [`srcts/sharing/index.ts`][sharing-index], which offers `openSharing()`.
 - **Data:** while the settings are open, the access and the shares that `access` last gave, whether a change runs, and the failure that they show.
   The search holds what the user typed, the users and groups that it found, and its own failure.
-- **Calls:** React, `openOverlay()`, the client of the storage API that the plugin passes, `errorMessage()` of `@blockr/core/util`, and blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `Select`, `SelectItem`, `ComboBox`, `ComboBoxItem`, `Text` and `Button`.
+- **Calls:** React, `openOverlay()`, the client of the storage API and the log of blockr.storage that the plugin passes, `errorMessage()` of `@blockr/core/util`, blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `ComboBox`, `ComboBoxItem`, `Icon`, `Text` and `Button`, and React Aria's `RadioGroup`.
 - **Tests:** [`sharing.test.tsx`][sharing-test] draws the settings on happy-dom through blockr.ui's stubs, over a backend in memory, and drives them as the user would.
   It covers each access, the shares, the search, failures and each capability left out.
   Random runs of changes check after each change that the settings show what the backend holds.
