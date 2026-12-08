@@ -4,7 +4,7 @@
 // It is a modal dialog of blockr.ui, "All versions of" the open record, with a
 // table of the record's versions, and Close:
 // - The table shows the versions that the plugin holds, the latest first, ten
-//   rows at first, and ten more each time its end comes into view. The plugin
+//   rows at first, and ten more each time it scrolls to its end. The plugin
 //   lists the versions again when the dialog opens.
 // - Each row shows the version and how long ago it was saved. It has Load, a
 //   link that opens the version in a new tab, Download and Delete. The open
@@ -18,11 +18,12 @@
 
 import type { ReactElement } from "react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { TableLoadMoreItem } from "react-aria-components";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@blockr/ui";
 import type { Version } from "../client/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
 import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, Scrolling, StorageDialog, TABLE_HEADER, usePages } from "./parts.tsx";
+import { Actions, ConfirmDelete, StorageDialog, TABLE_BOX, TABLE_HEADER, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import type { RecordsSource } from "./source.ts";
 
@@ -71,7 +72,7 @@ function Versions({ source, onClose }: { readonly source: RecordsSource; readonl
 
   return (
     <StorageDialog title={`All versions of ${label}`} onClose={onClose}>
-      <Scrolling pages={pages}>
+      <div style={TABLE_BOX}>
         <Table aria-label="Versions">
           <TableHeader style={TABLE_HEADER}>
             <Column isRowHeader>Version</Column>
@@ -112,9 +113,10 @@ function Versions({ source, onClose }: { readonly source: RecordsSource; readonl
                 </Row>
               );
             })}
+            {pages.more === undefined ? null : <TableLoadMoreItem onLoadMore={pages.more} scrollOffset={0} />}
           </TableBody>
         </Table>
-      </Scrolling>
+      </div>
       <ConfirmDelete
         deleting={deleting}
         user={user}

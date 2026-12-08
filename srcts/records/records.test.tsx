@@ -10,12 +10,42 @@
 import type { Notification } from "@blockr/core";
 import { strFromU8, unzipSync } from "fflate";
 import { act } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { expectedErrors } from "@blockr/ui/stubs";
 import { find, openDialog, pointerPress, press, rowCheckbox, rows, step, toggle, type } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
 import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
 import type { Started, StartedOptions, StoredRecord } from "../testing/index.ts";
-import { search } from "./index.ts";
+
+// The observers that watch the end of a table's rows now, as React Aria's
+// TableLoadMoreItem makes them through the browser's IntersectionObserver,
+// which each test plays, since happy-dom leaves it out.
+const watching = new Set<{ readonly report: IntersectionObserverCallback; readonly observer: IntersectionObserver }>();
+
+beforeEach(() => {
+  watching.clear();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      readonly #entry: { readonly report: IntersectionObserverCallback; readonly observer: IntersectionObserver };
+      constructor(report: IntersectionObserverCallback) {
+        this.#entry = { report, observer: this as unknown as IntersectionObserver };
+      }
+      observe(): void {
+        watching.add(this.#entry);
+      }
+      unobserve(): void {
+        watching.delete(this.#entry);
+      }
+      disconnect(): void {
+        watching.delete(this.#entry);
+      }
+      takeRecords(): [] {
+        return [];
+      }
+    },
+  );
+});
 
 afterEach(async () => {
   // Closes the dialogs that a test left open, as the plugin's signal aborts,
@@ -135,83 +165,34 @@ function asking(): HTMLElement | null {
   return document.querySelector('[role="alertdialog"]');
 }
 
-// The notifications that hold, by their codes and their messages.
+// The notifications that the plugin holds, by their codes, their messages and
+// how serious they are. Those of core, of R and of other plugins do not count.
 function notices(s: Started): { code: string; message: string; severity: string }[] {
-  return s.stub.core.notifications.get().map((n: Notification) => ({
-    code: n.source.kind === "r" ? "" : n.source.code,
-    message: n.message,
-    severity: n.severity,
-  }));
+  return s.stub.core.notifications
+    .get()
+    .flatMap((n: Notification) =>
+      n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === s.plugin
+        ? [{ code: n.source.code, message: n.message, severity: n.severity }]
+        : [],
+    );
 }
 
-// The box in which the rows of the open dialog's table scroll: the box of
-// blockr.ui's table.
-function rowsBox(): HTMLElement {
-  const box = find(openDialog(), "table").parentElement;
-  if (box === null) throw new Error("The table has no box.");
-  return box;
+// Presses the button named as given, which asks before a delete, confirms
+// the delete, and waits for what follows.
+async function confirmDelete(s: Started, label: string): Promise<void> {
+  await pointerPress(named(label));
+  const dialog = asking();
+  if (dialog === null) throw new Error("No dialog asks.");
+  await pointerPress(button("Delete", dialog));
+  await settle(s);
 }
 
-// The DOM that the tests run on, happy-dom, lays nothing out.
-// So measure() gives the box in which the table's rows scroll the heights that
-// the browser would measure: the height of the rows, the height of the box,
-// and how far the box is scrolled.
-function measure(sizes: { readonly rows: number; readonly box: number; readonly top: number }): void {
-  const box = rowsBox();
-  Object.defineProperty(box, "scrollHeight", { configurable: true, value: sizes.rows });
-  Object.defineProperty(box, "clientHeight", { configurable: true, value: sizes.box });
-  Object.defineProperty(box, "scrollTop", { configurable: true, value: sizes.top });
-}
-
-// Scrolls rows 1000px tall in a box 400px tall, as the user does, until they
-// end the pixels given below the bottom of the box.
-function scrollRows(below: number): Promise<void> {
-  return step(() => {
-    measure({ rows: 1000, box: 400, top: 600 - below });
-    rowsBox().dispatchEvent(new Event("scroll"));
-  });
-}
-
-// Scrolls the rows to their end.
+// Scrolls the table to its end, as the user does: each observer that watches
+// the end of the rows reports that it came into view.
 function scrollToEnd(): Promise<void> {
-  return scrollRows(0);
-}
-
-// Plays the browser's ResizeObserver, whose observers never report in
-// happy-dom.
-// The layOut() that it returns gives the box in which the table's rows scroll
-// the heights given, scrolled to its top.
-// Then it reports to each observer, as the browser does once it has laid the
-// page out.
-function resizing(): { readonly layOut: (sizes: { readonly rows: number; readonly box: number }) => Promise<void> } {
-  const live = new Set<() => void>();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      readonly #report: () => void;
-      constructor(report: ResizeObserverCallback) {
-        this.#report = () => {
-          report([], this);
-        };
-      }
-      observe(): void {
-        live.add(this.#report);
-      }
-      unobserve(): void {
-        live.delete(this.#report);
-      }
-      disconnect(): void {
-        live.delete(this.#report);
-      }
-    },
-  );
-  return {
-    layOut: (sizes) =>
-      step(() => {
-        measure({ ...sizes, top: 0 });
-        for (const report of [...live]) report();
-      }),
-  };
+  return step(() => {
+    for (const { report, observer } of [...watching]) report([{ isIntersecting: true } as IntersectionObserverEntry], observer);
+  });
 }
 
 // The files that the browser downloads, by their names, with their contents.
@@ -255,28 +236,6 @@ function pickingFiles(files: readonly File[]): { readonly clicked: HTMLInputElem
 function file(name: string, text: string): File {
   return new File([text], name, { type: "application/json" });
 }
-
-describe("search()", () => {
-  const listed = [
-    { owner: "jane", key: "Sales-Review" },
-    { owner: "John", key: "q3-cohorts" },
-    { owner: "jane", key: "iris" },
-  ];
-
-  test.each([
-    ["", ["Sales-Review", "q3-cohorts", "iris"]],
-    ["  ", ["Sales-Review", "q3-cohorts", "iris"]],
-    ["sales", ["Sales-Review"]],
-    ["REVIEW", ["Sales-Review"]],
-    ["john", ["q3-cohorts"]],
-    [" JANE ", ["Sales-Review", "iris"]],
-    ["s", ["Sales-Review", "q3-cohorts", "iris"]],
-    ["john/q3", []],
-    ["zzz", []],
-  ])("leaves, for %j, the records whose key or owner holds it, ignoring case, in order", (query, keys) => {
-    expect(search(listed, query).map((record) => record.key)).toEqual(keys);
-  });
-});
 
 describe("opening the dialog", () => {
   test("All workflows… opens the dialog of records, which lists the records again", async () => {
@@ -331,7 +290,7 @@ describe("opening the dialog", () => {
     await settle(s);
 
     expect(shown()).toEqual([]);
-    expect(openDialog().textContent).toContain("The workflows could not be listed.");
+    expect(openDialog().textContent).toContain("The workflows could not be listed. The folder could not be read.");
     expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
@@ -383,12 +342,27 @@ describe("opening the dialog", () => {
     expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).toContain("Upload");
   });
 
-  test("shows no workflow and leaves out Upload if the plugin does not use the backend", async () => {
+  test("shows no workflow and leaves out Upload if the plugin does not use the backend, and says why", async () => {
     await browsing({ client: (backend) => ({ ...backend.client, user: () => Promise.reject(new StorageError("unauthorized", "Sign in again.")) }) });
 
     expect(shown()).toEqual([]);
-    expect(openDialog().textContent).toContain("The workflows could not be listed.");
+    expect(openDialog().textContent).toContain("The workflows could not be listed. Sign in again.");
     expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).not.toContain("Upload");
+  });
+
+  test("says why no workflow shows if R's reply names no backend that the plugin reaches, rather than waiting", async () => {
+    const errors = expectedErrors(/names no backend that the plugin reaches/);
+    const s = await started({ records: seeded(), backend: { backend: ["none"], url: ["x"] }, wait: false });
+    await settle(s);
+
+    await step(() => {
+      void s.run("workflows", "all");
+    });
+    await settle(s);
+
+    expect(errors).toHaveLength(1);
+    expect(openDialog().textContent).not.toContain("Listing the workflows…");
+    expect(openDialog().textContent).toContain("The workflows could not be listed. R's reply to the request backend");
   });
 
   test("says where no workflow is saved yet", async () => {
@@ -478,38 +452,63 @@ describe("the search", () => {
     });
     expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
   });
+
+  // Records of jane's, John's and jürgen's, the latest save first.
+  const owners = (): StoredRecord[] =>
+    [
+      { owner: "jane", key: "Sales-Review" },
+      { owner: "John", key: "q3-cohorts" },
+      { owner: "jane", key: "iris" },
+      { owner: "jürgen", key: "Café-übersicht" },
+    ].map((record, i) => ({
+      ...record,
+      writable: record.owner === "jane",
+      versions: [{ version: "1", saved: before((i + 1) * 60), board: boardText(record.key) }],
+    }));
+
+  test.each([
+    ["", ["Sales-Review", "John/q3-cohorts", "iris", "jürgen/Café-übersicht"]],
+    ["  ", ["Sales-Review", "John/q3-cohorts", "iris", "jürgen/Café-übersicht"]],
+    ["sales", ["Sales-Review"]],
+    ["REVIEW", ["Sales-Review"]],
+    ["john", ["John/q3-cohorts"]],
+    [" JANE ", ["Sales-Review", "iris"]],
+    ["jurgen", ["jürgen/Café-übersicht"]],
+    ["cafe", ["jürgen/Café-übersicht"]],
+    ["UBERSICHT", ["jürgen/Café-übersicht"]],
+    ["john/q3", []],
+    ["zzz", []],
+  ])("leaves, for %j, the records whose key or owner holds it, ignoring case and accents, in order", async (query, labels) => {
+    await browsing({ records: owners() });
+
+    await step(() => {
+      type(find(openDialog(), "input", HTMLInputElement), query);
+    });
+
+    expect(shown().map(([label]) => label)).toEqual(labels);
+  });
 });
 
 describe("the rows", () => {
-  test("show ten records, and ten more as the table scrolls to its end, from the listing that the plugin holds", async () => {
+  test("show ten records, and ten more as the table scrolls to its end until every row shows, from the listing that the plugin holds", async () => {
     const s = await browsing({ records: many(25) });
     const listed = vi.spyOn(s.backend.client, "listRecords");
 
     expect(shown()).toHaveLength(10);
+    expect(watching.size).toBe(1);
     await scrollToEnd();
     expect(shown()).toHaveLength(20);
     await scrollToEnd();
     expect(shown().map(([label]) => label)).toEqual(Array.from({ length: 25 }, (_, i) => `board-${String(i + 1)}`));
+    expect(watching.size).toBe(0);
     expect(listed).not.toHaveBeenCalled();
   });
 
-  test("show ten more only once the rows end at most 48px below the bottom of their box", async () => {
-    await browsing({ records: many(25) });
+  test("leave the end of the table unwatched while every row shows", async () => {
+    await browsing();
 
-    await scrollRows(49);
-    expect(shown()).toHaveLength(10);
-    await scrollRows(48);
-    expect(shown()).toHaveLength(20);
-  });
-
-  test("show ten more at once while they do not fill their box", async () => {
-    const { layOut } = resizing();
-    await browsing({ records: many(25) });
-
-    await layOut({ rows: 1000, box: 400 });
-    expect(shown()).toHaveLength(10);
-    await layOut({ rows: 400, box: 400 });
-    expect(shown()).toHaveLength(20);
+    expect(shown()).toHaveLength(2);
+    expect(watching.size).toBe(0);
   });
 
   test("pass under a header in the dialog's colour", async () => {
@@ -710,6 +709,23 @@ describe("the versions", () => {
     expect(row("The versions did not load.").querySelector('input[type="checkbox"]')).toBeNull();
     expect(notices(s)).toEqual([{ code: "not_found", message: "No workflow jane/sales-review exists.", severity: "error" }]);
   });
+
+  test("keep why one record's versions did not load while another record's versions load", async () => {
+    const s = await browsing({
+      client: (backend) => ({
+        ...backend.client,
+        recordVersions: (args) => (args.owner === "jane" ? Promise.reject(new StorageError("failed", "The folder could not be read.")) : backend.client.recordVersions(args)),
+      }),
+    });
+
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+    await pointerPress(named("Show the versions of john/q3-cohorts"));
+    await settle(s);
+
+    expect(shown().map(([label]) => label)).toEqual(["sales-review", "The versions did not load.", "john/q3-cohorts", "Version 3"]);
+    expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
+  });
 });
 
 describe("deleting", () => {
@@ -825,6 +841,45 @@ describe("deleting", () => {
       { code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
     ]);
   });
+
+  test("keeps why a record was not deleted while another record is deleted, until that record is deleted", async () => {
+    let refuses = true;
+    const records = seeded();
+    records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(7200), board: boardText("Iris") }] });
+    const s = await browsing({
+      records,
+      client: (backend) => ({
+        ...backend.client,
+        deleteRecord: (args) => (refuses && args.key === "iris" ? Promise.reject(new StorageError("forbidden", "You may not delete jane/iris.")) : backend.client.deleteRecord(args)),
+      }),
+    });
+
+    await confirmDelete(s, "Delete iris");
+    await confirmDelete(s, "Delete sales-review");
+
+    expect(notices(s)).toEqual([
+      { code: "forbidden", message: "The workflow iris was not deleted. You may not delete jane/iris.", severity: "error" },
+      { code: "deleted", message: "Deleted workflow sales-review", severity: "message" },
+    ]);
+
+    refuses = false;
+    await confirmDelete(s, "Delete iris");
+
+    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow iris", severity: "message" }]);
+  });
+
+  test("of a record takes back why one of its versions was not deleted", async () => {
+    const s = await browsing({
+      client: (backend) => ({ ...backend.client, deleteVersion: () => Promise.reject(new StorageError("failed", "The folder could not be written.")) }),
+    });
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+
+    await confirmDelete(s, "Delete version 6 of sales-review");
+    await confirmDelete(s, "Delete sales-review");
+
+    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
+  });
 });
 
 describe("the selection", () => {
@@ -924,6 +979,20 @@ describe("the selection", () => {
     });
 
     expect(named("Selected workflows").textContent).toContain("24 workflows selected");
+  });
+
+  test("empties where the user unchecks the header's checkbox after select-all, the records that the table does not show yet included", async () => {
+    await browsing({ records: many(25) });
+
+    await step(() => {
+      toggle(everyRow());
+    });
+    expect(named("Selected workflows").textContent).toContain("25 workflows selected");
+    await step(() => {
+      toggle(everyRow());
+    });
+
+    expect(document.querySelector('[aria-label="Selected workflows"]')).toBeNull();
   });
 
   test("deletes every record of the user's that select-all takes", async () => {
@@ -1039,6 +1108,34 @@ describe("downloads", () => {
       { code: "not_found", message: "The workflow john/q3-cohorts did not download. No workflow john/q3-cohorts exists.", severity: "error" },
     ]);
   });
+
+  test("keep why a record did not download while another record downloads, until that record downloads", async () => {
+    const files = downloads();
+    let fails = true;
+    const s = await browsing({
+      client: (backend) => ({
+        ...backend.client,
+        readVersion: (args) => (fails && args.owner === "john" ? Promise.reject(new StorageError("failed", "The folder could not be read.")) : backend.client.readVersion(args)),
+      }),
+    });
+
+    await pointerPress(named("Download john/q3-cohorts"));
+    await settle(s);
+    await pointerPress(named("Download sales-review"));
+    await settle(s);
+
+    expect(files.map((got) => got.name)).toEqual(["sales-review.json"]);
+    expect(notices(s)).toEqual([
+      { code: "failed", message: "The workflow john/q3-cohorts did not download. The folder could not be read.", severity: "error" },
+    ]);
+
+    fails = false;
+    await pointerPress(named("Download john/q3-cohorts"));
+    await settle(s);
+
+    expect(files.map((got) => got.name)).toEqual(["sales-review.json", "q3-cohorts.json"]);
+    expect(notices(s)).toEqual([]);
+  });
 });
 
 describe("Upload", () => {
@@ -1085,6 +1182,30 @@ describe("Upload", () => {
     expect(uploaded).toEqual({ code: "uploaded", message: "Uploaded iris.json as iris", severity: "message" });
     expect(skipped).toMatchObject({ code: "board_open_failed", severity: "error" });
     expect(skipped?.message).toMatch(/^The file today\.json was not uploaded\. The store refused to open the board/);
+    expect(s.stub.logged.filter((line) => line.package === "blockr.storage" && line.level === "error")).toEqual([]);
+  });
+
+  test("logs a fault of the store's check at error, and skips the file with a notification", async () => {
+    const errors = expectedErrors(/The check of the board in the file iris\.json failed/);
+    pickingFiles([file("iris.json", boardText("Iris"))]);
+    const s = await browsing();
+    vi.spyOn(s.stub.core.store, "check").mockRejectedValue(new TypeError("The schema cannot be read."));
+
+    await pointerPress(button("Upload"));
+    await settle(s);
+
+    expect(s.backend.records.map((record) => record.key)).toEqual(["sales-review", "q3-cohorts"]);
+    expect(notices(s)).toEqual([
+      { code: "board_open_failed", message: "The file iris.json was not uploaded. The schema cannot be read.", severity: "error" },
+    ]);
+    expect(errors).toHaveLength(1);
+    expect(s.stub.logged).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        package: "blockr.storage",
+        message: "The check of the board in the file iris.json failed: The schema cannot be read.",
+      }),
+    );
   });
 
   test("skips a file whose key the backend still refuses, with a notification that names the file and gives the backend's message", async () => {

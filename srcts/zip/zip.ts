@@ -37,23 +37,3 @@ export function zip(entries: readonly ZipEntry[]): Blob {
   );
   return new Blob([zipSync(files)], { type: "application/zip" });
 }
-
-/**
- * Has the browser download the files as a zip file of the name given, as
- * blockr.core's `download()` downloads a JSON file.
- * It reaches for `doc`, the page's document unless given, only as it runs.
- */
-export function downloadZip(entries: readonly ZipEntry[], name: string, doc: Document = document): void {
-  const url = URL.createObjectURL(zip(entries));
-  const link = doc.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  doc.body.append(link);
-  link.click();
-  link.remove();
-  // The download has started once click() returns.
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 0);
-}

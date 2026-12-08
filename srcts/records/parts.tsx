@@ -1,11 +1,10 @@
 // What the dialog of records and the dialog of versions share: the modal
-// dialog with its title and Close, the box that holds the table and shows ten
-// more rows each time the table's end comes into view, the look of the
-// table's header, the actions of a row, and the dialog that asks before a
-// delete.
+// dialog with its title and Close, how many rows the table shows, the look of
+// the table's box and of its header, the actions of a row, and the dialog
+// that asks before a delete.
 
 import type { ReactElement, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { AlertDialog, Button, Dialog, Heading, Icon, Link, Modal, Tooltip, TooltipTrigger } from "@blockr/ui";
 import type { Owner, Version } from "../client/index.ts";
 import { Download, SquareArrowUpRightExit, Trash } from "../icons/index.ts";
@@ -42,8 +41,8 @@ export function StorageDialog({ title, onClose, children }: { readonly title: st
   );
 }
 
-// How many rows a table shows at first, and how many more each time its end
-// comes into view.
+// How many rows a table shows at first, and how many more each time it
+// scrolls to its end.
 const PAGE = 10;
 
 /** How many rows of a table show. */
@@ -57,8 +56,13 @@ export interface Pages {
 }
 
 /**
- * How many of the rows given show in the table that `Scrolling` holds: ten at
- * first, and ten more each time the table's end comes into view.
+ * How many of the rows given show in a table: ten at first, and ten more each
+ * time the table scrolls to its end.
+ * The table's body ends with React Aria's `TableLoadMoreItem` while some rows
+ * do not show, which calls `more` as it comes into view at the end of the
+ * rows, `scrollOffset` 0.
+ * React Aria watches it anew each time the rows change, so ten more show at
+ * once while the rows do not fill the table's box.
  */
 export function usePages(rows: number): Pages {
   const [shown, setShown] = useState(PAGE);
@@ -69,51 +73,6 @@ export function usePages(rows: number): Pages {
     setShown(PAGE);
   }, []);
   return { shown, more: shown < rows ? more : undefined, reset };
-}
-
-/**
- * The box that holds a table, below what stays in place above it, and sets
- * how tall the table may grow.
- * The rows scroll in the box of blockr.ui's table, under the table's header.
- * The box shows more of the rows, as `usePages()` counts them, each time the
- * rows end at most 48px below the bottom of the box of blockr.ui's table.
- * So it shows more at once if the rows do not fill that box, and otherwise
- * once the user scrolls near their end.
- */
-export function Scrolling({ pages, children }: { readonly pages: Pages; readonly children: ReactNode }): ReactElement {
-  const box = useRef<HTMLDivElement>(null);
-  const { shown, more } = pages;
-  useEffect(() => {
-    const own = box.current;
-    if (more === undefined || own === null) return;
-    // Once the check has asked for more rows, it asks no more: the effect
-    // runs again once they show.
-    let asked = false;
-    const check = (): void => {
-      const rows = own.querySelector("table")?.parentElement ?? null;
-      if (asked || rows === null || rows.scrollHeight - rows.scrollTop - rows.clientHeight > NEAR) return;
-      asked = true;
-      more();
-    };
-    // React Aria draws the rows only after this effect runs.
-    // The observer reports once the browser has laid them out, and again each
-    // time this box changes size, as when the rows that do not fill it grow
-    // or shrink.
-    const sizes = new ResizeObserver(check);
-    sizes.observe(own);
-    // A scroll event does not bubble, so this box listens for it in the
-    // capture phase, as it passes down to the box of blockr.ui's table.
-    own.addEventListener("scroll", check, { capture: true, passive: true });
-    return () => {
-      sizes.disconnect();
-      own.removeEventListener("scroll", check, { capture: true });
-    };
-  }, [more, shown]);
-  return (
-    <div ref={box} style={BOX}>
-      {children}
-    </div>
-  );
 }
 
 /**
@@ -250,17 +209,6 @@ function deleteText(deleting: Deleting, user: Owner | undefined): string {
 // The modal is wider than blockr.ui's default, for the table's columns.
 const MODAL = { maxWidth: "48rem" } as const;
 const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
-// The table sits in a box of its own, below what stays in place above it,
-// such as the search field.
-// The box lays out the box of blockr.ui's table as a flex item.
-// A flex item that scrolls may shrink below the height of what it holds.
-// So the box of blockr.ui's table grows no taller than this box, and the
-// rows scroll in it.
-// The table's header stays at the top of that box.
-const BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" } as const;
-// Ten more rows show once the rows end at most this many pixels below the
-// bottom of the box of blockr.ui's table.
-const NEAR = 48;
 const ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" } as const;
 const SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" } as const;
 const ICON_LINK = { display: "inline-flex", padding: "0.25rem" } as const;
@@ -268,6 +216,16 @@ const FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem"
 
 /** The look of a button that shows an icon alone. */
 export const ICON_BUTTON = { padding: "0.25rem" } as const;
+
+/**
+ * The look of the box that holds a dialog's table, below what stays in place
+ * above it, such as the search field.
+ * The box lays out the box of blockr.ui's table as a flex item.
+ * A flex item that scrolls may shrink below the height of what it holds.
+ * So the box of blockr.ui's table grows no taller than this box, and the rows
+ * scroll in it, under the table's header.
+ */
+export const TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" } as const;
 
 /**
  * The look of the header of a dialog's table.

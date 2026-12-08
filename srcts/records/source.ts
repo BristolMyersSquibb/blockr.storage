@@ -30,6 +30,11 @@ export interface RecordsState {
    * the plugin starts.
    */
   readonly listing: boolean;
+  /**
+   * Why the plugin holds no listing: the message of the listing's failure, or
+   * of why the plugin reaches no backend.
+   */
+  readonly failed: string | undefined;
   /** The user as an owner of records, once the backend's `user` has come. */
   readonly user: Owner | undefined;
   /** The open record, with the version that is open, or undefined. */

@@ -3,13 +3,9 @@
 // as a reader of zip files does.
 
 import { strFromU8, unzipSync } from "fflate";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { downloadZip, zip } from "./index.ts";
+import { describe, expect, test, vi } from "vitest";
+import { zip } from "./index.ts";
 import type { ZipEntry } from "./index.ts";
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 // The files of a zip file, by their names, in order, with their texts.
 async function unzipped(blob: Blob): Promise<[string, string][]> {
@@ -81,28 +77,5 @@ describe("zip()", () => {
 
   test("holds no file where it is given none", async () => {
     expect(await unzipped(zip([]))).toEqual([]);
-  });
-});
-
-describe("downloadZip()", () => {
-  test("has the browser download the zip file under the name given, and then lets the file go", async () => {
-    let blob: Blob | undefined;
-    vi.spyOn(URL, "createObjectURL").mockImplementation((made) => {
-      blob = made as Blob;
-      return "blob:test/1";
-    });
-    const revoked = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    const clicked: { href: string; download: string; connected: boolean }[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      clicked.push({ href: this.href, download: this.download, connected: this.isConnected });
-    });
-
-    downloadZip([{ name: "a.json", text: "{}", modified: MODIFIED }], "workflows.zip");
-
-    expect(clicked).toEqual([{ href: "blob:test/1", download: "workflows.zip", connected: true }]);
-    expect(document.querySelector("a[download]")).toBeNull();
-    expect(await unzipped(blob ?? new Blob())).toEqual([["a.json", "{}"]]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(revoked).toHaveBeenCalledWith("blob:test/1");
   });
 });

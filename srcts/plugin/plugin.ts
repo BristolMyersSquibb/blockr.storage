@@ -75,6 +75,10 @@
 // the same, such as the next save for a save's, so that a save that works
 // takes back why the save before it failed
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#notifications).
+// A failure that concerns one record, one version of a record or one file
+// holds until the plugin next does the same to that record, version or file.
+// So deleting one record does not take back why another was not deleted.
+// Deleting a record also takes back why one of its versions was not deleted.
 // What the plugin does to several records or files at once, such as an
 // upload, raises a notification for each that failed.
 // Core withdraws them all as the next board opens.
@@ -88,7 +92,7 @@ import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageC
 import { otherApi, recordLabel } from "../labels/index.ts";
 import { openRecords, openVersions, sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "../records/index.ts";
-import { downloadZip } from "../zip/index.ts";
+import { zip } from "../zip/index.ts";
 import type { ZipEntry } from "../zip/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
@@ -131,6 +135,11 @@ export type RecordStorage = Required<Pick<PluginClass, "storage" | "start">>;
 // the plugin next does the same.
 type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "delete" | "upload";
 
+// What notifications hold for: what the plugin did, and the record, the
+// version of a record or the file that it did it to, if they concern one, as
+// heldFor() writes it.
+type Held = Doing | `${Doing} ${string}`;
+
 // What the plugin reports as a save adds no version.
 const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "No changes to save" };
 
@@ -169,6 +178,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Whether the backend has answered the capabilities and the user that the
   // plugin asks for as it starts, and the plugin uses it.
   let reached = false;
+  // Whether the plugin waits for the backend as it starts: from when it sends
+  // the request backend until the backend has answered the capabilities and
+  // the user, or the plugin knows that it reaches no backend.
+  let starting = false;
   // The calls of the capabilities and the user, from when R has named the
   // backend until both replies have come, which load() waits for. They resolve
   // with why the plugin does not use the backend, if it does not.
@@ -176,9 +189,12 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // The listing, and the versions of the open record, each with a count of
   // the calls that ask for it, so that only the reply to the latest call
   // counts, and whether the plugin waits for that reply.
+  // Without a listing, the plugin keeps why: the message of the listing's
+  // failure, or of why the plugin reaches no backend.
   let records: readonly Listed[] | undefined;
   let listings = 0;
   let listing = false;
+  let failed: string | undefined;
   let versions: readonly ListedVersion[] | undefined;
   let versionings = 0;
   let listingVersions = false;
@@ -204,9 +220,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // long ago anew.
   const listeners = new Set<() => void>();
   let ticker: ReturnType<typeof setInterval> | undefined;
-  // What withdraws the notifications that hold for each kind of what the
-  // plugin does.
-  const held = new Map<Doing, readonly (() => void)[]>();
+  // What withdraws the notifications that hold for what the plugin did.
+  const held = new Map<Held, readonly (() => void)[]>();
 
   function emit(): void {
     shown = undefined;
@@ -227,16 +242,22 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 
   // Withdraws the notifications that hold for what the plugin did, and raises
   // those given, which then hold until the plugin next does the same.
-  function notice(doing: Doing, ...raised: readonly Raised[]): void {
-    for (const withdraw of held.get(doing) ?? []) withdraw();
-    held.delete(doing);
+  function notice(what: Held, ...raised: readonly Raised[]): void {
+    withdraw(what);
+    for (const one of raised) raise(what, one);
+  }
+
+  function withdraw(what: Held): void {
+    for (const one of held.get(what) ?? []) one();
+    held.delete(what);
+  }
+
+  // Raises the notification beside those that hold for what the plugin did.
+  function raise(what: Held, raised: Raised): void {
     const at = core;
     const id = plugin;
-    if (raised.length === 0 || at === undefined || id === undefined) return;
-    held.set(
-      doing,
-      raised.map((one) => at.notifications.notify(id, one)),
-    );
+    if (at === undefined || id === undefined) return;
+    held.set(what, [...(held.get(what) ?? []), at.notifications.notify(id, raised)]);
   }
 
   // Sends the request backend for the board of the count given, unless it
@@ -244,10 +265,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   function ask(at: CoreApi, id: PluginClassId, board: number): void {
     if (asked !== undefined || askedFor === board) return;
     askedFor = board;
+    starting = true;
     asked = at.request(id, "backend").then(connect, (error: unknown) => {
       asked = undefined;
       at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage(error)}`);
+      unreached(errorMessage(error));
     });
+    emit();
   }
 
   // Makes the client from R's reply to the request backend, and asks the
@@ -259,10 +283,19 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       backend = named;
     } catch (error) {
       core?.log("blockr.storage").error(asError(error));
+      unreached(errorMessage(error));
       return;
     }
     emit();
     reaching = reach(client);
+  }
+
+  // Ends the plugin's wait for the backend as it starts, since it reaches no
+  // backend, for the reason given.
+  function unreached(why: string): void {
+    starting = false;
+    failed = why;
+    emit();
   }
 
   // Asks the backend's capabilities and user as the plugin starts, and lists
@@ -281,6 +314,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         return refuse("user", failure(who.reason));
       }
       reached = true;
+      starting = false;
       capabilities = capable.status === "fulfilled" ? capable.value : undefined;
       notice("capabilities", ...(capable.status === "rejected" ? [failure(capable.reason)] : []));
       if (who.status === "fulfilled") user = who.value;
@@ -300,12 +334,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     client = undefined;
     asked = undefined;
     notice(doing, why);
+    unreached(why.message);
     return why;
   }
 
   // Lists the records, as the plugin starts, after each save, upload or delete
-  // of its own, and as the dialog of records opens. Where the listing fails,
-  // the controls show no record.
+  // of its own, and as the dialog of records opens. If the listing fails, the
+  // controls show no record, and the dialog of records says why.
   function listRecords(made: StorageClient): void {
     const call = ++listings;
     listing = true;
@@ -315,6 +350,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         if (call !== listings) return;
         listing = false;
         records = reply.records;
+        failed = undefined;
         notice("list");
         emit();
       },
@@ -322,6 +358,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         if (call !== listings) return;
         listing = false;
         records = undefined;
+        failed = errorMessage(error);
         notice("list", failure(error));
         emit();
       },
@@ -342,13 +379,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         if (call !== versionings) return;
         listingVersions = false;
         versions = reply.versions;
-        notice("versions");
+        notice(heldFor("versions", record.owner, record.key));
         emit();
       },
       (error: unknown) => {
         if (call !== versionings) return;
         listingVersions = false;
-        notice("versions", failure(error));
+        notice(heldFor("versions", record.owner, record.key), failure(error));
         emit();
       },
     );
@@ -631,13 +668,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     const made = client;
     const record = open;
     if (made === undefined || record === undefined) return;
+    const what = heldFor("download", record.owner, record.key, record.version);
+    let reply: ReadVersionReply;
     try {
-      const reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
-      download(reply.board, `${record.key}.json`, page().document);
-      notice("download");
+      reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
     } catch (error) {
-      notice("download", failure(error));
+      notice(what, failure(error));
+      return;
     }
+    notice(what);
+    download(reply.board, `${record.key}.json`, page().document);
   }
 
   // Reads the version of the record that the page's URL names, and resolves
@@ -694,12 +734,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function recordVersions(record: RecordName): Promise<readonly ListedVersion[]> {
     const made = client;
     if (made === undefined) throw new Error("The plugin reaches no backend.");
+    const what = heldFor("versions", record.owner, record.key);
     try {
       const reply = await made.recordVersions({ owner: record.owner, key: record.key });
-      notice("versions");
+      notice(what);
       return reply.versions;
     } catch (error) {
-      notice("versions", failure(error));
+      notice(what, failure(error));
       throw error;
     }
   }
@@ -714,22 +755,24 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function downloadRecords(listed: readonly RecordName[]): Promise<void> {
     const made = client;
     if (made === undefined || listed.length === 0) return;
-    const failed: Raised[] = [];
     const files: (ZipEntry & { readonly key: Key })[] = [];
     for (const record of listed) {
+      const what = heldFor("download", record.owner, record.key);
+      let reply: ReadVersionReply;
       try {
-        const reply = await made.readVersion({ owner: record.owner, key: record.key });
-        files.push({ key: record.key, name: `${labelOf(record)}.json`, text: reply.board, modified: new Date(reply.saved) });
+        reply = await made.readVersion({ owner: record.owner, key: record.key });
       } catch (error) {
-        failed.push(failure(error, `The workflow ${labelOf(record)} did not download.`));
+        notice(what, failure(error, `The workflow ${labelOf(record)} did not download.`));
+        continue;
       }
+      notice(what);
+      files.push({ key: record.key, name: `${labelOf(record)}.json`, text: reply.board, modified: new Date(reply.saved) });
     }
-    notice("download", ...failed);
     const [only] = files;
     if (listed.length === 1 && only !== undefined) {
       download(only.text, `${only.key}.json`, page().document);
     } else if (files.length > 0) {
-      downloadZip(files, "workflows.zip", page().document);
+      download(zip(files), "workflows.zip", page().document);
     }
   }
 
@@ -738,13 +781,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function downloadVersion(record: RecordName, version: Version): Promise<void> {
     const made = client;
     if (made === undefined) return;
+    const what = heldFor("download", record.owner, record.key, version);
+    let reply: ReadVersionReply;
     try {
-      const reply = await made.readVersion({ owner: record.owner, key: record.key, version });
-      download(reply.board, `${record.key}_v${version}.json`, page().document);
-      notice("download");
+      reply = await made.readVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
-      notice("download", failure(error, `Version ${version} of ${labelOf(record)} did not download.`));
+      notice(what, failure(error, `Version ${version} of ${labelOf(record)} did not download.`));
+      return;
     }
+    notice(what);
+    download(reply.board, `${record.key}_v${version}.json`, page().document);
   }
 
   // Deletes each record in turn, with every version. Deleting the open record
@@ -753,23 +799,33 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function deleteRecords(listed: readonly RecordName[]): Promise<void> {
     const made = client;
     if (made === undefined || listed.length === 0) return;
-    const raised: Raised[] = [];
+    const failures: (readonly [Held, Raised])[] = [];
     const deleted: RecordName[] = [];
     for (const record of listed) {
       try {
         await made.deleteRecord({ owner: record.owner, key: record.key });
-        deleted.push(record);
-        if (sameRecord(open, record)) drop();
       } catch (error) {
-        raised.push(failure(error, `The workflow ${labelOf(record)} was not deleted.`));
+        failures.push([heldFor("delete", record.owner, record.key), failure(error, `The workflow ${labelOf(record)} was not deleted.`)]);
+        continue;
       }
+      deleted.push(record);
+      if (sameRecord(open, record)) drop();
     }
     const [one] = deleted;
-    if (one !== undefined) {
+    if (one === undefined) {
+      notice("delete");
+    } else {
       const said = deleted.length === 1 ? `Deleted workflow ${labelOf(one)}` : `Deleted ${String(deleted.length)} workflows`;
-      raised.unshift({ severity: "message", code: "deleted", message: said });
+      notice("delete", { severity: "message", code: "deleted", message: said });
     }
-    notice("delete", ...raised);
+    for (const [what] of failures) withdraw(what);
+    // A record that is gone takes back why it, or one of its versions, was
+    // not deleted.
+    for (const record of deleted) {
+      const what = heldFor("delete", record.owner, record.key);
+      for (const was of [...held.keys()]) if (was === what || was.startsWith(`${what} `)) withdraw(was);
+    }
+    for (const [what, raised] of failures) raise(what, raised);
     listRecords(made);
   }
 
@@ -778,13 +834,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function deleteVersion(record: RecordName, version: Version): Promise<boolean> {
     const made = client;
     if (made === undefined) return false;
+    const what = heldFor("delete", record.owner, record.key, version);
     try {
       await made.deleteVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
-      notice("delete", failure(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
+      notice("delete");
+      notice(what, failure(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
       return false;
     }
     notice("delete", { severity: "message", code: "deleted", message: `Deleted version ${version} of ${labelOf(record)}` });
+    notice(what);
     if (sameRecord(open, record)) listVersions();
     return true;
   }
@@ -799,38 +858,52 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   async function upload(files: readonly File[]): Promise<void> {
     const made = client;
     if (made === undefined || files.length === 0) return;
-    const raised: Raised[] = [];
+    const failures: (readonly [Held, Raised])[] = [];
     const uploaded: { readonly file: string; readonly key: Key }[] = [];
     for (const file of files) {
+      const what = heldFor("upload", file.name);
       const skipped = `The file ${file.name} was not uploaded.`;
       let text: string;
       try {
         text = await file.text();
       } catch (error) {
-        raised.push(failure(error, skipped));
+        failures.push([what, failure(error, skipped)]);
         continue;
       }
       try {
         await current().store.check(text);
       } catch (error) {
-        raised.push({ severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage(error)}` });
+        // The store refuses a board with a StoreError, which @blockr/core
+        // exports as a type alone. Anything else is a fault, which only the
+        // log keeps with its stack.
+        if (!(error instanceof Error && error.name === "StoreError")) {
+          current()
+            .log("blockr.storage")
+            .error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage(error)}`, { cause: error }));
+        }
+        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage(error)}` }]);
         continue;
       }
+      let stored: Key;
       try {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
-        const reply = await made.createRecord({ key, board: text });
-        uploaded.push({ file: file.name, key: reply.key });
+        stored = (await made.createRecord({ key, board: text })).key;
       } catch (error) {
-        raised.push(failure(error, skipped));
+        failures.push([what, failure(error, skipped)]);
+        continue;
       }
+      uploaded.push({ file: file.name, key: stored });
     }
     const [one] = uploaded;
-    if (one !== undefined) {
+    if (one === undefined) {
+      notice("upload");
+    } else {
       const said = uploaded.length === 1 ? `Uploaded ${one.file} as ${one.key}` : `Uploaded ${String(uploaded.length)} workflows`;
-      raised.unshift({ severity: "message", code: "uploaded", message: said });
-      listRecords(made);
+      notice("upload", { severity: "message", code: "uploaded", message: said });
     }
-    notice("upload", ...raised);
+    for (const file of files) withdraw(heldFor("upload", file.name));
+    for (const [what, raised] of failures) raise(what, raised);
+    if (one !== undefined) listRecords(made);
   }
 
   // What the dialogs ask of the plugin.
@@ -838,7 +911,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     state: () =>
       (shown ??= {
         records,
-        listing: listing || (asked !== undefined && !reached),
+        listing: listing || starting,
+        failed,
         user: user?.owner,
         open,
         versions,
@@ -942,6 +1016,14 @@ function failure(error: unknown, said?: string): Raised {
     code: error instanceof StorageError ? error.code : "failed",
     message: said === undefined ? message : `${said} ${message}`,
   };
+}
+
+// What notifications hold for: what the plugin did, and the parts of the
+// record, the version of a record or the file that it did it to, if they
+// concern one, as a record's owner and key, and a version's too.
+// Each part is quoted, so that no two parts make the same text.
+function heldFor(doing: Doing, ...to: readonly string[]): Held {
+  return to.length === 0 ? doing : `${doing} ${to.map((part) => JSON.stringify(part)).join(" ")}`;
 }
 
 // Whether the backend refused a call with unauthorized, since nobody is signed

@@ -4,10 +4,11 @@
 // It is a modal dialog of blockr.ui, "All workflows", with a search field,
 // Upload, a table of the records, and Close:
 // - The table shows the listing that the plugin holds, the latest save first,
-//   ten rows at first, and ten more each time its end comes into view. The
+//   ten rows at first, and ten more each time it scrolls to its end. The
 //   plugin lists the records again when the dialog opens.
 // - The search field filters the records by their key and their owner,
-//   ignoring case. The backend neither searches nor pages.
+//   ignoring case and accents, as core's searches do. The backend neither
+//   searches nor pages.
 // - Each row shows the record's key, with its owner before it if another user
 //   owns it, and how long ago it was saved. It has Load, a link that opens the
 //   record in a new tab, Download and Delete.
@@ -28,13 +29,14 @@
 
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { TableLoadMoreItem } from "react-aria-components";
 import type { Selection } from "react-aria-components";
-import { Button, Cell, Column, FileTrigger, Icon, Row, SearchField, Table, TableBody, TableHeader } from "@blockr/ui";
+import { Button, Cell, Column, FileTrigger, Icon, Row, SearchField, Table, TableBody, TableHeader, useFilter } from "@blockr/ui";
 import type { Version } from "../client/index.ts";
 import { ChevronDown, ChevronRight, Upload } from "../icons/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
 import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, ICON_BUTTON, Scrolling, StorageDialog, TABLE_HEADER, usePages } from "./parts.tsx";
+import { Actions, ConfirmDelete, ICON_BUTTON, StorageDialog, TABLE_BOX, TABLE_HEADER, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import { sameRecord } from "./source.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "./source.ts";
@@ -58,17 +60,6 @@ export function openRecords(source: RecordsSource, signal?: AbortSignal, doc: Do
     signal,
     doc,
   );
-}
-
-/**
- * The records that the search leaves: those whose key or owner holds the
- * query, ignoring case and the spaces around the query, in the order of the
- * listing. An empty query leaves every record.
- */
-export function search<T extends RecordName>(records: readonly T[], query: string): T[] {
-  const q = query.trim().toLowerCase();
-  if (q === "") return [...records];
-  return records.filter((record) => record.key.toLowerCase().includes(q) || record.owner.toLowerCase().includes(q));
 }
 
 // The id of a record's row, and of a version's row, which no two rows share.
@@ -104,7 +95,15 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
   const [uploading, setUploading] = useState(false);
 
   const { records, user, open } = state;
-  const matches = useMemo(() => search(records ?? [], query), [records, query]);
+  // The records that the search leaves, in the order of the listing: those
+  // whose key or owner holds the query, without the spaces around it, by
+  // React Aria's filter. An empty query leaves every record.
+  const { contains } = useFilter({ sensitivity: "base" });
+  const matches = useMemo(() => {
+    const all = records ?? [];
+    const q = query.trim();
+    return q === "" ? all : all.filter((record) => contains(record.key, q) || contains(record.owner, q));
+  }, [records, query, contains]);
   const pages = usePages(matches.length);
   const rows = matches.slice(0, pages.shown);
   const owned = (record: RecordName): boolean => record.owner === user;
@@ -158,12 +157,12 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
 
   // React Aria turns a selection of every row into the rows of the table, less
   // the one that the user unchecks. The selection keeps the records that the
-  // table does not show yet instead.
+  // table does not show yet instead. The header's checkbox clears the
+  // selection, which React Aria passes as no row at all.
   function changeSelection(keys: Selection): void {
-    if (keys !== "all" && selected === "all") {
-      const kept = new Set(keys);
-      const unchecked = rows.map(recordId).filter((id) => !kept.has(id));
-      setSelected(new Set(matches.map(recordId).filter((id) => !unchecked.includes(id))));
+    if (keys !== "all" && keys.size > 0 && selected === "all") {
+      const unchecked = new Set(rows.map(recordId).filter((id) => !keys.has(id)));
+      setSelected(new Set(matches.map(recordId).filter((id) => !unchecked.has(id))));
       return;
     }
     setSelected(keys);
@@ -242,7 +241,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
           ) : null}
         </div>
       )}
-      <Scrolling pages={pages}>
+      <div style={TABLE_BOX}>
         <Table aria-label="Workflows" selectionMode="multiple" selectedKeys={selected} onSelectionChange={changeSelection}>
           <TableHeader style={TABLE_HEADER}>
             <Column isRowHeader>Workflow</Column>
@@ -342,9 +341,10 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
                 </Row>
               );
             })}
+            {pages.more === undefined ? null : <TableLoadMoreItem onLoadMore={pages.more} scrollOffset={0} />}
           </TableBody>
         </Table>
-      </Scrolling>
+      </div>
       <ConfirmDelete
         deleting={deleting}
         user={user}
@@ -361,7 +361,10 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
 
 // What the table says if it shows no row.
 function empty(state: RecordsState, query: string): string {
-  if (state.records === undefined) return state.listing ? "Listing the workflows…" : "The workflows could not be listed.";
+  if (state.records === undefined) {
+    if (state.listing) return "Listing the workflows…";
+    return state.failed === undefined ? "The workflows could not be listed." : `The workflows could not be listed. ${state.failed}`;
+  }
   if (state.records.length === 0) return "No workflows saved yet.";
   return `No workflow matches “${query.trim()}”.`;
 }

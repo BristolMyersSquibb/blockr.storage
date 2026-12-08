@@ -391,7 +391,7 @@ The dialog closes when the next board opens.
 The dialog asks the plugin for all that it shows and does, through the `RecordsSource` that the plugin passes to `openRecords()`.
 So it knows no backend, and the plugin holds what the controls and the dialog share, such as the listing and the open record.
 
-- The search field filters the records by their key and their owner, ignoring case.
+- The search field filters the records by their key and their owner, ignoring case and accents, as core's searches do.
   The table shows ten rows, and ten more as it scrolls to its end.
   The backend neither searches nor pages.
 - Each row shows the record's key, with its owner before it if another user owns it, and how long ago it was saved.
@@ -489,6 +489,9 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 
 Each notification holds until the plugin next does the same, such as the next save for a save's.
 So a save that works takes back why the save before it failed.
+A failure that concerns one record, one version of a record or one file holds until the plugin next does the same to that record, version or file.
+So deleting one record does not take back why another was not deleted.
+Deleting a record also takes back why one of its versions was not deleted.
 Core withdraws every notification as the next board opens.
 A failure that the key chooser shows raises no notification.
 
@@ -527,14 +530,14 @@ A failure that the key chooser shows raises no notification.
 
 ### The dialogs
 
-- **Entry point:** [`srcts/records/index.ts`][records-index], which offers `openRecords()`, `openVersions()` and `search()`.
+- **Entry point:** [`srcts/records/index.ts`][records-index], which offers `openRecords()`, `openVersions()` and `sameRecord()`.
 - **Data:** while the dialog of records is open, the search, how many rows the table shows, the selection, the rows that are expanded and the versions that came for them.
   While the dialog of versions is open, how many rows its table shows.
   Each dialog takes the rest from the plugin, through the `RecordsSource`.
-- **Calls:** React, the labels, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button` and `Tooltip`.
+- **Calls:** React, the labels, `openOverlay()`, blockr.ui's `Modal`, `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`, `Link`, `Button`, `Tooltip` and `useFilter()`, and React Aria's `TableLoadMoreItem`, which calls back as a table scrolls to its end.
 - **Tests:** [`records.test.tsx`][records-test] starts the plugin as the plugin's tests do, opens the dialogs through "All workflows…" and "All versions…", and drives them as the user would, through blockr.ui's stubs.
   It plays the browser's downloads and its file picker.
-  Since happy-dom lays nothing out, it also gives the box of each table the heights that the browser would measure, and plays the browser's `ResizeObserver`.
+  It also plays the browser's `IntersectionObserver`, which happy-dom leaves out, and through which `TableLoadMoreItem` watches the end of a table's rows.
 
 ### The overlays
 
@@ -553,9 +556,10 @@ A failure that the key chooser shows raises no notification.
 
 ### The zip file
 
-- **Entry point:** [`srcts/zip/index.ts`][zip-index], which offers `zip()` and `downloadZip()`.
+- **Entry point:** [`srcts/zip/index.ts`][zip-index], which offers `zip()`.
+  The plugin hands the zip file to `download()` of `@blockr/core/util`.
 - **Data:** none.
-- **Calls:** fflate's `zipSync()`, from the vendor file, and the browser's `URL.createObjectURL()`.
+- **Calls:** fflate's `zipSync()`, from the vendor file.
 - **Tests:** [`zip.test.ts`][zip-test] reads the zip file back with fflate, and reads each file's time from its header.
 
 ### The icons
