@@ -596,14 +596,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // "Share…" opens the sharing settings of the open record, which the user
-  // owns, through the client and with the capabilities of the backend. They
+  // owns, through the client, with the capabilities of the backend and the
+  // log of blockr.storage. They
   // close as the next board opens. A change that fails after the user closed
   // them raises a notification, which holds until the user opens them again.
   async function share(): Promise<void> {
     const made = client;
     const record = open;
     const given = capabilities;
-    if (made === undefined || record === undefined || given === undefined || signal === undefined || record.owner !== user?.owner) return;
+    const at = core;
+    if (made === undefined || record === undefined || given === undefined || at === undefined || signal === undefined || record.owner !== user?.owner) return;
     notice("share");
     await openSettings(
       {
@@ -611,6 +613,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         key: record.key,
         capabilities: given,
         client: made,
+        log: at.log("blockr.storage"),
         onFailureAfterClose: (error) => {
           notice("share", failure(error, `Your change to the sharing settings of ${record.key} failed.`));
         },

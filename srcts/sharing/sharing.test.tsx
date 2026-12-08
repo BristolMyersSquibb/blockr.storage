@@ -8,9 +8,10 @@
 // tells a user from a group, and a user's username follows their name. It changes the record
 // through a stub of the client, a backend in memory, and shows what the
 // backend holds after each change. A change that fails after the user closed
-// the dialog goes to the plugin.
+// the dialog goes to the plugin. A fault of code goes to the log at error too.
 
 import { act } from "react";
+import type { Log, LogLevel } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { User, Users } from "@blockr/ui/icons";
 import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabels, pointerPress, press, rows, step, type } from "@blockr/ui/stubs";
@@ -64,6 +65,18 @@ function salesReview(access: Access = "acl", shares: readonly StoredShare[] = []
   };
 }
 
+// A log that holds each line that the settings write, as its level and its
+// message or Error.
+function heldLog(): { readonly lines: [LogLevel, string | Error][]; readonly log: Log } {
+  const lines: [LogLevel, string | Error][] = [];
+  const at =
+    (level: LogLevel) =>
+    (message: string | Error): void => {
+      lines.push([level, message]);
+    };
+  return { lines, log: { error: at("error"), warn: at("warn"), info: at("info"), debug: at("debug"), trace: at("trace") } };
+}
+
 // The client, which records the name of each operation that it sends.
 function logged(client: StorageClient, calls: string[]): StorageClient {
   return new Proxy(client, {
@@ -81,18 +94,21 @@ function logged(client: StorageClient, calls: string[]): StorageClient {
 // Opens the settings of the record that the backend keeps, with the
 // capabilities given, and waits until they show what the backend holds. It
 // gives the record as the backend keeps it, the operations that the settings
-// sent, the failures that they handed to the plugin after they closed, and
-// the promise that the settings resolve once they close.
+// sent, the failures that they handed to the plugin after they closed, the
+// lines that they logged, and the promise that the settings resolve once they
+// close.
 // A client other than the backend's own replaces some of its operations.
 async function opened(record = salesReview(), capabilities = ALL, replace: Partial<StorageClient> = {}) {
   const backend = memoryBackend(USER, SAVED, [record], capabilities);
   const calls: string[] = [];
   const lost: unknown[] = [];
+  const { lines, log } = heldLog();
   const sharing: Sharing = {
     owner: record.owner,
     key: record.key,
     capabilities,
     client: logged({ ...backend.client, ...replace }, calls),
+    log,
     onFailureAfterClose: (error) => {
       lost.push(error);
     },
@@ -104,7 +120,7 @@ async function opened(record = salesReview(), capabilities = ALL, replace: Parti
     closed = openSharing(sharing, abort.signal);
   });
   await settle();
-  return { record, calls, lost, closed, abort };
+  return { record, calls, lost, lines, closed, abort };
 }
 
 const shown = (): Element | null => document.querySelector('[role="dialog"]');
@@ -582,8 +598,8 @@ describe("the sharing settings", () => {
     expect(optionLabels(field)).toEqual(["John Smith"]);
   });
 
-  test("show why a search failed below the field, until the user types again", async () => {
-    await opened(salesReview("acl", [ANALYSTS]), ALL, {
+  test("show why a search failed below the field, until the user types again, and log nothing for a refusal of the backend", async () => {
+    const { lines } = await opened(salesReview("acl", [ANALYSTS]), ALL, {
       findUsers: () => Promise.reject(new StorageError("failed", "Connect could not search its users.")),
     });
 
@@ -591,11 +607,22 @@ describe("the sharing settings", () => {
 
     expect(fieldError(openDialog())).toBe("Connect could not search its users.");
     expect(optionLabels(field)).toEqual([]);
+    expect(lines).toEqual([]);
 
     await step(() => {
       type(field, "joh");
     });
     expect(fieldError(openDialog())).toBeNull();
+  });
+
+  test("log a search that fails for a fault of code at error, as the cause of what failed, and still show why below the field", async () => {
+    const fault = new TypeError("The reply's users are an object.");
+    const { lines } = await opened(salesReview("acl", [ANALYSTS]), ALL, { findUsers: () => Promise.reject(fault) });
+
+    await typed("jo");
+
+    expect(fieldError(openDialog())).toBe("The reply's users are an object.");
+    expect(lines).toEqual([["error", expect.objectContaining({ message: "The sharing settings of sales-review could not search users and groups: The reply's users are an object.", cause: fault })]]);
   });
 
   test("share the record with the user or the group picked, as Can view, and empty the field", async () => {
@@ -693,7 +720,7 @@ describe("the sharing settings", () => {
     const backend = memoryBackend(USER, SAVED, [], ALL);
     aborts.push(new AbortController());
     await step(() => {
-      void openSharing({ owner: "jane", key: "sales-review", capabilities: ALL, client: backend.client, onFailureAfterClose: () => undefined }, aborts.at(-1)?.signal);
+      void openSharing({ owner: "jane", key: "sales-review", capabilities: ALL, client: backend.client, log: heldLog().log, onFailureAfterClose: () => undefined }, aborts.at(-1)?.signal);
     });
     await settle();
 
@@ -727,9 +754,9 @@ describe("the sharing settings", () => {
     expect(hasSearch()).toBe(false);
   });
 
-  test("show why both the change and the read after it failed", async () => {
+  test("show why both the change and the read after it failed, and log nothing for refusals of the backend", async () => {
     const record = salesReview("logged_in", [JOHN]);
-    await opened(record, ALL, {
+    const { lines } = await opened(record, ALL, {
       ...readsOnce(record),
       unshare: () => Promise.reject(new StorageError("forbidden", "You may not remove the shares of jane/sales-review.")),
     });
@@ -741,6 +768,26 @@ describe("the sharing settings", () => {
       "You may not remove the shares of jane/sales-review. The settings could not read who can open sales-review. The storage service replied to access with the status 502.",
     );
     expect(radios()).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  test("log a change that fails for a fault of code at error, as the cause of what failed, and still show its message", async () => {
+    const fault = new TypeError("The args of setAccess are an object.");
+    const { record, lines } = await opened(salesReview("acl", [JOHN]), ALL, { setAccess: () => Promise.reject(fault) });
+
+    await pick("Public");
+
+    expect(record.access).toBe("acl");
+    expect(failure()).toBe("The args of setAccess are an object.");
+    expect(lines).toEqual([["error", expect.objectContaining({ message: "The sharing settings could not change who can open sales-review: The args of setAccess are an object.", cause: fault })]]);
+  });
+
+  test("log a read that fails for a fault of code at error, as the cause of what failed, and still show why", async () => {
+    const fault = new TypeError("The reply of access holds no access.");
+    const { lines } = await opened(salesReview("acl", [JOHN]), ALL, { access: () => Promise.reject(fault) });
+
+    expect(failure()).toBe("The settings could not read who can open sales-review. The reply of access holds no access.");
+    expect(lines).toEqual([["error", expect.objectContaining({ message: "The sharing settings could not read who can open sales-review: The reply of access holds no access.", cause: fault })]]);
   });
 
   test("hand the plugin a change that fails after the user closed them", async () => {

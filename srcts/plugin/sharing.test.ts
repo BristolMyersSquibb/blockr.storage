@@ -10,6 +10,7 @@
 
 import type { Notification } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { expectedErrors } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
 import { before, boardText, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
@@ -120,6 +121,18 @@ describe("Share…", () => {
     expect(settings?.sharing).toMatchObject({ owner: "jane", key: "sales-review", capabilities: SHARING });
     expect(settings?.sharing.client).toBe(s.backend.client);
     expect(settings?.signal.aborted).toBe(false);
+  });
+
+  test("hands the sharing settings the log of blockr.storage", async () => {
+    const errors = expectedErrors(/could not change who can open sales-review/);
+    const s = await started({ records: seeded(), capabilities: SHARING });
+    await opened(s, "open-1");
+    void s.run("save-menu", "share");
+
+    s.sharings[0]?.sharing.log.error(new Error("The sharing settings could not change who can open sales-review: share is not a function"));
+
+    expect(errors).toHaveLength(1);
+    expect(s.stub.logged).toContainEqual(expect.objectContaining({ level: "error", package: "blockr.storage", message: expect.stringContaining("could not change who can open sales-review") as unknown }));
   });
 
   test("closes the sharing settings as the next board opens", async () => {

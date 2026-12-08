@@ -39,7 +39,11 @@
 // After each change, the dialog reads the record's access again, so that it
 // shows what the backend holds. Where a change fails, it shows the failure's
 // message, and where the read fails, it shows why in place of the access and
-// the shares. It runs one change at a time. While a change runs, the controls
+// the shares.
+// A failure that is not a StorageError is a fault of code, since the client
+// turns each failure of a call into a StorageError. The dialog logs such a
+// fault at error too, with its stack.
+// It runs one change at a time. While a change runs, the controls
 // take no input, but they keep the focus rather than grey out, since a control
 // that greys out loses the focus to the page.
 // It closes as the user closes it, and as the next board opens. A change that
@@ -50,6 +54,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
 import type { Key as ItemId } from "react-aria-components";
 import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Icon, Modal, Radio, RadioGroup, Text } from "@blockr/ui";
+import type { Log } from "@blockr/core";
 import { errorMessage } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
@@ -58,9 +63,9 @@ import { openOverlay } from "../overlay/index.ts";
 
 /**
  * What the sharing settings take of the plugin: the record, which the user
- * owns, the backend's capabilities, which say what the settings show, and the
+ * owns, the backend's capabilities, which say what the settings show, the
  * client of the storage API, through which they read and change who may open
- * the record.
+ * the record, and the log of blockr.storage.
  */
 export interface Sharing {
   /** The record's owner, the user. */
@@ -71,6 +76,11 @@ export interface Sharing {
   readonly capabilities: Pick<CapabilitiesReply, "visibility" | "sharing" | "user_discovery" | "group_discovery">;
   /** The client of the storage API, with the operations of sharing. */
   readonly client: Pick<StorageClient, "access" | "setAccess" | "share" | "unshare" | "findUsers" | "findGroups">;
+  /**
+   * The log of blockr.storage. The settings write each fault of code that
+   * they catch to it, at error.
+   */
+  readonly log: Log;
   /**
    * What the settings call with the failure of a change that ends after they
    * closed, since they no longer show it.
@@ -375,7 +385,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
 // reads the access as the dialog opens too, where `visibility` gives it.
 // Where a read fails, the hook holds no access, so that the dialog shows the
 // failure in place of an access that may have changed.
-function useAccess({ owner, key, capabilities, client, onFailureAfterClose }: Sharing): {
+function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose }: Sharing): {
   readonly held: AccessReply | undefined;
   readonly pending: boolean;
   readonly failure: string | undefined;
@@ -398,6 +408,7 @@ function useAccess({ owner, key, capabilities, client, onFailureAfterClose }: Sh
         try {
           await what();
         } catch (error) {
+          logFault(log, error, `The sharing settings could not change who can open ${key}`);
           changeFailure = { error };
         }
       }
@@ -405,10 +416,11 @@ function useAccess({ owner, key, capabilities, client, onFailureAfterClose }: Sh
       try {
         return { reply: await client.access({ owner, key }), changeFailure };
       } catch (error) {
+        logFault(log, error, `The sharing settings could not read who can open ${key}`);
         return { changeFailure, readFailure: { error } };
       }
     },
-    [owner, key, reads, client],
+    [owner, key, reads, client, log],
   );
 
   // Shows what settle() resolves with, while the dialog is open. Once the
@@ -472,10 +484,19 @@ function failureMessage(key: Key, changeFailure: Failure | undefined, readFailur
   return said.length === 0 ? undefined : said.join(" ");
 }
 
+// Logs what the settings caught at error, unless it is a StorageError, which
+// is how the client reports each failure of a call. Anything else is a fault
+// of code, which someone has to fix. The line's Error says what failed, and
+// carries the fault as its cause, with the fault's stack.
+function logFault(log: Log, error: unknown, failed: string): void {
+  if (error instanceof StorageError) return;
+  log.error(new Error(`${failed}: ${errorMessage(error)}`, { cause: error }));
+}
+
 // The search of users and groups: what the user typed, what the search found
 // for it once the user paused, whether a search runs, and why the last one
 // failed. Only the reply to the latest search counts.
-function useSearch({ capabilities, client }: Sharing): {
+function useSearch({ key, capabilities, client, log }: Sharing): {
   readonly query: string;
   readonly found: readonly Found[];
   readonly searching: boolean;
@@ -530,6 +551,7 @@ function useSearch({ capabilities, client }: Sharing): {
             setSearching(false);
           },
           (error: unknown) => {
+            logFault(log, error, `The sharing settings of ${key} could not search users and groups`);
             if (call !== searches.current) return;
             setFound([]);
             setSearching(false);
@@ -538,7 +560,7 @@ function useSearch({ capabilities, client }: Sharing): {
         );
       }, PAUSE);
     },
-    [find],
+    [find, key, log],
   );
 
   // The row that the user picked, after which the search starts over with an

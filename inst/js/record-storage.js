@@ -482,7 +482,7 @@ function SharingSettings({ sharing, onClose }) {
     }
   );
 }
-function useAccess({ owner, key, capabilities, client, onFailureAfterClose }) {
+function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose }) {
   const reads = capabilities.visibility;
   const [held, setHeld] = useState2(void 0);
   const [pending, setPending] = useState2(reads);
@@ -495,6 +495,7 @@ function useAccess({ owner, key, capabilities, client, onFailureAfterClose }) {
         try {
           await what();
         } catch (error) {
+          logFault(log, error, `The sharing settings could not change who can open ${key}`);
           changeFailure = { error };
         }
       }
@@ -502,10 +503,11 @@ function useAccess({ owner, key, capabilities, client, onFailureAfterClose }) {
       try {
         return { reply: await client.access({ owner, key }), changeFailure };
       } catch (error) {
+        logFault(log, error, `The sharing settings could not read who can open ${key}`);
         return { changeFailure, readFailure: { error } };
       }
     },
-    [owner, key, reads, client]
+    [owner, key, reads, client, log]
   );
   const show = useCallback(
     (settled) => {
@@ -545,7 +547,11 @@ function failureMessage(key, changeFailure, readFailure) {
   ];
   return said.length === 0 ? void 0 : said.join(" ");
 }
-function useSearch({ capabilities, client }) {
+function logFault(log, error, failed) {
+  if (error instanceof StorageError) return;
+  log.error(new Error(`${failed}: ${errorMessage2(error)}`, { cause: error }));
+}
+function useSearch({ key, capabilities, client, log }) {
   const [query, setQuery] = useState2("");
   const [found, setFound] = useState2([]);
   const [searching, setSearching] = useState2(false);
@@ -588,6 +594,7 @@ function useSearch({ capabilities, client }) {
             setSearching(false);
           },
           (error) => {
+            logFault(log, error, `The sharing settings of ${key} could not search users and groups`);
             if (call !== searches.current) return;
             setFound([]);
             setSearching(false);
@@ -596,7 +603,7 @@ function useSearch({ capabilities, client }) {
         );
       }, PAUSE);
     },
-    [find]
+    [find, key, log]
   );
   const take = useCallback(
     (id) => {
@@ -1172,7 +1179,8 @@ function recordStorage(options = {}) {
     const made = client;
     const record = open;
     const given2 = capabilities;
-    if (made === void 0 || record === void 0 || given2 === void 0 || signal === void 0 || record.owner !== user?.owner) return;
+    const at = core;
+    if (made === void 0 || record === void 0 || given2 === void 0 || at === void 0 || signal === void 0 || record.owner !== user?.owner) return;
     notice("share");
     await openSettings(
       {
@@ -1180,6 +1188,7 @@ function recordStorage(options = {}) {
         key: record.key,
         capabilities: given2,
         client: made,
+        log: at.log("blockr.storage"),
         onFailureAfterClose: (error) => {
           notice("share", failure2(error, `Your change to the sharing settings of ${record.key} failed.`));
         }
