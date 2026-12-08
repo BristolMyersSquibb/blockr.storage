@@ -10,7 +10,7 @@
 // client of the storage API, the backend's capabilities and user, the
 // listing, the open record with its versions, the board object and the
 // board's text that the plugin opened or saved last, and the drafts of
-// unsaved work, which need no backend (./drafting.ts).
+// unsaved work, which work without a backend (./drafting.ts).
 //
 // The plugin starts in these steps:
 // 1. Its load() sends the request backend, which core lets through before any
@@ -63,8 +63,8 @@
 // board in place, with no reload, and makes the draft's record the open
 // record, with the URL moved to it
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#the-drafts-button-and-its-dialog).
-// The plugin keeps no text for the restored board, so Save then adds a
-// version. It checks the restored board at once, which writes the board's own
+// The plugin does not keep the text of the restored board, so Save then adds
+// a version. It checks the restored board at once, which writes the board's own
 // draft, and deletes the draft that it restored once that write has worked,
 // so that the work stays in a draft throughout.
 //

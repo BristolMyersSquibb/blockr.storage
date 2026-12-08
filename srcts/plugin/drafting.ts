@@ -1,8 +1,8 @@
 // The drafts of unsaved work that Record storage writes in the browser's own
 // storage, as Drafts in the browser has them
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4).
-// A draft costs no call to a backend, so drafts work with every backend and
-// without one: the plugin reads its two blockr options through
+// The plugin writes a draft without calling a backend, so drafts work with
+// every backend and without one: the plugin reads its two blockr options through
 // `core.blockrOption()`, and nothing else in drafts waits for the request
 // backend.
 //
@@ -10,11 +10,12 @@
 // the draft's lock until the next board opens or the page ends. Once every
 // plugin's `start` has run on the board, the plugin keeps the board object and
 // its text, which hold no unsaved work, and does so again once a save lands.
-// A restored draft keeps no text, since the work that it holds is saved
-// nowhere else. The plugin stops following the board once the blockr options
-// turn drafts off, or hold a value that the plugin does not take.
+// It does not keep the text of a restored draft, since the work that the draft
+// holds is saved nowhere else. The plugin stops following the board once the
+// blockr options turn drafts off, or hold a value that the plugin does not
+// take.
 //
-// A step that undo does not take back is no unsaved work of its own. A switch
+// A step that undo does not take back does not count as unsaved work. A switch
 // of the dock's view is such a step, and so are the DAG's layout of a board
 // that holds no positions and a message of the assistant. If the board held
 // no unsaved work before such a step, the plugin keeps the board after it:
@@ -23,7 +24,8 @@
 // - Otherwise, it keeps the board as it next checks the board.
 // So for such steps, the plugin calls `core.store.save()` at most twice per run
 // of the timer, however many come, as in a long conversation with the
-// assistant. A board that only such steps changed leaves no draft.
+// assistant. The plugin does not write a draft of a board that only such steps
+// changed.
 // A step that undo takes back is unsaved work, and so is every step after it
 // until the board is back where the plugin kept it. One case leaves a draft
 // of a board that holds no unsaved work: a step that undo does not take back,
@@ -112,7 +114,7 @@ export interface Drafting {
   /**
    * Drafts the board of the CoreApi until the signal aborts, as the next board
    * opens. A board that `restored` marks is a draft that the plugin restored,
-   * for which it keeps no text.
+   * and the plugin does not keep its text.
    */
   start(core: CoreApi, signal: AbortSignal, restored: boolean): void;
   /**
@@ -193,8 +195,8 @@ const DAY = 86_400_000;
 // milliseconds. A browser whose IndexedDB hangs, as some have, would otherwise
 // keep the plugin from opening any board.
 const WAIT = 2000;
-// What the plugin tells the user if the browser gives the page no IndexedDB.
-const NO_STORAGE = "The browser gives this page no storage for drafts.";
+// What the plugin tells the user if the page has no IndexedDB.
+const NO_STORAGE = "The browser does not let this page store drafts.";
 
 /**
  * Makes the drafts of a page, which the plugin makes once per page, beside
@@ -252,7 +254,7 @@ export function drafting(options: DraftingOptions): Drafting {
     };
     current = tracker;
     const release = holdLock(locks(), tracker.id, (error) => {
-      logDraftFailure(core, "The browser gave the page no lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
+      logDraftFailure(core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
     });
     const doc = page().document;
     // The plugin checks the board as the page hides, since the browser may end

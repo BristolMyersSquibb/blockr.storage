@@ -455,7 +455,7 @@ function draftStore(factory) {
 function openDatabase(factory) {
   return new Promise((resolve, reject) => {
     if (factory === void 0) {
-      reject(new Error("The browser gives this page no IndexedDB, where the plugin keeps drafts."));
+      reject(new Error("This page has no IndexedDB, where the plugin keeps drafts."));
       return;
     }
     const request = factory.open(DATABASE, 1);
@@ -698,7 +698,7 @@ var SECONDS = 5;
 var TTL = 7;
 var DAY = 864e5;
 var WAIT = 2e3;
-var NO_STORAGE = "The browser gives this page no storage for drafts.";
+var NO_STORAGE = "The browser does not let this page store drafts.";
 function drafting(options) {
   const { page, now, record, emit, notify } = options;
   let store;
@@ -741,7 +741,7 @@ function drafting(options) {
     };
     current = tracker;
     const release = holdLock(locks(), tracker.id, (error) => {
-      logDraftFailure(core, "The browser gave the page no lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
+      logDraftFailure(core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
     });
     const doc = page().document;
     const visibilityChanged = () => {

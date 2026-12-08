@@ -252,7 +252,7 @@ The function `recordStorage()` makes the class with that state, and the module c
 Under the load lock, core calls no `storage.load()`, so the plugin sends `backend` as its `start` first runs.
 Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens.
 Until the backend has answered `capabilities` and `user`, Save is greyed out, since the capabilities say whether the backend saves records.
-Drafts wait for none of these replies, since the plugin starts them as each board opens ([Drafts](#drafts)).
+Drafts do not wait for any of these replies, since the plugin starts them when each board opens ([Drafts](#drafts)).
 
 ### The controls
 
@@ -386,20 +386,20 @@ So the plugin leaves the URL as it is, and takes no record from it as open.
 ### Drafts
 
 The plugin writes drafts of unsaved work to the browser's own storage, so that the work outlives a page that closes or crashes before the user saves.
-A draft costs no call to a backend, so drafts work with every backend, and also if the request `backend` fails.
+The plugin writes a draft without calling a backend, so drafts work with every backend, and also if the request `backend` fails.
 The plugin reads the two blockr options of drafts through `core.blockrOption()`, and R neither reads nor checks them:
 
 - The blockr option `storage_drafts` says when the plugin checks the board after a change.
   Its default, `TRUE`, checks 5 seconds after the first change, and a number checks that many seconds after it.
   With `0`, the plugin checks once the task that took the step ends.
-  The value `FALSE` turns drafts off: the plugin writes no drafts, and the controls leave out the drafts button.
+  The value `FALSE` turns drafts off: the plugin does not write drafts, and the controls leave out the drafts button.
   Once the plugin has read the value, it stops following the board.
 - The blockr option `storage_draft_ttl` is the number of days that a draft lasts, 7 by default.
 
 Core gives each value as R sent it, so the value of an environment variable comes as a string.
 The plugin reads such a string as R's `as.logical()` would, or else as R's `as.numeric()` would.
-If a value is one that the plugin does not take, the plugin raises an error of the code `blockr_option_invalid` that names the value, writes no drafts and stops following the board.
-Under the load lock, the plugin writes no drafts either, and the controls leave out the drafts button, since the user cannot open a draft's board there.
+If a value is one that the plugin does not take, the plugin raises an error of the code `blockr_option_invalid` that names the value, does not write drafts, and stops following the board.
+Under the load lock, the plugin does not write drafts either, and the controls leave out the drafts button, since the user cannot open a draft's board there.
 
 A draft is a value in the database `blockr-storage` of the browser's IndexedDB, in its object store `drafts`, under the draft's id:
 
@@ -434,7 +434,7 @@ A check finds unsaved work as Save does, first by the board object and then by t
 
 The checks of one board run one after the other.
 After a write, the save status says "Saved as draft", or "Autosave failed" if the write failed, and no toast shows.
-The tooltip of "Autosave failed" says why: the browser gives the page no storage for drafts, its storage for the site is full, or it did not write the draft.
+The tooltip of "Autosave failed" says why: the browser does not let the page store drafts, its storage for the site is full, or it did not write the draft.
 
 Before the plugin opens another board, it waits for the check of the board on the page for 2 seconds at most, since IndexedDB hangs in some browsers.
 If that check fails or takes longer, the plugin opens the next board anyway.
@@ -442,7 +442,7 @@ The save status of the next board then says "Autosave failed" until the plugin c
 If the check took longer, its tooltip says that the browser did not write the draft of the previous board within 2 seconds.
 A board that another plugin opens through `core.store.open()` gets no check first, so the draft of the board before holds that board as the plugin last checked it.
 
-A step that undo does not take back is no unsaved work of its own.
+A step that undo does not take back does not count as unsaved work.
 A switch of the dock's view is such a step, and so are the DAG's layout of a board that holds no positions and a message of the assistant.
 If the board held no unsaved work before such a step, the plugin keeps the board after it:
 
@@ -450,7 +450,7 @@ If the board held no unsaved work before such a step, the plugin keeps the board
 - Otherwise, the plugin keeps the board when it next checks the board.
 
 So for such steps, the plugin calls `core.store.save()` at most twice per run of the timer, however many come, as the messages of a long conversation with the assistant do.
-A board that only such steps changed leaves no draft.
+The plugin does not write a draft of a board that only such steps changed.
 A step that undo takes back is unsaved work, and so is every step after it, until the board is back where the plugin kept it.
 One case leaves a draft of a board that holds no unsaved work.
 The user takes a step that undo takes back while the timer runs after a step that undo does not take back, and then undoes it.
@@ -482,7 +482,7 @@ Restore takes these steps:
 1. It closes the dialog, and reads the draft again, since another page may have restored or discarded it meanwhile.
 2. It checks the board on the page, as before every opening, and opens the draft's board through `core.store.open()`, with no reload.
 3. It holds the draft's record as open, so that the URL names it, or drops the record if the draft names none.
-   For the restored board, the plugin keeps no board object and no text, neither for drafts nor for Save, since the work that the board holds is saved nowhere else.
+   The plugin does not keep the restored board's object or text, for drafts or for Save, since the work that the board holds is saved nowhere else.
    So the next Save adds a version, even if the user changes nothing.
 4. It checks the board at once, so that the page's own draft holds the work.
    Once that write worked, it deletes the restored draft.
@@ -532,7 +532,7 @@ The plugin raises its notifications through `core.notifications.notify()`, and t
 | `board_open_failed` | Error | A record whose version the backend could not read, with the failure's message, or a draft that the browser no longer holds or could not read. |
 | `api_mismatch` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
 | `blockr_option_invalid` | Error | A blockr option of drafts whose value the plugin does not take, naming the value. |
-| `drafts_read_failed` | Warning | Drafts that the browser did not read, so that the drafts button may be out of date, or a page to which the browser gives no storage for drafts. |
+| `drafts_read_failed` | Warning | Drafts that the browser did not read, so that the drafts button may be out of date, or a browser that does not let the page store drafts. |
 | `draft_discard_failed` | Error | A draft that the browser did not delete, named as its row in the drafts dialog names it. |
 | The failure's code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure's message. |
 

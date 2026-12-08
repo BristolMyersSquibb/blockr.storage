@@ -74,9 +74,8 @@ const DRAFTS = "drafts";
 const WRITTEN = "written";
 
 /**
- * The drafts in the database of the IndexedDB given, which the store opens as
- * it first needs it. Without IndexedDB, as in a browser that offers a page
- * none, every call rejects.
+ * The drafts in the database of the IndexedDB given, which the store opens
+ * when it first needs it. If the page has no IndexedDB, every call rejects.
  */
 export function draftStore(factory: IDBFactory | undefined): DraftStore {
   let opened: Promise<IDBDatabase> | undefined;
@@ -152,7 +151,7 @@ export function draftStore(factory: IDBFactory | undefined): DraftStore {
 function openDatabase(factory: IDBFactory | undefined): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (factory === undefined) {
-      reject(new Error("The browser gives this page no IndexedDB, where the plugin keeps drafts."));
+      reject(new Error("This page has no IndexedDB, where the plugin keeps drafts."));
       return;
     }
     const request = factory.open(DATABASE, 1);

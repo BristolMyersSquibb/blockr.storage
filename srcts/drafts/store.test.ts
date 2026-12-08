@@ -167,11 +167,11 @@ describe("the database of drafts", () => {
     expect(connections).toHaveLength(2);
   });
 
-  test("rejects every call where the browser gives the page no IndexedDB", async () => {
+  test("rejects every call if the page has no IndexedDB", async () => {
     const store = draftStore(undefined);
 
-    await expect(store.put(draft("any", 8))).rejects.toThrow("The browser gives this page no IndexedDB, where the plugin keeps drafts.");
-    await expect(store.list(APP)).rejects.toThrow("The browser gives this page no IndexedDB, where the plugin keeps drafts.");
+    await expect(store.put(draft("any", 8))).rejects.toThrow("This page has no IndexedDB, where the plugin keeps drafts.");
+    await expect(store.list(APP)).rejects.toThrow("This page has no IndexedDB, where the plugin keeps drafts.");
   });
 });
 

@@ -104,14 +104,16 @@
 #'   * Its default, `TRUE`, checks 5 seconds after the first change.
 #'   * A number checks that many seconds after the first change, and `0`
 #'     after every step.
-#'   * The value `FALSE` writes no drafts, and leaves out the drafts button.
+#'   * The value `FALSE` turns drafts off: the plugin does not write drafts,
+#'     and leaves out the drafts button.
 #' * The blockr option `storage_draft_ttl` is the number of days that a draft
 #'   lasts, 7 by default.
 #'   When the first board of a page opens, the plugin deletes the drafts of
 #'   the app that were last written longer ago.
 #'
 #' If one of the two has a value that the plugin does not take, the plugin
-#' raises an error notification that names the value, and writes no drafts.
+#' raises an error notification that names the value, and does not write
+#' drafts.
 #'
 #' @section The folder backend:
 #' Every visitor of the app shares the folder.
