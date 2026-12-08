@@ -30,13 +30,14 @@ function seeded(): StoredRecord[] {
 // Every capability of sharing, as Connect gives them.
 const SHARING = { sharing: true, visibility: true, user_discovery: true, group_discovery: true };
 
-// The notifications that hold, by their codes and messages.
+// The notifications of Record storage that hold, by their codes, messages and
+// severities. Those that R, core or another plugin raised do not count.
 function notices(of: Started): { code: string; message: string; severity: string }[] {
-  return of.stub.core.notifications.get().map((n: Notification) => ({
-    code: n.source.kind === "module" ? n.source.code : n.source.kind === "core" ? n.source.code : "r",
-    message: n.message,
-    severity: n.severity,
-  }));
+  return of.stub.core.notifications.get().flatMap((n: Notification) =>
+    n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === of.plugin
+      ? [{ code: n.source.code, message: n.message, severity: n.severity }]
+      : [],
+  );
 }
 
 // The ids of the Save menu's items.
