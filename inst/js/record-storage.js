@@ -351,8 +351,16 @@ function SharingSettings({ sharing, onClose }) {
     if (access === held.access && removes.length === 0) return;
     change(async () => {
       if (access !== held.access) await client.setAccess({ owner, key, access });
-      for (const share of removes) await client.unshare({ owner, key, principal: share.principal });
+      for (const share of removes) await unshare(share);
     });
+  }
+  async function unshare(share) {
+    try {
+      await client.unshare({ owner, key, principal: share.principal });
+    } catch (error) {
+      if (error instanceof StorageError && error.code === "not_found") throw new StorageError("not_found", `${share.name} no longer has a share of ${key}.`);
+      throw error;
+    }
   }
   function add(id) {
     const item = search.take(id);
@@ -426,7 +434,7 @@ function SharingSettings({ sharing, onClose }) {
                       isPending: pending,
                       onPress: () => {
                         if (shown === "restricted") setRestricting(true);
-                        change(() => client.unshare({ owner, key, principal: share.principal }));
+                        change(() => unshare(share));
                       },
                       children: "Remove"
                     }

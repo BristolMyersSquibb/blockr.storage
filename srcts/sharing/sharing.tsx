@@ -51,6 +51,7 @@ import { RadioGroup as AriaRadioGroup } from "react-aria-components";
 import type { Key as ItemId } from "react-aria-components";
 import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Icon, Modal, Radio, RadioGroup, Text } from "@blockr/ui";
 import { errorMessage } from "@blockr/core/util";
+import { StorageError } from "../client/index.ts";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
 import { User, Users } from "../icons/index.ts";
 import { openOverlay } from "../overlay/index.ts";
@@ -191,8 +192,21 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
     if (access === held.access && removes.length === 0) return;
     change(async () => {
       if (access !== held.access) await client.setAccess({ owner, key, access });
-      for (const share of removes) await client.unshare({ owner, key, principal: share.principal });
+      for (const share of removes) await unshare(share);
     });
+  }
+
+  // Removes the share given. If the share is gone already, as when someone
+  // removed it elsewhere while the dialog was open, the backend refuses with
+  // not_found and names the principal by its id. The dialog then says so with
+  // the name that it lists the share by.
+  async function unshare(share: { readonly principal: Principal; readonly name: string }): Promise<void> {
+    try {
+      await client.unshare({ owner, key, principal: share.principal });
+    } catch (error) {
+      if (error instanceof StorageError && error.code === "not_found") throw new StorageError("not_found", `${share.name} no longer has a share of ${key}.`);
+      throw error;
+    }
   }
 
   function add(id: ItemId | null): void {
@@ -290,7 +304,7 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
                         isPending={pending}
                         onPress={() => {
                           if (shown === "restricted") setRestricting(true);
-                          change(() => client.unshare({ owner, key, principal: share.principal }));
+                          change(() => unshare(share));
                         }}
                       >
                         Remove

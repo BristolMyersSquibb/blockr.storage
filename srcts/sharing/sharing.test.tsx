@@ -662,19 +662,31 @@ describe("the sharing settings", () => {
     expect(access()).toBe("Restricted");
   });
 
-  test("show the failure's message where a change fails, and what the backend holds then", async () => {
+  test("say by its name that a share is gone already as the user removes it, and show what the backend holds then", async () => {
     const { record } = await opened(salesReview("acl", [JOHN, ANALYSTS]));
     record.shares = [JOHN];
 
     await pointerPress(button("Remove Analysts"));
     await settle();
 
-    expect(failure()).toBe("The workflow jane/sales-review is not shared with group-analysts.");
+    expect(failure()).toBe("Analysts no longer has a share of sales-review.");
     expect(shares()).toEqual(["John Smith: Can edit"]);
 
     await pick("Public");
 
     expect(failure()).toBeNull();
+  });
+
+  test("say by its name that a share is gone already as the user picks Private, and show what the backend holds then", async () => {
+    const { record } = await opened(salesReview("acl", [JOHN, ANALYSTS]));
+    record.shares = [JOHN];
+
+    await pick("Private");
+    await settle();
+
+    expect(failure()).toBe("Analysts no longer has a share of sales-review.");
+    expect(record.shares).toEqual([]);
+    expect(access()).toBe("Private");
   });
 
   test("show why the access does not read as they open, with no radios", async () => {
