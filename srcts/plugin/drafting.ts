@@ -55,8 +55,8 @@
 // dialog opens. If the browser does not read them, the plugin keeps the drafts
 // that it read last, and raises a warning, which holds until a later read
 // works:
-// - A later read that fails keeps the warning rather than raising it again, so
-//   that a frontend does not show it anew each time the page shows.
+// - If a later read fails too, the plugin does not raise the warning again,
+//   so that a frontend does not show it anew each time the page shows.
 // - If the user pressed the drafts button for the read, the plugin raises the
 //   warning again, so that the user sees why the dialog does not open.
 // - Core withdraws the warning with every other notification when the next
