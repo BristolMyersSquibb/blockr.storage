@@ -92,6 +92,8 @@ import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageC
 import { otherApi, recordLabel } from "../labels/index.ts";
 import { openRecords, openVersions, sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "../records/index.ts";
+import { openSharing } from "../sharing/index.ts";
+import type { Sharing } from "../sharing/index.ts";
 import { zip } from "../zip/index.ts";
 import type { ZipEntry } from "../zip/index.ts";
 import { backendOf } from "./backend.ts";
@@ -117,6 +119,12 @@ export interface RecordStorageOptions {
    */
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
   /**
+   * Opens the sharing settings of a record, until the signal aborts, as the
+   * next board opens.
+   * The sharing settings of blockr.storage unless given.
+   */
+  readonly openSharing?: (sharing: Sharing, signal: AbortSignal) => Promise<void>;
+  /**
    * The page's window, the page's unless given: its URL names the record that
    * opens as the page starts, its history keeps the URL in step with the open
    * record, the links of the dialogs open its URL with their own record in it,
@@ -133,7 +141,7 @@ export type RecordStorage = Required<Pick<PluginClass, "storage" | "start">>;
 
 // What the plugin does, of which the notifications that it raises hold until
 // the plugin next does the same.
-type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "delete" | "upload";
+type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "delete" | "upload" | "share";
 
 // What notifications hold for: what the plugin did, and the record, the
 // version of a record or the file that it did it to, if they concern one, as
@@ -151,6 +159,7 @@ const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "
 export function recordStorage(options: RecordStorageOptions = {}): RecordStorage {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice: KeyChoice, signal: AbortSignal) => chooseKey(choice, signal));
+  const openSettings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
   const page = (): Window => options.window ?? window;
   const now = options.now ?? (() => new Date());
 
@@ -680,6 +689,33 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     download(reply.board, `${record.key}.json`, page().document);
   }
 
+  // "Share…" opens the sharing settings of the open record, which the user
+  // owns, through the client, with the capabilities of the backend and the
+  // log of blockr.storage. They
+  // close as the next board opens. A change that fails after the user closed
+  // them raises a notification, which holds until the user opens them again.
+  async function share(): Promise<void> {
+    const made = client;
+    const record = open;
+    const given = capabilities;
+    const at = core;
+    if (made === undefined || record === undefined || given === undefined || at === undefined || signal === undefined || record.owner !== user?.owner) return;
+    notice("share");
+    await openSettings(
+      {
+        owner: record.owner,
+        key: record.key,
+        capabilities: given,
+        client: made,
+        log: at.log("blockr.storage"),
+        onFailureAfterClose: (error) => {
+          notice("share", failure(error, `Your change to the sharing settings of ${record.key} failed.`));
+        },
+      },
+      signal,
+    );
+  }
+
   // Reads the version of the record that the page's URL names, and resolves
   // with the text of its board and with loaded(), which core calls with whether
   // that board opened. It first waits for R to name the backend, and for the
@@ -952,6 +988,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         listVersions();
         return openVersions(dialogs, aborts, page().document);
       }),
+    share,
   };
 
   return {
@@ -969,6 +1006,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
             versions,
             versioning: capabilities?.versioning !== false,
             saving: capabilities?.saving !== false,
+            sharing: capabilities?.sharing === true,
+            visibility: capabilities?.visibility === true,
             now: now(),
           },
           actions,
