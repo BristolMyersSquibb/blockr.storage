@@ -94,11 +94,12 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
   const missing = <T>(owner: Owner, key: string): Promise<T> => fail("not_found", `No workflow ${owner}/${key} exists.`);
   const unsupported = <T>(operation: string): Promise<T> => fail("unsupported", `The backend in memory does not give ${operation}.`);
   const added = (board: string): StoredVersion => ({ version: String(++count), saved, board });
-  const named = (name: string, query: string): boolean => name.toLowerCase().startsWith(query.toLowerCase());
+  // Whether the name starts with the query, ignoring the case of letters.
+  const startsWith = (name: string, query: string): boolean => name.toLowerCase().startsWith(query.toLowerCase());
 
   // Changes who may open the user's own record, through `apply`, or refuses
   // as the storage API has it.
-  const onOwn = (owner: Owner, key: string, apply: (record: StoredRecord) => Promise<Empty>): Promise<Empty> => {
+  const changeOwn = (owner: Owner, key: string, apply: (record: StoredRecord) => Promise<Empty>): Promise<Empty> => {
     const record = find(owner, key);
     if (record === undefined) return missing(owner, key);
     if (owner !== user.owner) return fail("forbidden", `You may not share ${owner}/${key}.`);
@@ -155,14 +156,14 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
     },
     setAccess: ({ owner, key, access }) => {
       if (!given.visibility) return unsupported("set_access");
-      return onOwn(owner, key, (record) => {
+      return changeOwn(owner, key, (record) => {
         record.access = access;
         return Promise.resolve({});
       });
     },
     share: ({ owner, key, principal, group, writable }) => {
       if (!given.sharing) return unsupported("share");
-      return onOwn(owner, key, (record) => {
+      return changeOwn(owner, key, (record) => {
         const known: { readonly name: string; readonly username?: string } | undefined = (group ? KNOWN_GROUPS : KNOWN_USERS).find((found) => found.principal === principal);
         if (known === undefined) return fail("not_found", `No ${group ? "group" : "user"} ${principal} exists.`);
         const shares = (record.shares ??= []);
@@ -174,7 +175,7 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
     },
     unshare: ({ owner, key, principal }) => {
       if (!given.sharing) return unsupported("unshare");
-      return onOwn(owner, key, (record) => {
+      return changeOwn(owner, key, (record) => {
         const shares = record.shares ?? [];
         const at = shares.findIndex((share) => share.principal === principal);
         if (at === -1) return fail("not_found", `The workflow ${owner}/${key} is not shared with ${principal}.`);
@@ -184,11 +185,11 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
     },
     findUsers: ({ query }) => {
       if (!given.user_discovery) return unsupported("find_users");
-      return Promise.resolve({ users: KNOWN_USERS.filter((found) => named(found.name, query)) });
+      return Promise.resolve({ users: KNOWN_USERS.filter((found) => startsWith(found.name, query)) });
     },
     findGroups: ({ query }) => {
       if (!given.group_discovery) return unsupported("find_groups");
-      return Promise.resolve({ groups: KNOWN_GROUPS.filter((found) => named(found.name, query)) });
+      return Promise.resolve({ groups: KNOWN_GROUPS.filter((found) => startsWith(found.name, query)) });
     },
   };
 
