@@ -114,6 +114,7 @@ const UNUSED = [
     id: "workflows",
     label: "Untitled workflow",
     items: [
+      { kind: "button", id: "all", label: "All workflows…" },
       { kind: "button", id: "new", label: "New workflow", disabled: false },
       { kind: "button", id: "new-tab", label: "New in a new tab" },
     ],

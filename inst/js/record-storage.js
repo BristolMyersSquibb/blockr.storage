@@ -3,36 +3,43 @@ import { asError, download, errorMessage as errorMessage2 } from "@blockr/core/u
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
+import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
+
+// srcts/overlay/overlay.tsx
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
-import { jsx, jsxs } from "react/jsx-runtime";
-function chooseKey(choice, signal, doc = document) {
+function openOverlay(render, aborted, signal, doc = document) {
   return new Promise((resolve) => {
     if (signal?.aborted === true) {
-      resolve(false);
+      resolve(aborted);
       return;
     }
     const el = doc.createElement("div");
     doc.body.append(el);
     const root = createRoot(el);
     let open = true;
-    const close = (saved) => {
+    const close = (value) => {
       if (!open) return;
       open = false;
-      signal?.removeEventListener("abort", aborted);
+      signal?.removeEventListener("abort", abort);
       root.unmount();
       el.remove();
-      resolve(saved);
+      resolve(value);
     };
-    const aborted = () => {
-      close(false);
+    const abort = () => {
+      close(aborted);
     };
-    signal?.addEventListener("abort", aborted);
+    signal?.addEventListener("abort", abort);
     flushSync(() => {
-      root.render(/* @__PURE__ */ jsx(KeyChooser, { choice, onClose: close }));
+      root.render(render(close));
     });
   });
+}
+
+// srcts/chooser/chooser.tsx
+import { jsx, jsxs } from "react/jsx-runtime";
+function chooseKey(choice, signal, doc = document) {
+  return openOverlay((close) => /* @__PURE__ */ jsx(KeyChooser, { choice, onClose: close }), false, signal, doc);
 }
 var TAKEN = "You already have a workflow with this ID.";
 function KeyChooser({ choice, onClose }) {
@@ -273,25 +280,7 @@ function boardText(operation, reply) {
   return { ...reply, board: JSON.stringify(reply.board) };
 }
 
-// srcts/plugin/backend.ts
-import { isObject } from "@blockr/core/util";
-var KINDS = ["service", "connect", "folder"];
-function backendOf(reply) {
-  if (!(reply instanceof Blob) && isObject(reply)) {
-    const kind = only(reply.backend);
-    const url = only(reply.url);
-    if (kind !== void 0 && url !== void 0 && KINDS.includes(kind)) {
-      return { backend: kind, url };
-    }
-  }
-  const said = reply instanceof Blob ? "a file" : JSON.stringify(reply);
-  throw new TypeError(`R's reply to the request backend, ${said}, names no backend that the plugin reaches.`);
-}
-function only(value) {
-  return Array.isArray(value) && value.length === 1 && typeof value[0] === "string" ? value[0] : void 0;
-}
-
-// srcts/plugin/labels.ts
+// srcts/labels/labels.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var UNITS = [
   ["min", 60, 3600],
@@ -346,6 +335,505 @@ function two(n) {
   return String(n).padStart(2, "0");
 }
 
+// srcts/records/records.tsx
+import { useCallback as useCallback2, useEffect as useEffect2, useMemo, useRef as useRef2, useState as useState3, useSyncExternalStore } from "react";
+import { TableLoadMoreItem } from "react-aria-components";
+import { Button as Button3, Cell, Column, FileTrigger, Icon as Icon2, Row, SearchField, Table, TableBody, TableHeader, useFilter } from "@blockr/ui";
+import { ChevronDown, ChevronRight, Upload } from "./vendor-3b73ef15.js";
+
+// srcts/records/parts.tsx
+import { useCallback, useState as useState2 } from "react";
+import { AlertDialog, Button as Button2, Dialog as Dialog2, Heading as Heading2, Icon, Link, Modal as Modal2, Tooltip, TooltipTrigger } from "@blockr/ui";
+import { Download, SquareArrowUpRightExit, Trash } from "./vendor-3b73ef15.js";
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+function StorageDialog({ title, onClose, children }) {
+  return /* @__PURE__ */ jsx2(
+    Modal2,
+    {
+      isOpen: true,
+      isDismissable: true,
+      style: MODAL,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: /* @__PURE__ */ jsxs2(Dialog2, { children: [
+        /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: title }),
+        children,
+        /* @__PURE__ */ jsx2("div", { style: FOOT, children: /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: onClose, children: "Close" }) })
+      ] })
+    }
+  );
+}
+var PAGE = 10;
+function usePages(rows) {
+  const [shown, setShown] = useState2(PAGE);
+  const more = useCallback(() => {
+    setShown((was) => was + PAGE);
+  }, []);
+  const reset = useCallback(() => {
+    setShown(PAGE);
+  }, []);
+  return { shown, more: shown < rows ? more : void 0, reset };
+}
+function Actions({
+  what,
+  load,
+  busy,
+  link,
+  download: download2,
+  remove
+}) {
+  return /* @__PURE__ */ jsxs2("span", { style: ACTIONS, children: [
+    load === void 0 ? null : /* @__PURE__ */ jsx2(Button2, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
+    link === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx2(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx2(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
+    /* @__PURE__ */ jsx2(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx2(Icon, { icon: Download, size: 14 }) }) }),
+    remove === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx2(Icon, { icon: Trash, size: 14 }) }) })
+  ] });
+}
+function Tipped({ tip, children }) {
+  return /* @__PURE__ */ jsxs2(TooltipTrigger, { children: [
+    children,
+    /* @__PURE__ */ jsx2(Tooltip, { children: tip })
+  ] });
+}
+function ConfirmDelete({
+  deleting,
+  user,
+  onDelete,
+  onClose
+}) {
+  return /* @__PURE__ */ jsx2(
+    Modal2,
+    {
+      isOpen: deleting !== void 0,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: deleting === void 0 ? null : /* @__PURE__ */ jsx2(
+        AlertDialog,
+        {
+          title: deleteTitle(deleting),
+          variant: "destructive",
+          actionLabel: "Delete",
+          onAction: () => {
+            onDelete(deleting);
+          },
+          children: deleteText(deleting, user)
+        }
+      )
+    }
+  );
+}
+function deleteTitle(deleting) {
+  if (deleting.kind === "record") return "Delete workflow";
+  if (deleting.kind === "version") return "Delete version";
+  return deleting.records.length === 1 ? "Delete workflow" : "Delete workflows";
+}
+function deleteText(deleting, user) {
+  const after = "This cannot be undone.";
+  if (deleting.kind === "record") return `Delete the workflow ${recordLabel(deleting.record, user)} and all its versions? ${after}`;
+  if (deleting.kind === "version") return `Delete version ${deleting.version} of ${recordLabel(deleting.record, user)}? ${after}`;
+  const n = deleting.records.length;
+  const these = n === 1 ? "1 workflow and all its versions" : `${String(n)} workflows and all their versions`;
+  if (n === deleting.selected) return `Delete ${these}? ${after}`;
+  const others = deleting.selected - n;
+  const stay = others === 1 ? "The other selected workflow belongs to another user and stays." : `The other ${String(others)} selected workflows belong to other users and stay.`;
+  return `Delete ${these}? ${stay} ${after}`;
+}
+var MODAL = { maxWidth: "48rem" };
+var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" };
+var ICON_LINK = { display: "inline-flex", padding: "0.25rem" };
+var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
+var ICON_BUTTON = { padding: "0.25rem" };
+var TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
+var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
+
+// srcts/records/source.ts
+function sameRecord(a, b) {
+  return a?.owner === b.owner && a.key === b.key;
+}
+
+// srcts/records/records.tsx
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+function openRecords(source, signal, doc = document) {
+  return openOverlay(
+    (close) => /* @__PURE__ */ jsx3(
+      Records,
+      {
+        source,
+        onClose: () => {
+          close(void 0);
+        }
+      }
+    ),
+    void 0,
+    signal,
+    doc
+  );
+}
+function recordId(record) {
+  return JSON.stringify([record.owner, record.key]);
+}
+function versionId(record, version) {
+  return JSON.stringify([record.owner, record.key, version]);
+}
+function Records({ source, onClose }) {
+  const state = useSyncExternalStore(source.subscribe, source.state);
+  const [query, setQuery] = useState3("");
+  const [selected, setSelected] = useState3(/* @__PURE__ */ new Set());
+  const [expanded, setExpanded] = useState3(/* @__PURE__ */ new Set());
+  const [versions, setVersions] = useState3(/* @__PURE__ */ new Map());
+  const asked = useRef2(/* @__PURE__ */ new Set());
+  const [deleting, setDeleting] = useState3(void 0);
+  const [uploading, setUploading] = useState3(false);
+  const { records, user, open } = state;
+  const { contains } = useFilter({ sensitivity: "base" });
+  const matches = useMemo(() => {
+    const all = records ?? [];
+    const q = query.trim();
+    return q === "" ? all : all.filter((record) => contains(record.key, q) || contains(record.owner, q));
+  }, [records, query, contains]);
+  const pages = usePages(matches.length);
+  const rows = matches.slice(0, pages.shown);
+  const owned = (record) => record.owner === user;
+  const saves = state.saving;
+  const ask = useCallback2(
+    (record) => {
+      const id = recordId(record);
+      asked.current.add(id);
+      source.recordVersions(record).then(
+        (got) => {
+          setVersions((was) => new Map(was).set(id, got));
+        },
+        () => {
+          setVersions((was) => new Map(was).set(id, "failed"));
+        }
+      );
+    },
+    [source]
+  );
+  useEffect2(() => {
+    for (const record of records ?? []) {
+      const id = recordId(record);
+      if (expanded.has(id) && !asked.current.has(id)) ask(record);
+    }
+  }, [records, expanded, ask]);
+  const chosen = selected === "all" ? matches : matches.filter((record) => selected.has(recordId(record)));
+  const lines = rows.flatMap((record) => {
+    const id = recordId(record);
+    const line = { kind: "record", id, record };
+    if (!state.versioning || !expanded.has(id)) return [line];
+    const got = versions.get(id);
+    if (got === void 0) return [line, { kind: "note", id: `${id}\u2026`, text: "Listing the versions\u2026" }];
+    if (got === "failed") return [line, { kind: "note", id: `${id}\u2026`, text: "The versions did not load." }];
+    return [line, ...got.map((version, i) => ({ kind: "version", id: versionId(record, version.version), record, version, latest: i === 0 }))];
+  });
+  function changeSearch(value) {
+    setQuery(value);
+    pages.reset();
+    setSelected(/* @__PURE__ */ new Set());
+  }
+  function changeSelection(keys) {
+    if (keys !== "all" && keys.size > 0 && selected === "all") {
+      const unchecked = new Set(rows.map(recordId).filter((id) => !keys.has(id)));
+      setSelected(new Set(matches.map(recordId).filter((id) => !unchecked.has(id))));
+      return;
+    }
+    setSelected(keys);
+  }
+  function toggle(record) {
+    const id = recordId(record);
+    setExpanded((was) => {
+      const next = new Set(was);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function load(record, version) {
+    onClose();
+    source.load(record, version);
+  }
+  async function remove(confirmed) {
+    if (confirmed.kind === "version") {
+      if (await source.deleteVersion(confirmed.record, confirmed.version)) ask(confirmed.record);
+      return;
+    }
+    const gone = confirmed.kind === "record" ? [confirmed.record] : confirmed.records;
+    await source.deleteRecords(gone);
+    const ids = new Set(gone.map(recordId));
+    setSelected((was) => was === "all" ? was : new Set([...was].filter((id) => !ids.has(String(id)))));
+  }
+  async function upload(files) {
+    setUploading(true);
+    try {
+      await source.upload(files);
+    } finally {
+      setUploading(false);
+    }
+  }
+  const deletable = chosen.filter(owned);
+  return /* @__PURE__ */ jsxs3(StorageDialog, { title: "All workflows", onClose, children: [
+    /* @__PURE__ */ jsxs3("div", { style: BAR, children: [
+      /* @__PURE__ */ jsx3(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
+      saves ? /* @__PURE__ */ jsx3(
+        FileTrigger,
+        {
+          allowsMultiple: true,
+          acceptedFileTypes: [".json", "application/json"],
+          onSelect: (files) => {
+            if (files !== null && files.length > 0) void upload(Array.from(files));
+          },
+          children: /* @__PURE__ */ jsxs3(Button3, { variant: "secondary", isDisabled: uploading, children: [
+            /* @__PURE__ */ jsx3(Icon2, { icon: Upload, size: 14 }),
+            " Upload"
+          ] })
+        }
+      ) : null
+    ] }),
+    chosen.length === 0 ? null : /* @__PURE__ */ jsxs3("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
+      /* @__PURE__ */ jsx3("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
+      /* @__PURE__ */ jsx3(Button3, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
+      saves && deletable.length > 0 ? /* @__PURE__ */ jsx3(
+        Button3,
+        {
+          variant: "destructive",
+          onPress: () => {
+            setDeleting({ kind: "selection", records: deletable, selected: chosen.length });
+          },
+          children: "Delete"
+        }
+      ) : null
+    ] }),
+    /* @__PURE__ */ jsx3("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
+      /* @__PURE__ */ jsxs3(TableHeader, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx3(Column, { isRowHeader: true, children: "Workflow" }),
+        /* @__PURE__ */ jsx3(Column, { children: "Saved" }),
+        /* @__PURE__ */ jsx3(Column, { "aria-label": "Actions" })
+      ] }),
+      /* @__PURE__ */ jsxs3(TableBody, { renderEmptyState: () => empty(state, query), children: [
+        lines.map((line) => {
+          if (line.kind === "note") {
+            return /* @__PURE__ */ jsxs3(Row, { id: line.id, unselectable: true, children: [
+              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: line.text }) }),
+              /* @__PURE__ */ jsx3(Cell, {}),
+              /* @__PURE__ */ jsx3(Cell, {})
+            ] }, line.id);
+          }
+          if (line.kind === "record") {
+            const { record: record2 } = line;
+            const label2 = recordLabel(record2, user);
+            const shows = expanded.has(line.id);
+            return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label2, children: [
+              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsxs3("span", { style: NAME, children: [
+                state.versioning ? /* @__PURE__ */ jsx3(
+                  Button3,
+                  {
+                    variant: "quiet",
+                    "aria-label": `${shows ? "Hide" : "Show"} the versions of ${label2}`,
+                    "aria-expanded": shows,
+                    style: ICON_BUTTON,
+                    onPress: () => {
+                      toggle(record2);
+                    },
+                    children: /* @__PURE__ */ jsx3(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
+                  }
+                ) : null,
+                label2
+              ] }) }),
+              /* @__PURE__ */ jsx3(Cell, { children: ago(record2.saved, state.now) }),
+              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(
+                Actions,
+                {
+                  what: label2,
+                  load: () => {
+                    load(record2);
+                  },
+                  busy: state.busy,
+                  link: source.link(record2),
+                  download: () => source.downloadRecords([record2]),
+                  remove: saves && owned(record2) ? () => {
+                    setDeleting({ kind: "record", record: record2 });
+                  } : void 0
+                }
+              ) })
+            ] }, line.id);
+          }
+          const { record, version, latest } = line;
+          const current = sameRecord(open, record) && open?.version === version.version;
+          const label = `Version ${version.version}`;
+          return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label, unselectable: true, children: [
+            /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
+            /* @__PURE__ */ jsx3(Cell, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(
+              Actions,
+              {
+                what: `version ${version.version} of ${recordLabel(record, user)}`,
+                load: current ? void 0 : () => {
+                  load(record, version.version);
+                },
+                busy: state.busy,
+                link: source.link(record, version.version),
+                download: () => source.downloadVersion(record, version.version),
+                remove: saves && owned(record) && !current && !latest ? () => {
+                  setDeleting({ kind: "version", record, version: version.version });
+                } : void 0
+              }
+            ) })
+          ] }, line.id);
+        }),
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx3(TableLoadMoreItem, { onLoadMore: pages.more, scrollOffset: 0 })
+      ] })
+    ] }) }),
+    /* @__PURE__ */ jsx3(
+      ConfirmDelete,
+      {
+        deleting,
+        user,
+        onDelete: (confirmed) => {
+          void remove(confirmed);
+        },
+        onClose: () => {
+          setDeleting(void 0);
+        }
+      }
+    )
+  ] });
+}
+function empty(state, query) {
+  if (state.records === void 0) {
+    if (state.listing) return "Listing the workflows\u2026";
+    return state.failed === void 0 ? "The workflows could not be listed." : `The workflows could not be listed. ${state.failed}`;
+  }
+  if (state.records.length === 0) return "No workflows saved yet.";
+  return `No workflow matches \u201C${query.trim()}\u201D.`;
+}
+var BAR = { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" };
+var GROW = { flex: 1 };
+var NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var NESTED = { paddingLeft: "1.75rem" };
+
+// srcts/records/versions.tsx
+import { useEffect as useEffect3, useState as useState4, useSyncExternalStore as useSyncExternalStore2 } from "react";
+import { TableLoadMoreItem as TableLoadMoreItem2 } from "react-aria-components";
+import { Cell as Cell2, Column as Column2, Row as Row2, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2 } from "@blockr/ui";
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+function openVersions(source, signal, doc = document) {
+  return openOverlay(
+    (close) => /* @__PURE__ */ jsx4(
+      Versions,
+      {
+        source,
+        onClose: () => {
+          close(void 0);
+        }
+      }
+    ),
+    void 0,
+    signal,
+    doc
+  );
+}
+function Versions({ source, onClose }) {
+  const state = useSyncExternalStore2(source.subscribe, source.state);
+  const [deleting, setDeleting] = useState4(void 0);
+  const { open, user } = state;
+  const versions = state.versions ?? [];
+  const pages = usePages(versions.length);
+  useEffect3(() => {
+    if (open === void 0) onClose();
+  }, [open, onClose]);
+  if (open === void 0) return null;
+  const label = recordLabel(open, user);
+  const deletes = state.saving && open.owner === user;
+  const load = (version) => {
+    onClose();
+    source.load(open, version);
+  };
+  return /* @__PURE__ */ jsxs4(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
+    /* @__PURE__ */ jsx4("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs4(Table2, { "aria-label": "Versions", children: [
+      /* @__PURE__ */ jsxs4(TableHeader2, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx4(Column2, { isRowHeader: true, children: "Version" }),
+        /* @__PURE__ */ jsx4(Column2, { children: "Saved" }),
+        /* @__PURE__ */ jsx4(Column2, { "aria-label": "Actions" })
+      ] }),
+      /* @__PURE__ */ jsxs4(TableBody2, { renderEmptyState: () => state.listingVersions ? "Listing the versions\u2026" : "The versions did not load.", children: [
+        versions.slice(0, pages.shown).map((version, i) => {
+          const current = version.version === open.version;
+          const latest = i === 0;
+          const text = `Version ${version.version}`;
+          return /* @__PURE__ */ jsxs4(Row2, { id: version.version, textValue: text, children: [
+            /* @__PURE__ */ jsx4(Cell2, { children: current ? `${text} (Current)` : text }),
+            /* @__PURE__ */ jsx4(Cell2, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
+              Actions,
+              {
+                what: `version ${version.version} of ${label}`,
+                load: current ? void 0 : () => {
+                  load(version.version);
+                },
+                busy: state.busy,
+                link: source.link(open, version.version),
+                download: () => source.downloadVersion(open, version.version),
+                remove: deletes && !current && !latest ? () => {
+                  setDeleting({ kind: "version", record: open, version: version.version });
+                } : void 0
+              }
+            ) })
+          ] }, version.version);
+        }),
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx4(TableLoadMoreItem2, { onLoadMore: pages.more, scrollOffset: 0 })
+      ] })
+    ] }) }),
+    /* @__PURE__ */ jsx4(
+      ConfirmDelete,
+      {
+        deleting,
+        user,
+        onDelete: (confirmed) => {
+          if (confirmed.kind === "version") void source.deleteVersion(confirmed.record, confirmed.version);
+        },
+        onClose: () => {
+          setDeleting(void 0);
+        }
+      }
+    )
+  ] });
+}
+
+// srcts/zip/zip.ts
+import { strToU8, zipSync } from "./vendor-3b73ef15.js";
+function zip(entries) {
+  const files = Object.fromEntries(
+    entries.map((entry) => {
+      const year = entry.modified.getFullYear();
+      const time = year >= 1980 && year <= 2099 ? { mtime: entry.modified } : {};
+      return [entry.name, [strToU8(entry.text), time]];
+    })
+  );
+  return new Blob([zipSync(files)], { type: "application/zip" });
+}
+
+// srcts/plugin/backend.ts
+import { isObject } from "@blockr/core/util";
+var KINDS = ["service", "connect", "folder"];
+function backendOf(reply) {
+  if (!(reply instanceof Blob) && isObject(reply)) {
+    const kind = only(reply.backend);
+    const url = only(reply.url);
+    if (kind !== void 0 && url !== void 0 && KINDS.includes(kind)) {
+      return { backend: kind, url };
+    }
+  }
+  const said = reply instanceof Blob ? "a file" : JSON.stringify(reply);
+  throw new TypeError(`R's reply to the request backend, ${said}, names no backend that the plugin reaches.`);
+}
+function only(value) {
+  return Array.isArray(value) && value.length === 1 && typeof value[0] === "string" ? value[0] : void 0;
+}
+
 // srcts/plugin/controls.ts
 var RECORDS = 10;
 var VERSIONS = 3;
@@ -373,6 +861,7 @@ function workflows(view, actions) {
     label,
     items: [
       ...records,
+      { kind: "button", id: "all", label: "All workflows\u2026", run: actions.all },
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab }
     ]
@@ -409,18 +898,21 @@ function versionHistory(open, view, actions) {
     kind: "menu",
     id: "versions",
     label: "Version history",
-    items: versions.slice(0, VERSIONS).map((version, i) => {
-      const current = version.version === open.version;
-      const when = ago(version.saved, view.now);
-      return {
-        kind: "button",
-        id: `version-${String(i + 1)}`,
-        label: current ? `${when} (Current)` : when,
-        ...tooltip(savedAt(version.saved, view.now)),
-        disabled: current || view.busy !== void 0,
-        run: () => actions.open(open.owner, open.key, version.version)
-      };
-    })
+    items: [
+      ...versions.slice(0, VERSIONS).map((version, i) => {
+        const current = version.version === open.version;
+        const when = ago(version.saved, view.now);
+        return {
+          kind: "button",
+          id: `version-${String(i + 1)}`,
+          label: current ? `${when} (Current)` : when,
+          ...tooltip(savedAt(version.saved, view.now)),
+          disabled: current || view.busy !== void 0,
+          run: () => actions.open(open.owner, open.key, version.version)
+        };
+      }),
+      { kind: "button", id: "all-versions", label: "All versions\u2026", run: actions.allVersions }
+    ]
   };
 }
 function avatarOf(view) {
@@ -483,35 +975,64 @@ function recordStorage(options = {}) {
   let capabilities;
   let user;
   let reached = false;
+  let starting = false;
   let reaching;
   let records;
   let listings = 0;
+  let listing = false;
+  let failed;
   let versions;
   let versionings = 0;
+  let listingVersions = false;
   let open;
   let picked = false;
   let last;
   let busy;
   let choosing = false;
+  let browsing = false;
+  let shown;
   const listeners = /* @__PURE__ */ new Set();
   let ticker;
   const held = /* @__PURE__ */ new Map();
   function emit() {
+    shown = void 0;
     for (const listener of [...listeners]) listener();
   }
-  function notice(doing, raised) {
-    held.get(doing)?.();
-    held.delete(doing);
-    if (raised === void 0 || core === void 0 || plugin === void 0) return;
-    held.set(doing, core.notifications.notify(plugin, raised));
+  function listen(listener) {
+    listeners.add(listener);
+    ticker ??= setInterval(emit, 6e4);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0 && ticker !== void 0) {
+        clearInterval(ticker);
+        ticker = void 0;
+      }
+    };
+  }
+  function notice(what, ...raised) {
+    withdraw(what);
+    for (const one of raised) raise(what, one);
+  }
+  function withdraw(what) {
+    for (const one of held.get(what) ?? []) one();
+    held.delete(what);
+  }
+  function raise(what, raised) {
+    const at = core;
+    const id = plugin;
+    if (at === void 0 || id === void 0) return;
+    held.set(what, [...held.get(what) ?? [], at.notifications.notify(id, raised)]);
   }
   function ask(at, id, board) {
     if (asked !== void 0 || askedFor === board) return;
     askedFor = board;
+    starting = true;
     asked = at.request(id, "backend").then(connect, (error) => {
       asked = void 0;
       at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage2(error)}`);
+      unreached(errorMessage2(error));
     });
+    emit();
   }
   function connect(reply) {
     try {
@@ -520,10 +1041,16 @@ function recordStorage(options = {}) {
       backend = named;
     } catch (error) {
       core?.log("blockr.storage").error(asError(error));
+      unreached(errorMessage2(error));
       return;
     }
     emit();
     reaching = reach(client);
+  }
+  function unreached(why) {
+    starting = false;
+    failed = why;
+    emit();
   }
   function reach(made) {
     return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
@@ -534,10 +1061,11 @@ function recordStorage(options = {}) {
         return refuse("user", failure2(who.reason));
       }
       reached = true;
+      starting = false;
       capabilities = capable.status === "fulfilled" ? capable.value : void 0;
-      notice("capabilities", capable.status === "rejected" ? failure2(capable.reason) : void 0);
+      notice("capabilities", ...capable.status === "rejected" ? [failure2(capable.reason)] : []);
       if (who.status === "fulfilled") user = who.value;
-      notice("user", who.status === "rejected" ? failure2(who.reason) : void 0);
+      notice("user", ...who.status === "rejected" ? [failure2(who.reason)] : []);
       emit();
       listRecords(made);
       return void 0;
@@ -547,20 +1075,27 @@ function recordStorage(options = {}) {
     client = void 0;
     asked = void 0;
     notice(doing, why);
+    unreached(why.message);
     return why;
   }
   function listRecords(made) {
     const call = ++listings;
+    listing = true;
+    emit();
     made.listRecords().then(
       (reply) => {
         if (call !== listings) return;
+        listing = false;
         records = reply.records;
+        failed = void 0;
         notice("list");
         emit();
       },
       (error) => {
         if (call !== listings) return;
+        listing = false;
         records = void 0;
+        failed = errorMessage2(error);
         notice("list", failure2(error));
         emit();
       }
@@ -570,16 +1105,21 @@ function recordStorage(options = {}) {
     const record = open;
     if (client === void 0 || record === void 0 || capabilities?.versioning === false) return;
     const call = ++versionings;
+    listingVersions = true;
+    emit();
     client.recordVersions({ owner: record.owner, key: record.key }).then(
       (reply) => {
         if (call !== versionings) return;
+        listingVersions = false;
         versions = reply.versions;
-        notice("versions");
+        notice(heldFor("versions", record.owner, record.key));
         emit();
       },
       (error) => {
         if (call !== versionings) return;
-        notice("versions", failure2(error));
+        listingVersions = false;
+        notice(heldFor("versions", record.owner, record.key), failure2(error));
+        emit();
       }
     );
   }
@@ -587,6 +1127,7 @@ function recordStorage(options = {}) {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = void 0;
       versionings += 1;
+      listingVersions = false;
     }
     open = record;
     picked = chosen;
@@ -600,19 +1141,22 @@ function recordStorage(options = {}) {
     last = void 0;
     versions = void 0;
     versionings += 1;
+    listingVersions = false;
     follow();
     if (held2) emit();
   }
   function follow() {
     if (core === void 0 || core.lock.load) return;
     const win = page();
-    const named = open === void 0 ? void 0 : {
-      key: open.key,
-      ...open.owner === user?.owner ? {} : { owner: open.owner },
-      ...picked ? { version: open.version } : {}
-    };
-    const href = withRecord(win.location.href, named);
+    const href = withRecord(win.location.href, open === void 0 ? void 0 : asNamed(open, picked ? open.version : void 0));
     if (href !== win.location.href) win.history.replaceState(win.history.state, "", href);
+  }
+  function asNamed(record, version) {
+    return {
+      key: record.key,
+      ...record.owner === user?.owner ? {} : { owner: record.owner },
+      ...version === void 0 ? {} : { version }
+    };
   }
   function writable(record) {
     return records?.find((listed) => listed.owner === record.owner && listed.key === record.key)?.writable !== false;
@@ -785,13 +1329,16 @@ function recordStorage(options = {}) {
     const made = client;
     const record = open;
     if (made === void 0 || record === void 0) return;
+    const what = heldFor("download", record.owner, record.key, record.version);
+    let reply;
     try {
-      const reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
-      download(reply.board, `${record.key}.json`, page().document);
-      notice("download");
+      reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
     } catch (error) {
-      notice("download", failure2(error));
+      notice(what, failure2(error));
+      return;
     }
+    notice(what);
+    download(reply.board, `${record.key}.json`, page().document);
   }
   async function loadNamed(named) {
     await asked;
@@ -816,13 +1363,197 @@ function recordStorage(options = {}) {
     if (core === void 0) throw new Error("No board is open.");
     return core;
   }
+  async function browse(opens) {
+    if (signal === void 0 || browsing) return;
+    browsing = true;
+    try {
+      await opens(signal);
+    } finally {
+      browsing = false;
+    }
+  }
+  async function recordVersions(record) {
+    const made = client;
+    if (made === void 0) throw new Error("The plugin reaches no backend.");
+    const what = heldFor("versions", record.owner, record.key);
+    try {
+      const reply = await made.recordVersions({ owner: record.owner, key: record.key });
+      notice(what);
+      return reply.versions;
+    } catch (error) {
+      notice(what, failure2(error));
+      throw error;
+    }
+  }
+  async function downloadRecords(listed) {
+    const made = client;
+    if (made === void 0 || listed.length === 0) return;
+    const files = [];
+    for (const record of listed) {
+      const what = heldFor("download", record.owner, record.key);
+      let reply;
+      try {
+        reply = await made.readVersion({ owner: record.owner, key: record.key });
+      } catch (error) {
+        notice(what, failure2(error, `The workflow ${labelOf(record)} did not download.`));
+        continue;
+      }
+      notice(what);
+      files.push({ key: record.key, name: `${labelOf(record)}.json`, text: reply.board, modified: new Date(reply.saved) });
+    }
+    const [only2] = files;
+    if (listed.length === 1 && only2 !== void 0) {
+      download(only2.text, `${only2.key}.json`, page().document);
+    } else if (files.length > 0) {
+      download(zip(files), "workflows.zip", page().document);
+    }
+  }
+  async function downloadVersion(record, version) {
+    const made = client;
+    if (made === void 0) return;
+    const what = heldFor("download", record.owner, record.key, version);
+    let reply;
+    try {
+      reply = await made.readVersion({ owner: record.owner, key: record.key, version });
+    } catch (error) {
+      notice(what, failure2(error, `Version ${version} of ${labelOf(record)} did not download.`));
+      return;
+    }
+    notice(what);
+    download(reply.board, `${record.key}_v${version}.json`, page().document);
+  }
+  async function deleteRecords(listed) {
+    const made = client;
+    if (made === void 0 || listed.length === 0) return;
+    const failures = [];
+    const deleted = [];
+    for (const record of listed) {
+      try {
+        await made.deleteRecord({ owner: record.owner, key: record.key });
+      } catch (error) {
+        failures.push([heldFor("delete", record.owner, record.key), failure2(error, `The workflow ${labelOf(record)} was not deleted.`)]);
+        continue;
+      }
+      deleted.push(record);
+      if (sameRecord(open, record)) drop();
+    }
+    const [one] = deleted;
+    if (one === void 0) {
+      notice("delete");
+    } else {
+      const said = deleted.length === 1 ? `Deleted workflow ${labelOf(one)}` : `Deleted ${String(deleted.length)} workflows`;
+      notice("delete", { severity: "message", code: "deleted", message: said });
+    }
+    for (const [what] of failures) withdraw(what);
+    for (const record of deleted) {
+      const what = heldFor("delete", record.owner, record.key);
+      for (const was of [...held.keys()]) if (was === what || was.startsWith(`${what} `)) withdraw(was);
+    }
+    for (const [what, raised] of failures) raise(what, raised);
+    listRecords(made);
+  }
+  async function deleteVersion(record, version) {
+    const made = client;
+    if (made === void 0) return false;
+    const what = heldFor("delete", record.owner, record.key, version);
+    try {
+      await made.deleteVersion({ owner: record.owner, key: record.key, version });
+    } catch (error) {
+      notice("delete");
+      notice(what, failure2(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
+      return false;
+    }
+    notice("delete", { severity: "message", code: "deleted", message: `Deleted version ${version} of ${labelOf(record)}` });
+    notice(what);
+    if (sameRecord(open, record)) listVersions();
+    return true;
+  }
+  async function upload(files) {
+    const made = client;
+    if (made === void 0 || files.length === 0) return;
+    const failures = [];
+    const uploaded = [];
+    for (const file of files) {
+      const what = heldFor("upload", file.name);
+      const skipped = `The file ${file.name} was not uploaded.`;
+      let text;
+      try {
+        text = await file.text();
+      } catch (error) {
+        failures.push([what, failure2(error, skipped)]);
+        continue;
+      }
+      try {
+        await current().store.check(text);
+      } catch (error) {
+        if (!(error instanceof Error && error.name === "StoreError")) {
+          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage2(error)}`, { cause: error }));
+        }
+        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage2(error)}` }]);
+        continue;
+      }
+      let stored;
+      try {
+        const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
+        stored = (await made.createRecord({ key, board: text })).key;
+      } catch (error) {
+        failures.push([what, failure2(error, skipped)]);
+        continue;
+      }
+      uploaded.push({ file: file.name, key: stored });
+    }
+    const [one] = uploaded;
+    if (one === void 0) {
+      notice("upload");
+    } else {
+      const said = uploaded.length === 1 ? `Uploaded ${one.file} as ${one.key}` : `Uploaded ${String(uploaded.length)} workflows`;
+      notice("upload", { severity: "message", code: "uploaded", message: said });
+    }
+    for (const file of files) withdraw(heldFor("upload", file.name));
+    for (const [what, raised] of failures) raise(what, raised);
+    if (one !== void 0) listRecords(made);
+  }
+  const dialogs = {
+    state: () => shown ??= {
+      records,
+      listing: listing || starting,
+      failed,
+      user: user?.owner,
+      open,
+      versions,
+      listingVersions,
+      busy: busy !== void 0,
+      saving: reached && capabilities?.saving !== false,
+      versioning: capabilities?.versioning !== false,
+      now: now()
+    },
+    subscribe: listen,
+    recordVersions,
+    load: (record, version) => {
+      void openRecord(record.owner, record.key, version);
+    },
+    link: (record, version) => withRecord(page().location.href, asNamed(record, version)),
+    downloadRecords,
+    downloadVersion,
+    deleteRecords,
+    deleteVersion,
+    upload
+  };
   const actions = {
     save,
     saveAs,
     download: downloadOpen,
     open: openRecord,
     newBoard,
-    newTab
+    newTab,
+    all: () => browse((aborts) => {
+      if (reached && client !== void 0) listRecords(client);
+      return openRecords(dialogs, aborts, page().document);
+    }),
+    allVersions: () => browse((aborts) => {
+      listVersions();
+      return openVersions(dialogs, aborts, page().document);
+    })
   };
   return {
     storage: {
@@ -842,17 +1573,7 @@ function recordStorage(options = {}) {
         },
         actions
       ),
-      subscribe(listener) {
-        listeners.add(listener);
-        ticker ??= setInterval(emit, 6e4);
-        return () => {
-          listeners.delete(listener);
-          if (listeners.size === 0 && ticker !== void 0) {
-            clearInterval(ticker);
-            ticker = void 0;
-          }
-        };
-      },
+      subscribe: listen,
       load({ core: at, plugin: id }) {
         core = at;
         plugin = id;
@@ -879,8 +1600,16 @@ function recordStorage(options = {}) {
     }
   };
 }
-function failure2(error) {
-  return { severity: "error", code: error instanceof StorageError ? error.code : "failed", message: errorMessage2(error) };
+function failure2(error, said) {
+  const message = errorMessage2(error);
+  return {
+    severity: "error",
+    code: error instanceof StorageError ? error.code : "failed",
+    message: said === void 0 ? message : `${said} ${message}`
+  };
+}
+function heldFor(doing, ...to) {
+  return to.length === 0 ? doing : `${doing} ${to.map((part) => JSON.stringify(part)).join(" ")}`;
 }
 function unauthorized(error) {
   return error instanceof StorageError && error.code === "unauthorized";
