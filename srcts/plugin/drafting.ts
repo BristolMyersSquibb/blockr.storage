@@ -49,12 +49,19 @@
 //
 // The drafts button counts the drafts of the app whose lock no page holds, or,
 // without the Web Locks API, every draft of the app but the page's own. The
-// plugin reads them as each board opens, as the page shows, and before the
+// plugin reads them when each board opens, when the page shows, and before the
 // dialog opens. If the browser does not read them, the plugin keeps the drafts
-// that it read last, and tells the user until a later read works. As the
-// page's first board opens, it deletes the drafts of its app that were written
-// longer ago than `storage_draft_ttl` gives, but for those whose lock a page
-// holds.
+// that it read last, and raises a warning, which holds until a later read
+// works:
+// - A later read that fails keeps the warning rather than raising it again, so
+//   that a frontend does not show it anew each time the page shows.
+// - If the user pressed the drafts button for the read, the plugin raises the
+//   warning again, so that the user sees why the dialog does not open.
+// - Core withdraws the warning with every other notification when the next
+//   board opens, so the plugin raises it again if that board's read fails.
+// When the page's first board opens, the plugin deletes the drafts of its app
+// that were written longer ago than `storage_draft_ttl` gives, but for those
+// whose lock a page holds.
 //
 // The plugin logs each failure of the browser that it catches at error, with
 // what the browser threw as the cause.
@@ -131,9 +138,11 @@ export interface Drafting {
   /**
    * Reads the drafts and the locks again, and draws the controls again. It
    * resolves with whether the browser read them. If it did not, the plugin
-   * keeps the drafts that it read last, and tells the user.
+   * keeps the drafts that it read last, and raises a warning, unless the
+   * warning holds already. If `asked` says that the user asked for the read,
+   * as by pressing the drafts button, the plugin raises the warning again.
    */
-  refresh(): Promise<boolean>;
+  refresh(options?: { readonly asked?: boolean }): Promise<boolean>;
   /** The draft of the id, or undefined if the browser holds none. */
   read(id: string): Promise<Draft | undefined>;
   /** Deletes the draft of the id, and reads the drafts again. */
@@ -205,6 +214,8 @@ export function drafting(options: DraftingOptions): Drafting {
   let waiting: readonly Draft[] = [];
   // The count of the reads of the drafts, so that only the latest counts.
   let reads = 0;
+  // The message of the warning that a failed read raised, while it holds.
+  let warned: string | undefined;
 
   const factory = (): IDBFactory | undefined => (page() as Partial<Window>).indexedDB;
   const drafts = (): DraftStore => (store ??= draftStore(factory()));
@@ -222,6 +233,9 @@ export function drafting(options: DraftingOptions): Drafting {
 
   function start(core: CoreApi, signal: AbortSignal, restored: boolean): void {
     current = undefined;
+    // Core withdrew the warning with every other notification of the board
+    // before.
+    warned = undefined;
     if (status?.kind === "drafted") status = undefined;
     if (core.lock.load || known?.seconds === false) return;
     const tracker: Tracker = {
@@ -463,7 +477,7 @@ export function drafting(options: DraftingOptions): Drafting {
     void check(tracker);
   }
 
-  async function refresh(): Promise<boolean> {
+  async function refresh(options: { readonly asked?: boolean } = {}): Promise<boolean> {
     const tracker = current;
     if (tracker === undefined || !active()) return false;
     const call = ++reads;
@@ -475,12 +489,14 @@ export function drafting(options: DraftingOptions): Drafting {
       logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
       if (call === reads) {
         const message = factory() === undefined ? NO_STORAGE : "The browser did not read the drafts, so the drafts button may be out of date.";
-        notify({ severity: "warning", code: "drafts_read_failed", message });
+        if (options.asked === true || warned !== message) notify({ severity: "warning", code: "drafts_read_failed", message });
+        warned = message;
       }
       return false;
     }
     if (call !== reads) return true;
     waiting = found;
+    warned = undefined;
     notify();
     emit();
     return true;

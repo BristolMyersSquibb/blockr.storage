@@ -709,6 +709,7 @@ function drafting(options) {
   let status;
   let waiting = [];
   let reads = 0;
+  let warned;
   const factory = () => page().indexedDB;
   const drafts = () => store ??= draftStore(factory());
   const locks = () => page().navigator?.locks;
@@ -723,6 +724,7 @@ function drafting(options) {
   }
   function start(core, signal, restored) {
     current = void 0;
+    warned = void 0;
     if (status?.kind === "drafted") status = void 0;
     if (core.lock.load || known?.seconds === false) return;
     const tracker = {
@@ -926,7 +928,7 @@ function drafting(options) {
     tracker.clean = tracker.core.store.board() === board;
     void check(tracker);
   }
-  async function refresh() {
+  async function refresh(options2 = {}) {
     const tracker = current;
     if (tracker === void 0 || !active()) return false;
     const call = ++reads;
@@ -938,12 +940,14 @@ function drafting(options) {
       logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
       if (call === reads) {
         const message = factory() === void 0 ? NO_STORAGE : "The browser did not read the drafts, so the drafts button may be out of date.";
-        notify({ severity: "warning", code: "drafts_read_failed", message });
+        if (options2.asked === true || warned !== message) notify({ severity: "warning", code: "drafts_read_failed", message });
+        warned = message;
       }
       return false;
     }
     if (call !== reads) return true;
     waiting = found;
+    warned = void 0;
     notify();
     emit();
     return true;
@@ -1375,7 +1379,7 @@ function recordStorage(options = {}) {
     const closes = signal;
     draftsDialogOpen = true;
     try {
-      if (!await drafts.refresh() || drafts.waiting().length === 0 || closes.aborted) return;
+      if (!await drafts.refresh({ asked: true }) || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
           rows: () => drafts.waiting().map((draft) => ({

@@ -79,6 +79,12 @@ function notices(of: Started): { code: string; message: string }[] {
     );
 }
 
+// The id of the warning that the drafts button may be out of date, if it
+// holds.
+function readWarning(of: Started): string | undefined {
+  return of.stub.core.notifications.get().find((n: Notification) => n.source.kind === "module" && n.source.code === "drafts_read_failed")?.id;
+}
+
 // The text of the save status.
 function status(s: Started): string {
   const shown = s.control("status");
@@ -94,11 +100,25 @@ async function dialog(s: Started): Promise<DraftsDialog> {
 }
 
 // Has the browser throw the error at each call of the method of the
-// prototype, until the test ends.
-function failing<T extends object>(prototype: T, method: keyof T & string, error: DOMException): void {
-  vi.spyOn(prototype, method as never).mockImplementation((() => {
-    throw error;
-  }) as never);
+// prototype while `now` says so, until the test ends.
+function failing<T extends object>(prototype: T, method: keyof T & string, error: DOMException, now: () => boolean = () => true): void {
+  const works = prototype[method] as (...args: unknown[]) => unknown;
+  vi.spyOn(prototype, method as never).mockImplementation(function (this: unknown, ...args: unknown[]) {
+    if (now()) throw error;
+    return works.apply(this, args);
+  } as never);
+}
+
+// A generator of numbers in [0, 1) from a seed, mulberry32, so that a failing
+// order comes back with its seed.
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // The name of the board on the page.
@@ -537,7 +557,7 @@ describe("the drafts button", () => {
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
   });
 
-  test("keeps the drafts that it read last where the browser does not read them, and tells the user until a later read works", async () => {
+  test("keeps the drafts that it read last if the browser does not read them, and warns once, until a read works", async () => {
     const errors = expectedErrors(/The plugin did not read the drafts/);
     const db = new IDBFactory();
     await seed(db, draft({ id: "waiting" }));
@@ -549,15 +569,47 @@ describe("the drafts button", () => {
 
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
     expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+    const raised = readWarning(s);
 
-    await s.run("drafts");
-    expect(s.draftsDialogs.opened).toEqual([]);
+    await visibility(s, "visible");
+    expect(readWarning(s)).toBe(raised);
     expect(errors).toHaveLength(2);
 
     vi.restoreAllMocks();
     await visibility(s, "visible");
     expect(notices(s)).toEqual([]);
     expect((await dialog(s)).choice.rows().map((row) => row.id)).toEqual(["waiting"]);
+  });
+
+  test("does not open the dialog if the browser does not read the drafts, and raises the warning again", async () => {
+    expectedErrors(/The plugin did not read the drafts/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "waiting" }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    failing(IDBIndex.prototype, "openCursor", new DOMException("Internal error.", "UnknownError"));
+    await visibility(s, "visible");
+    const raised = readWarning(s);
+
+    await s.run("drafts");
+
+    expect(s.draftsDialogs.opened).toEqual([]);
+    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+    expect(readWarning(s)).not.toBe(raised);
+  });
+
+  test("warns again when the next board opens, if the browser still does not read the drafts", async () => {
+    expectedErrors(/The plugin did not read the drafts/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "waiting" }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    failing(IDBIndex.prototype, "openCursor", new DOMException("Internal error.", "UnknownError"));
+    await visibility(s, "visible");
+
+    await s.run("workflows", "new");
+    await s.settle();
+
+    expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
+    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
   });
 
   test("counts the draft of a page that closed", async () => {
@@ -792,18 +844,6 @@ describe("expiry", () => {
 });
 
 describe("checks after steps in random orders", () => {
-  // A generator of numbers in [0, 1) from a seed, mulberry32, so that a
-  // failing order comes back with its seed.
-  function random(seed: number): () => number {
-    let state = seed;
-    return () => {
-      state = (state + 0x6d2b79f5) | 0;
-      let t = Math.imul(state ^ (state >>> 15), 1 | state);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
   type Step = "edit" | "layout" | "undo" | "redo" | "task" | "check";
   // Undo comes twice as often as an edit, so that the board often comes back
   // to the text that the plugin keeps.
@@ -872,5 +912,55 @@ describe("checks after steps in random orders", () => {
       const expected = checkBoard(text) || Object.keys(store.board().blocks).length === 0 ? [] : [text];
       expect((await stored(s)).map((each) => each.board), `seed ${String(seed)}: ${taken.join(", ")}`).toEqual(expected);
     }
+  });
+});
+
+describe("reads of the drafts in random orders", () => {
+  type Read = "show" | "press" | "open";
+  const READS: readonly Read[] = ["show", "press", "open"];
+
+  // Takes the reads that the seed draws: as the page shows, as the user
+  // presses the drafts button, and as the next board opens. The seed also
+  // draws whether the browser does each read. After each read, the test
+  // checks the warning that the drafts button may be out of date:
+  // - After a read that works, no warning holds.
+  // - After a read that fails, one warning holds. The plugin raised it again
+  //   if the user pressed the drafts button, and on a board that opened, core
+  //   holds no warning from the board before. Otherwise the plugin kept the
+  //   warning that held.
+  // The drafts button counts the one draft that waits throughout, and opens
+  // the dialog if its read works.
+  test.each(Array.from({ length: 16 }, (_, i) => i + 1))("keep the warning as the rule gives, for seed %i", async (n) => {
+    const errors = expectedErrors(/The plugin did not read the drafts/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "waiting" }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    const draw = random(n);
+    let fails = false;
+    failing(IDBIndex.prototype, "openCursor", new DOMException("Internal error.", "UnknownError"), () => fails);
+    let failed = 0;
+    const taken: string[] = [];
+
+    for (let i = 0; i < 20; i++) {
+      const read = READS[Math.floor(draw() * READS.length)] ?? "show";
+      fails = draw() < 0.5;
+      if (fails) failed += 1;
+      taken.push(fails ? `${read} (fails)` : read);
+      const why = `seed ${String(n)}: ${taken.join(", ")}`;
+      const before = readWarning(s);
+      const dialogs = s.draftsDialogs.opened.length;
+      if (read === "show") await visibility(s, "visible");
+      if (read === "press" && fails) await s.run("drafts");
+      if (read === "press" && !fails) (await dialog(s)).close();
+      if (read === "open") await s.run("workflows", "new");
+      await s.settle();
+
+      expect(notices(s), why).toHaveLength(fails ? 1 : 0);
+      if (fails && read === "show" && before !== undefined) expect(readWarning(s), why).toBe(before);
+      if (fails && read === "press") expect(readWarning(s), why).not.toBe(before);
+      expect(s.control("drafts"), why).toMatchObject({ label: "1 draft" });
+      expect(s.draftsDialogs.opened, why).toHaveLength(read === "press" && !fails ? dialogs + 1 : dialogs);
+    }
+    expect(errors).toHaveLength(failed);
   });
 });

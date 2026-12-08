@@ -625,15 +625,16 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // The drafts button opens the drafts dialog, once it has read the drafts
-  // and the locks again. It opens none if the browser did not read them,
-  // which a notification then tells the user, or if no draft waits by then.
-  // The dialog closes as the next board opens.
+  // and the locks again. It does not open the dialog if the browser did not
+  // read them, and the plugin then raises the warning about the read again.
+  // It does not open the dialog either if no draft waits by then. The dialog
+  // closes when the next board opens.
   async function openDraftsDialog(): Promise<void> {
     if (signal === undefined || draftsDialogOpen) return;
     const closes = signal;
     draftsDialogOpen = true;
     try {
-      if (!(await drafts.refresh()) || drafts.waiting().length === 0 || closes.aborted) return;
+      if (!(await drafts.refresh({ asked: true })) || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
           rows: () =>

@@ -467,7 +467,9 @@ A browser offers the Web Locks API only to a secure page, such as one served ove
 Without it, the button counts every draft of the app but the page's own, those of the app's other open pages included.
 The plugin reads the drafts and the locks when each board opens, when the page shows, and before the drafts dialog opens.
 If the browser does not read them, the plugin keeps the drafts that it read last, and raises a warning of the code `drafts_read_failed`, which holds until a later read works.
-The drafts button then opens no dialog.
+A later read that fails keeps the warning rather than raising it again, so that a frontend does not show it anew each time the page shows.
+If the read fails when the user presses the drafts button, the plugin does not open the dialog, and raises the warning again, so that the user sees why.
+Core withdraws the warning with every other notification when the next board opens, so the plugin raises it again if that board's read fails too.
 
 The drafts button opens the drafts dialog, "Recover drafts", a modal dialog of blockr.ui's components.
 It lists the drafts that wait, the latest first.
