@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, download, errorMessage as errorMessage3 } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage4 } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -578,12 +578,12 @@ function two(n) {
 import { useCallback as useCallback2, useEffect as useEffect3, useMemo, useRef as useRef2, useState as useState3, useSyncExternalStore } from "react";
 import { TableLoadMoreItem } from "react-aria-components";
 import { Button as Button4, Cell as Cell2, Column as Column2, FileTrigger, Icon as Icon2, Row as Row2, SearchField, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2, useFilter } from "@blockr/ui";
-import { ChevronDown, ChevronRight, Upload } from "./vendor-3b73ef15.js";
+import { ChevronDown, ChevronRight, Upload } from "./vendor-19dac78f.js";
 
 // srcts/records/parts.tsx
 import { useCallback, useState as useState2 } from "react";
 import { AlertDialog, Button as Button3, Dialog as Dialog3, Heading as Heading3, Icon, Link, Modal as Modal3, Tooltip, TooltipTrigger } from "@blockr/ui";
-import { Download, SquareArrowUpRightExit, Trash } from "./vendor-3b73ef15.js";
+import { Download, SquareArrowUpRightExit, Trash } from "./vendor-19dac78f.js";
 import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function StorageDialog({ title, onClose, children }) {
   return /* @__PURE__ */ jsx3(
@@ -1042,8 +1042,379 @@ function Versions({ source, onClose }) {
   ] });
 }
 
+// srcts/sharing/sharing.tsx
+import { useCallback as useCallback3, useEffect as useEffect5, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
+import { RadioGroup as AriaRadioGroup } from "react-aria-components";
+import { Button as Button5, ComboBox, ComboBoxItem, Dialog as Dialog4, GridList, GridListItem, Heading as Heading4, Icon as Icon3, Modal as Modal4, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
+import { errorMessage as errorMessage2 } from "@blockr/core/util";
+import { User, Users } from "./vendor-19dac78f.js";
+import { Fragment, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+function openSharing(sharing, signal, doc = document) {
+  return openOverlay(
+    (close) => /* @__PURE__ */ jsx6(
+      SharingSettings,
+      {
+        sharing,
+        onClose: () => {
+          close(void 0);
+        }
+      }
+    ),
+    void 0,
+    signal,
+    doc
+  );
+}
+var CHOICES = [
+  { choice: "private", label: "Private", description: "Only you" },
+  { choice: "restricted", label: "Restricted", description: "You, and the users and groups that it is shared with" },
+  { choice: "logged_in", label: "Logged-in", description: "Everyone who signs in" },
+  { choice: "all", label: "Public", description: "Everyone, without signing in" }
+];
+function choiceOf(held, restricting) {
+  if (held.access !== "acl") return held.access;
+  return held.shares.length > 0 || restricting ? "restricted" : "private";
+}
+function kindIcon(group) {
+  return /* @__PURE__ */ jsx6("span", { style: KIND, children: group ? /* @__PURE__ */ jsx6(Icon3, { icon: Users, label: "Group" }) : /* @__PURE__ */ jsx6(Icon3, { icon: User }) });
+}
+function usernameOf({ name, username }) {
+  return username === name ? void 0 : username;
+}
+var PAUSE = 300;
+function SharingSettings({ sharing, onClose }) {
+  const { owner, key, capabilities, client } = sharing;
+  const { held, pending, failure: failure3, change } = useAccess(sharing);
+  const [restricting, setRestricting] = useState5(false);
+  const search = useSearch(sharing);
+  const sharesTitle = useId();
+  const shown = held === void 0 ? void 0 : choiceOf(held, restricting);
+  const shares = held?.shares ?? [];
+  const opens = shown !== "private";
+  const opensToEveryone = shown === "logged_in" || shown === "all";
+  const discovery = capabilities.user_discovery || capabilities.group_discovery;
+  const showsShares = capabilities.sharing && held !== void 0 && opens;
+  const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== void 0 && opens : true);
+  const listed = useMemo2(() => {
+    const every = held?.shares ?? [];
+    return opensToEveryone ? every.filter((share) => share.writable) : every;
+  }, [held, opensToEveryone]);
+  const rows = useMemo2(() => {
+    const principals = new Set(listed.map((share) => share.principal));
+    return search.found.map((found) => ({ ...found, listed: principals.has(found.principal) }));
+  }, [search.found, listed]);
+  const choices = capabilities.sharing ? CHOICES : CHOICES.filter(({ choice }) => choice !== (shares.length > 0 ? "private" : "restricted"));
+  function pick(value) {
+    const choice = CHOICES.find((each2) => each2.choice === value)?.choice;
+    if (held === void 0 || choice === void 0 || choice === shown) return;
+    setRestricting(choice === "restricted");
+    const access = choice === "private" || choice === "restricted" ? "acl" : choice;
+    const removes = choice === "private" ? held.shares : [];
+    if (access === held.access && removes.length === 0) return;
+    change(async () => {
+      if (access !== held.access) await client.setAccess({ owner, key, access });
+      for (const share of removes) await unshare(share);
+    });
+  }
+  async function unshare(share) {
+    try {
+      await client.unshare({ owner, key, principal: share.principal });
+    } catch (error) {
+      if (error instanceof StorageError && error.code === "not_found") throw new StorageError("not_found", `${share.name} no longer has a share of ${key}.`);
+      throw error;
+    }
+  }
+  function add(id) {
+    const item = search.take(id);
+    if (item === void 0) return;
+    change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
+  }
+  return /* @__PURE__ */ jsx6(
+    Modal4,
+    {
+      isOpen: true,
+      isDismissable: true,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: /* @__PURE__ */ jsx6(Dialog4, { children: /* @__PURE__ */ jsxs6("div", { style: BODY, children: [
+        /* @__PURE__ */ jsxs6(Heading4, { slot: "title", style: TITLE4, children: [
+          "Share ",
+          key
+        ] }),
+        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx6(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
+        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx6(RadioGroup, { label: "Who can open it", value: shown, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx6(Radio, { value: choice, description, children: label }, choice)) }) : null,
+        showsShares ? /* @__PURE__ */ jsxs6("div", { style: SECTION, children: [
+          /* @__PURE__ */ jsxs6("div", { style: HEAD, children: [
+            /* @__PURE__ */ jsx6("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
+            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs6(Fragment, { children: [
+              /* @__PURE__ */ jsxs6("span", { "aria-hidden": true, style: COLUMNS, children: [
+                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can view" }),
+                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can edit" })
+              ] }),
+              /* @__PURE__ */ jsx6("span", { style: REMOVE })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx6(
+            GridList,
+            {
+              "aria-labelledby": sharesTitle,
+              keyboardNavigationBehavior: "tab",
+              style: SHARES,
+              renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
+              children: listed.map((share) => {
+                const username = usernameOf(share);
+                return /* @__PURE__ */ jsxs6(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
+                  /* @__PURE__ */ jsxs6("span", { style: WHO, children: [
+                    kindIcon(share.group),
+                    /* @__PURE__ */ jsx6("span", { style: NAME2, children: share.name }),
+                    username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: USERNAME, children: username })
+                  ] }),
+                  opensToEveryone ? null : /* @__PURE__ */ jsxs6(
+                    AriaRadioGroup,
+                    {
+                      "aria-label": `What ${share.name} can do`,
+                      orientation: "horizontal",
+                      style: COLUMNS,
+                      value: share.writable ? "edit" : "view",
+                      isReadOnly: pending,
+                      onChange: (picked) => {
+                        change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
+                      },
+                      children: [
+                        /* @__PURE__ */ jsx6(Radio, { value: "view", "aria-label": "Can view" }),
+                        /* @__PURE__ */ jsx6(Radio, { value: "edit", "aria-label": "Can edit" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsx6(
+                    Button5,
+                    {
+                      variant: "secondary",
+                      "aria-label": `Remove ${share.name}`,
+                      style: REMOVE,
+                      isPending: pending,
+                      onPress: () => {
+                        if (shown === "restricted") setRestricting(true);
+                        change(() => unshare(share));
+                      },
+                      children: "Remove"
+                    }
+                  )
+                ] }, share.principal);
+              })
+            }
+          )
+        ] }) : null,
+        showsSearch ? /* @__PURE__ */ jsx6(
+          ComboBox,
+          {
+            label: searchLabel(capabilities, opensToEveryone),
+            placeholder: "Type a name",
+            items: rows,
+            disabledKeys: rows.filter((row) => pending || row.listed).map((row) => row.principal),
+            inputValue: search.query,
+            onInputChange: search.type,
+            value: null,
+            onChange: add,
+            outdated: search.searching,
+            isInvalid: search.failure !== void 0,
+            errorMessage: search.failure,
+            allowsEmptyCollection: true,
+            renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
+            children: (row) => {
+              const username = usernameOf(row);
+              return /* @__PURE__ */ jsxs6(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
+                /* @__PURE__ */ jsxs6(Text3, { slot: "label", style: LABEL, children: [
+                  kindIcon(row.group),
+                  row.name
+                ] }),
+                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs6(Text3, { slot: "description", style: DETAILS, children: [
+                  username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: CUT, children: username }),
+                  " ",
+                  row.listed ? /* @__PURE__ */ jsx6("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
+                ] })
+              ] });
+            }
+          }
+        ) : null,
+        failure3 === void 0 ? null : /* @__PURE__ */ jsx6(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
+        /* @__PURE__ */ jsx6("div", { style: BUTTONS3, children: /* @__PURE__ */ jsx6(Button5, { variant: "secondary", onPress: onClose, children: "Close" }) })
+      ] }) })
+    }
+  );
+}
+function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose }) {
+  const reads = capabilities.visibility;
+  const [held, setHeld] = useState5(void 0);
+  const [pending, setPending] = useState5(reads);
+  const [failure3, setFailure] = useState5(void 0);
+  const live = useRef3(true);
+  const settle = useCallback3(
+    async (what) => {
+      let changeFailure;
+      if (what !== void 0) {
+        try {
+          await what();
+        } catch (error) {
+          logFault(log, error, `The sharing settings could not change who can open ${key}`);
+          changeFailure = { error };
+        }
+      }
+      if (!reads) return { changeFailure };
+      try {
+        return { reply: await client.access({ owner, key }), changeFailure };
+      } catch (error) {
+        logFault(log, error, `The sharing settings could not read who can open ${key}`);
+        return { changeFailure, readFailure: { error } };
+      }
+    },
+    [owner, key, reads, client, log]
+  );
+  const show = useCallback3(
+    (settled) => {
+      void settled.then(({ reply, changeFailure, readFailure }) => {
+        if (!live.current) {
+          if (changeFailure !== void 0) onFailureAfterClose(changeFailure.error);
+          return;
+        }
+        setHeld(reply);
+        setFailure(failureMessage(key, changeFailure, readFailure));
+        setPending(false);
+      });
+    },
+    [key, onFailureAfterClose]
+  );
+  useEffect5(() => {
+    live.current = true;
+    if (reads) show(settle());
+    return () => {
+      live.current = false;
+    };
+  }, [reads, settle, show]);
+  const change = useCallback3(
+    (what) => {
+      setPending(true);
+      setFailure(void 0);
+      show(settle(what));
+    },
+    [settle, show]
+  );
+  return { held, pending, failure: failure3, change };
+}
+function failureMessage(key, changeFailure, readFailure) {
+  const said = [
+    ...changeFailure === void 0 ? [] : [errorMessage2(changeFailure.error)],
+    ...readFailure === void 0 ? [] : [`The settings could not read who can open ${key}. ${errorMessage2(readFailure.error)}`]
+  ];
+  return said.length === 0 ? void 0 : said.join(" ");
+}
+function logFault(log, error, failed) {
+  if (error instanceof StorageError) return;
+  log.error(new Error(`${failed}: ${errorMessage2(error)}`, { cause: error }));
+}
+function useSearch({ key, capabilities, client, log }) {
+  const [query, setQuery] = useState5("");
+  const [found, setFound] = useState5([]);
+  const [searching, setSearching] = useState5(false);
+  const [failure3, setFailure] = useState5(void 0);
+  const searches = useRef3(0);
+  const timer = useRef3(void 0);
+  const { user_discovery: users, group_discovery: groups } = capabilities;
+  useEffect5(
+    () => () => {
+      searches.current += 1;
+      clearTimeout(timer.current);
+    },
+    []
+  );
+  const find = useCallback3(
+    async (start) => {
+      const [foundUsers, foundGroups] = await Promise.all([users ? client.findUsers({ query: start }) : void 0, groups ? client.findGroups({ query: start }) : void 0]);
+      return [...(foundUsers?.users ?? []).map((user) => ({ ...user, group: false })), ...(foundGroups?.groups ?? []).map((group) => ({ ...group, group: true }))];
+    },
+    [users, groups, client]
+  );
+  const type = useCallback3(
+    (text) => {
+      setQuery(text);
+      setFailure(void 0);
+      clearTimeout(timer.current);
+      const call = ++searches.current;
+      const start = text.trim();
+      if (start === "") {
+        setFound([]);
+        setSearching(false);
+        return;
+      }
+      setSearching(true);
+      timer.current = setTimeout(() => {
+        find(start).then(
+          (rows) => {
+            if (call !== searches.current) return;
+            setFound(rows);
+            setSearching(false);
+          },
+          (error) => {
+            logFault(log, error, `The sharing settings of ${key} could not search users and groups`);
+            if (call !== searches.current) return;
+            setFound([]);
+            setSearching(false);
+            setFailure(errorMessage2(error));
+          }
+        );
+      }, PAUSE);
+    },
+    [find, key, log]
+  );
+  const take = useCallback3(
+    (id) => {
+      const item = found.find((each2) => each2.principal === id);
+      if (item === void 0) return void 0;
+      searches.current += 1;
+      clearTimeout(timer.current);
+      setQuery("");
+      setFound([]);
+      setSearching(false);
+      return item;
+    },
+    [found]
+  );
+  return { query, found, searching, failure: failure3, type, take };
+}
+function searchLabel({ user_discovery: users, group_discovery: groups }, edits) {
+  let whom = "a group";
+  if (users) whom = groups ? "a user or group" : "a user";
+  return edits ? `Let ${whom} edit it` : `Share with ${whom}`;
+}
+function nothingFound({ user_discovery: users, group_discovery: groups }) {
+  if (users && groups) return "No users or groups found.";
+  return users ? "No users found." : "No groups found.";
+}
+var TITLE4 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
+var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
+var SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 };
+var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
+var BUTTONS3 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
+var GAP = "0.5rem";
+var HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
+var ROW = { gap: GAP, paddingRight: GAP };
+var SHARES = { gridTemplateColumns: "minmax(0, 1fr)" };
+var COLUMNS = { display: "grid", gridTemplateColumns: "repeat(2, 4rem)", justifyItems: "center", flexShrink: 0 };
+var COLUMN = { fontSize: "0.75rem", color: "var(--bk-color-muted-foreground)" };
+var REMOVE = { width: "4.75rem", flexShrink: 0, justifyContent: "center" };
+var WHO = { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "0.5rem" };
+var KIND = { display: "flex", flexShrink: 0, color: "var(--bk-color-muted-foreground)" };
+var NAME2 = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+var USERNAME = { ...NAME2, flexShrink: 100, color: "var(--bk-color-muted-foreground)" };
+var LABEL = { display: "flex", alignItems: "center", gap: "0.5rem" };
+var DETAILS = { display: "flex", alignItems: "baseline", gap: "0.5rem" };
+var CUT = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" };
+var STATUS2 = { marginLeft: "auto", flexShrink: 0, fontSize: "0.75rem" };
+
 // srcts/zip/zip.ts
-import { strToU8, zipSync } from "./vendor-3b73ef15.js";
+import { strToU8, zipSync } from "./vendor-19dac78f.js";
 function zip(entries) {
   const files = Object.fromEntries(
     entries.map((entry) => {
@@ -1143,6 +1514,9 @@ function saveMenu(view, actions) {
     { kind: "button", id: "download", label: "Download", run: actions.download }
   ];
   if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if ((view.sharing || view.visibility) && open.owner === view.user?.owner) {
+    items.push({ kind: "button", id: "share", label: "Share\u2026", run: actions.share });
+  }
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 function versionHistory(open, view, actions) {
@@ -1178,7 +1552,7 @@ function tooltip(text) {
 }
 
 // srcts/plugin/drafting.ts
-import { asLogical, asNumber, errorMessage as errorMessage2 } from "@blockr/core/util";
+import { asLogical, asNumber, errorMessage as errorMessage3 } from "@blockr/core/util";
 var SECONDS = 5;
 var TTL = 7;
 var DAY = 864e5;
@@ -1270,7 +1644,7 @@ function drafting(options) {
       (error) => {
         if (current !== tracker) return;
         stop();
-        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage2(error) });
+        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage3(error) });
       }
     );
   }
@@ -1521,6 +1895,7 @@ function recordStorage(options = {}) {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice, signal2) => chooseKey(choice, signal2));
   const show = options.showDrafts ?? ((choice, signal2) => showDrafts(choice, signal2));
+  const openSettings = options.openSharing ?? ((sharing, signal2) => openSharing(sharing, signal2));
   const page = () => options.window ?? window;
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
   let core;
@@ -1600,8 +1975,8 @@ function recordStorage(options = {}) {
     starting = true;
     asked = at.request(id, "backend").then(connect, (error) => {
       asked = void 0;
-      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage3(error)}`);
-      unreached(errorMessage3(error));
+      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage4(error)}`);
+      unreached(errorMessage4(error));
     });
     emit();
   }
@@ -1612,7 +1987,7 @@ function recordStorage(options = {}) {
       backend = named;
     } catch (error) {
       core?.log("blockr.storage").error(asError(error));
-      unreached(errorMessage3(error));
+      unreached(errorMessage4(error));
       return;
     }
     emit();
@@ -1666,7 +2041,7 @@ function recordStorage(options = {}) {
         if (call !== listings) return;
         listing = false;
         records = void 0;
-        failed = errorMessage3(error);
+        failed = errorMessage4(error);
         notice("list", failure2(error));
         emit();
       }
@@ -1840,7 +2215,7 @@ function recordStorage(options = {}) {
       }
       notice("save", saved(record));
     } catch (error) {
-      return errorMessage3(error);
+      return errorMessage4(error);
     } finally {
       busy = void 0;
       emit();
@@ -1861,7 +2236,7 @@ function recordStorage(options = {}) {
       try {
         reply = await made.readVersion({ owner, key, ...version === void 0 ? {} : { version } });
       } catch (error) {
-        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage3(error) });
+        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage4(error) });
         return;
       }
       if (!await openBoard(at, reply.board)) return;
@@ -2001,6 +2376,27 @@ function recordStorage(options = {}) {
     }
     notice(what);
     download(reply.board, `${record.key}.json`, page().document);
+  }
+  async function share() {
+    const made = client;
+    const record = open;
+    const given2 = capabilities;
+    const at = core;
+    if (made === void 0 || record === void 0 || given2 === void 0 || at === void 0 || signal === void 0 || record.owner !== user?.owner) return;
+    notice("share");
+    await openSettings(
+      {
+        owner: record.owner,
+        key: record.key,
+        capabilities: given2,
+        client: made,
+        log: at.log("blockr.storage"),
+        onFailureAfterClose: (error) => {
+          notice("share", failure2(error, `Your change to the sharing settings of ${record.key} failed.`));
+        }
+      },
+      signal
+    );
   }
   async function loadNamed(named) {
     await asked;
@@ -2149,9 +2545,9 @@ function recordStorage(options = {}) {
         await current().store.check(text);
       } catch (error) {
         if (!(error instanceof Error && error.name === "StoreError")) {
-          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage3(error)}`, { cause: error }));
+          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage4(error)}`, { cause: error }));
         }
-        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage3(error)}` }]);
+        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage4(error)}` }]);
         continue;
       }
       let stored;
@@ -2216,6 +2612,7 @@ function recordStorage(options = {}) {
       listVersions();
       return openVersions(dialogs, aborts, page().document);
     }),
+    share,
     drafts: openDraftsDialog
   };
   return {
@@ -2232,6 +2629,8 @@ function recordStorage(options = {}) {
           versions,
           versioning: capabilities?.versioning !== false,
           saving: capabilities?.saving !== false,
+          sharing: capabilities?.sharing === true,
+          visibility: capabilities?.visibility === true,
           drafts: drafts.waiting().length,
           draft: drafts.status(),
           now: now()
@@ -2267,7 +2666,7 @@ function recordStorage(options = {}) {
   };
 }
 function failure2(error, said) {
-  const message = errorMessage3(error);
+  const message = errorMessage4(error);
   return {
     severity: "error",
     code: error instanceof StorageError ? error.code : "failed",

@@ -5,10 +5,11 @@
 // R answers the plugin's request backend, and the client of the storage API
 // reaches a backend in memory (./backend.ts). The key chooser and the drafts
 // dialog are stand-ins that the test drives, as the user would: the test picks
-// a key or closes the chooser, and restores or discards a draft. The page's
-// window is a stand-in too, whose URL the test gives, and whose history
-// records each URL that the plugin puts in its place. Its IndexedDB lives in
-// memory, through fake-indexeddb, and its Web Locks API is a stand-in
+// a key or closes the chooser, and restores or discards a draft. The sharing
+// settings are a stand-in too, which records what the plugin opened them with.
+// The page's window is a stand-in as well, whose URL the test gives, and whose
+// history records each URL that the plugin puts in its place. Its IndexedDB
+// lives in memory, through fake-indexeddb, and its Web Locks API is a stand-in
 // (./locks.ts), each of its own unless the test gives one, as two pages of one
 // origin share theirs.
 
@@ -21,6 +22,7 @@ import type { CapabilitiesReply, StorageClient, Time, UserReply } from "../clien
 import type { DraftsChoice } from "../drafts/index.ts";
 import { recordStorage } from "../plugin/index.ts";
 import type { RecordStorage } from "../plugin/index.ts";
+import type { Sharing } from "../sharing/index.ts";
 import { memoryBackend } from "./backend.ts";
 import type { MemoryBackend, StoredRecord } from "./backend.ts";
 import { standInLocks } from "./locks.ts";
@@ -118,6 +120,14 @@ export interface DraftsDialogs {
   readonly last: () => DraftsDialog;
 }
 
+/** Sharing settings that are open, which the stand-in recorded. */
+export interface OpenSharing {
+  /** What the plugin opened the settings with. */
+  readonly sharing: Sharing;
+  /** The signal that closes the settings. */
+  readonly signal: AbortSignal;
+}
+
 /** What `started()` takes. */
 export interface StartedOptions {
   /** The records that the backend keeps, none unless given. */
@@ -174,6 +184,8 @@ export interface Started {
   readonly indexedDB: IDBFactory | undefined;
   /** The page's Web Locks API, or undefined if it lacks it. */
   readonly locks: StandInLocks | undefined;
+  /** Each time the plugin opened the sharing settings, in order. */
+  readonly sharings: readonly OpenSharing[];
   /** The plugin's class without its id, as its module gives it. */
   readonly made: RecordStorage;
   /** The id of the plugin's class. */
@@ -226,6 +238,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const draftsDialogs = dialogStandIn();
   const indexedDB = options.indexedDB === undefined ? new IDBFactory() : (options.indexedDB ?? undefined);
   const locks = options.locks === undefined ? standInLocks() : (options.locks ?? undefined);
+  const sharings: OpenSharing[] = [];
   const opened: string[] = [];
   const replaced: string[] = [];
   const location = { href: options.url ?? PAGE };
@@ -246,7 +259,17 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
       return null;
     },
   } as unknown as Window;
-  const made = recordStorage({ client: () => client, chooseKey: chooser.chooseKey, showDrafts: draftsDialogs.showDrafts, window: page, now: () => NOW });
+  const made = recordStorage({
+    client: () => client,
+    chooseKey: chooser.chooseKey,
+    showDrafts: draftsDialogs.showDrafts,
+    openSharing: (sharing, signal) =>
+      new Promise(() => {
+        sharings.push({ sharing, signal });
+      }),
+    window: page,
+    now: () => NOW,
+  });
   const reply = options.backend ?? FOLDER;
   const stub = await stubCore({
     hello: helloWith(options.load),
@@ -288,6 +311,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     draftsDialogs,
     indexedDB,
     locks,
+    sharings,
     made,
     plugin,
     opened,

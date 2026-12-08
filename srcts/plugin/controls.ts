@@ -15,6 +15,10 @@
 // that the user may open workflows but not save them
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
 //
+// "Share…" opens the sharing settings of the open record. It shows where the
+// backend's capabilities give sharing or visibility, and the user owns the
+// record.
+//
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
 
@@ -64,6 +68,10 @@ export interface View {
   // Whether the backend saves records, which it does unless its capabilities
   // say otherwise.
   readonly saving: boolean;
+  // Whether the backend shares records with users and groups, and whether it
+  // sets who may open them, which it does only where its capabilities say so.
+  readonly sharing: boolean;
+  readonly visibility: boolean;
   // How many drafts wait to be restored, which the drafts button counts.
   readonly drafts: number;
   // Whether the plugin wrote the board's draft, or a write failed and why,
@@ -92,6 +100,8 @@ export interface Actions {
   readonly all: () => Promise<void>;
   // "All versions…": it opens the dialog of versions.
   readonly allVersions: () => Promise<void>;
+  // "Share…": it opens the sharing settings of the open record.
+  readonly share: () => Promise<void>;
   // The drafts button: it opens the drafts dialog.
   readonly drafts: () => Promise<void>;
 }
@@ -172,10 +182,10 @@ function saveStatus(view: View): StorageControl {
 }
 
 // The Save menu: "Save…" alone if no record holds the board, and otherwise
-// Save, "Save as new workflow…", Download and the version history. Save and
-// "Save as new workflow…" grey out while the plugin saves or opens a board,
-// until the backend has answered as the plugin starts, and if the backend
-// saves nothing.
+// Save, "Save as new workflow…", Download, the version history and "Share…".
+// Save and "Save as new workflow…" grey out while the plugin saves or opens a
+// board, until the backend has answered as the plugin starts, and if the
+// backend saves nothing.
 function saveMenu(view: View, actions: Actions): StorageControl {
   const blocked = !view.ready || !view.saving || view.busy !== undefined;
   const { open } = view;
@@ -193,6 +203,9 @@ function saveMenu(view: View, actions: Actions): StorageControl {
     { kind: "button", id: "download", label: "Download", run: actions.download },
   ];
   if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if ((view.sharing || view.visibility) && open.owner === view.user?.owner) {
+    items.push({ kind: "button", id: "share", label: "Share…", run: actions.share });
+  }
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 

@@ -655,6 +655,7 @@
                     {
                       "principal": "f3b7c2a0-5d1e-4c8a-9b6f-2e7d4a1c8b90",
                       "name": "Alice Martin",
+                      "username": "amartin",
                       "group": false,
                       "writable": true
                     },
@@ -883,7 +884,6 @@
                     {
                       "principal": "f3b7c2a0-5d1e-4c8a-9b6f-2e7d4a1c8b90",
                       "name": "Alice Martin",
-                      "email": "alice.martin@example.com",
                       "username": "amartin"
                     }
                   ]
@@ -1406,6 +1406,10 @@
                   "type": "string",
                   "description": "The name of the user or the group."
                 },
+                "username": {
+                  "type": "string",
+                  "description": "The user's username, as find_users gives it, where the backend has one. A group has none."
+                },
                 "group": {
                   "type": "boolean",
                   "description": "Whether the principal is a group rather than a user. The members of a group open a record that is shared with the group."
@@ -1537,13 +1541,9 @@
                   "type": "string",
                   "description": "The user's name."
                 },
-                "email": {
-                  "type": "string",
-                  "description": "The user's email address, where the backend has one, which tells two users of one name apart."
-                },
                 "username": {
                   "type": "string",
-                  "description": "The user's username, where the backend has one, which tells two users of one name apart where the backend has no email address."
+                  "description": "The user's username, where the backend has one, which tells two users of one name apart. Where the backend's usernames are email addresses, it is the user's email address."
                 }
               }
             }
