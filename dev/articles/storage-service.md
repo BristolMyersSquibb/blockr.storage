@@ -182,11 +182,11 @@ marked `?` may be left out.
 | `add_version` | `{ owner, key }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
 | `delete_version` | `{ owner, key, version }` | `{}` | `not_found`, `forbidden` |
 | `delete_record` | `{ owner, key }` | `{}` | `not_found`, `forbidden` |
-| `access` | `{ owner, key }` | `{ access, shares }`, each of `shares` `{ principal, name, group, writable }` | `not_found` |
+| `access` | `{ owner, key }` | `{ access, shares }`, each of `shares` `{ principal, name, username?, group, writable }` | `not_found` |
 | `set_access` | `{ owner, key, access }` | `{}` | `not_found`, `forbidden` |
 | `share` | `{ owner, key, principal, group, writable }` | `{}` | `not_found`, `forbidden` |
 | `unshare` | `{ owner, key, principal }` | `{}` | `not_found`, `forbidden` |
-| `find_users` | `{ query }` | `{ users }`, each of `users` `{ principal, name, email?, username? }` |  |
+| `find_users` | `{ query }` | `{ users }`, each of `users` `{ principal, name, username? }` |  |
 | `find_groups` | `{ query }` | `{ groups }`, each of `groups` `{ principal, name }` |  |
 
 The operation `list_records` gives every record that the user may open,
@@ -375,9 +375,11 @@ needs no share of their own. The operation `share` adds a share, or sets
 
 The operations `find_users` and `find_groups` give the users and the
 groups whose name starts with a query. The user picks from them whom to
-share a record with. A user that `find_users` gives carries `email` and
-`username` where the service has them. With these, the user tells apart
-two users of the same name.
+share a record with. A user that `find_users` gives carries a `username`
+where the service has one, and so does a share of a user that `access`
+gives. With it, the user tells apart two users of the same name. A
+service whose usernames are email addresses gives the email address as
+the username.
 
 ## Who the user is
 

@@ -225,10 +225,10 @@ Content-Type: application/json
 <div class="cell-output-display">
 <table class="table caption-top">
 <colgroup>
-<col style="width: 9%">
-<col style="width: 28%">
-<col style="width: 42%">
-<col style="width: 20%">
+<col style="width: 8%">
+<col style="width: 27%">
+<col style="width: 43%">
+<col style="width: 19%">
 </colgroup>
 <thead><tr class="header">
 <th style="text-align: left;">Operation</th>
@@ -315,7 +315,7 @@ Content-Type: application/json
 <td style="text-align: left;"><code>access</code></td>
 <td style="text-align: left;"><code>{ owner, key }</code></td>
 <td style="text-align: left;">
-<code>{ access, shares }</code>, each of <code>shares</code> <code>{ principal, name, group, writable }</code>
+<code>{ access, shares }</code>, each of <code>shares</code> <code>{ principal, name, username?, group, writable }</code>
 </td>
 <td style="text-align: left;"><code>not_found</code></td>
 </tr>
@@ -347,7 +347,7 @@ Content-Type: application/json
 <td style="text-align: left;"><code>find_users</code></td>
 <td style="text-align: left;"><code>{ query }</code></td>
 <td style="text-align: left;">
-<code>{ users }</code>, each of <code>users</code> <code>{ principal, name, email?, username? }</code>
+<code>{ users }</code>, each of <code>users</code> <code>{ principal, name, username? }</code>
 </td>
 <td style="text-align: left;"></td>
 </tr>
@@ -478,7 +478,7 @@ Content-Type: application/json
 <p>A service that shares records gives the six operations of sharing, behind the capabilities <code>visibility</code>, <code>sharing</code>, <code>user_discovery</code> and <code>group_discovery</code>.</p>
 <p>The access of a record says who may open it. An access of <code>acl</code> lets only the owner and the users and groups of the record’s shares open it. An access of <code>logged_in</code> lets every user who is signed in open it, and <code>all</code> lets everyone. A record whose access is <code>acl</code>, with no shares, is private.</p>
 <p>A share names a user or a group by its <code>principal</code>, a string that the service gives. Its member <code>group</code> tells the two apart. The members of a group open a record that is shared with the group, and add versions to it where the share is <code>writable</code>. So a member who joins the group later needs no share of their own. The operation <code>share</code> adds a share, or sets <code>writable</code> on the share that the principal holds already.</p>
-<p>The operations <code>find_users</code> and <code>find_groups</code> give the users and the groups whose name starts with a query. The user picks from them whom to share a record with. A user that <code>find_users</code> gives carries <code>email</code> and <code>username</code> where the service has them. With these, the user tells apart two users of the same name.</p>
+<p>The operations <code>find_users</code> and <code>find_groups</code> give the users and the groups whose name starts with a query. The user picks from them whom to share a record with. A user that <code>find_users</code> gives carries a <code>username</code> where the service has one, and so does a share of a user that <code>access</code> gives. With it, the user tells apart two users of the same name. A service whose usernames are email addresses gives the email address as the username.</p>
 </section><section class="level2"><h2 id="who-the-user-is">Who the user is<a class="anchor" aria-label="anchor" href="#who-the-user-is"></a>
 </h2>
 <p>The storage API leaves to the service how a user signs in. It fixes only what the plugin needs to know. The operation <code>user</code> says who the user is, and the failure <code>unauthorized</code> says that nobody is signed in.</p>

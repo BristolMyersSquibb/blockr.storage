@@ -69,7 +69,7 @@ Who may open the record.
 
 > **SetAccessArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:354
+Defined in: srcts/api/types.gen.ts:358
 
 The record, and the access to give it.
 
@@ -77,9 +77,9 @@ The record, and the access to give it.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:358 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:362 |
-|  `access` | [`Access`](#access) | The access to give the record. | srcts/api/types.gen.ts:366 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:362 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:366 |
+|  `access` | [`Access`](#access) | The access to give the record. | srcts/api/types.gen.ts:370 |
 
 ------------------------------------------------------------------------
 
@@ -87,7 +87,7 @@ The record, and the access to give it.
 
 > **ShareArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:372
+Defined in: srcts/api/types.gen.ts:376
 
 The record, and the user or the group to share it with.
 
@@ -95,11 +95,11 @@ The record, and the user or the group to share it with.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:376 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:380 |
-|  `principal` | [`Principal`](#principal) | The user that `find_users` gives, or the group that `find_groups` gives. | srcts/api/types.gen.ts:384 |
-|  `group` | `boolean` | Whether the principal is a group rather than a user. | srcts/api/types.gen.ts:388 |
-|  `writable` | `boolean` | Whether the user or the group’s members may also add versions to the record. | srcts/api/types.gen.ts:392 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:380 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:384 |
+|  `principal` | [`Principal`](#principal) | The user that `find_users` gives, or the group that `find_groups` gives. | srcts/api/types.gen.ts:388 |
+|  `group` | `boolean` | Whether the principal is a group rather than a user. | srcts/api/types.gen.ts:392 |
+|  `writable` | `boolean` | Whether the user or the group’s members may also add versions to the record. | srcts/api/types.gen.ts:396 |
 
 ------------------------------------------------------------------------
 
@@ -107,7 +107,7 @@ The record, and the user or the group to share it with.
 
 > **UnshareArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:398
+Defined in: srcts/api/types.gen.ts:402
 
 The record, and the user or the group whose share to remove.
 
@@ -115,9 +115,9 @@ The record, and the user or the group whose share to remove.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:402 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:406 |
-|  `principal` | [`Principal`](#principal) | A user or a group from the shares that `access` gives. | srcts/api/types.gen.ts:410 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:406 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:410 |
+|  `principal` | [`Principal`](#principal) | A user or a group from the shares that `access` gives. | srcts/api/types.gen.ts:414 |
 
 ------------------------------------------------------------------------
 
@@ -125,7 +125,7 @@ The record, and the user or the group whose share to remove.
 
 > **FindUsersArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:416
+Defined in: srcts/api/types.gen.ts:420
 
 What the names of the users start with.
 
@@ -133,7 +133,7 @@ What the names of the users start with.
 
 | Property | Type     | Description                 | Defined in                 |
 |----------|----------|-----------------------------|----------------------------|
-|  `query` | `string` | The start of a user’s name. | srcts/api/types.gen.ts:420 |
+|  `query` | `string` | The start of a user’s name. | srcts/api/types.gen.ts:424 |
 
 ------------------------------------------------------------------------
 
@@ -141,7 +141,7 @@ What the names of the users start with.
 
 > **FindUsersReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:426
+Defined in: srcts/api/types.gen.ts:430
 
 The users whose name starts with the query.
 
@@ -149,7 +149,7 @@ The users whose name starts with the query.
 
 | Property | Type         | Description | Defined in                 |
 |----------|--------------|-------------|----------------------------|
-|  `users` | `object`\[\] | The users.  | srcts/api/types.gen.ts:430 |
+|  `users` | `object`\[\] | The users.  | srcts/api/types.gen.ts:434 |
 
 ------------------------------------------------------------------------
 

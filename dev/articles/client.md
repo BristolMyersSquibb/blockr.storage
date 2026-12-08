@@ -4,17 +4,18 @@ The client of blockr.storage is the TypeScript in `srcts/`, which the
 package runs in the browser. It holds the package’s storage plugin,
 Record storage, and the client of the storage API, through which the
 plugin reaches every backend. The plugin’s controls, its key chooser,
-its dialog of records and its dialog of versions call that client alone,
-so that they know no backend. R serves the storage API at an endpoint of
-the page’s Shiny session, which the plugin’s one request, `backend`,
-names ([What R serves](#what-r-serves)).
+its dialog of records, its dialog of versions and its sharing settings
+call that client alone, so that they know no backend. R serves the
+storage API at an endpoint of the page’s Shiny session, which the
+plugin’s one request, `backend`, names ([What R
+serves](#what-r-serves)).
 
 This guide maps the source, follows how an operation of the storage API
 reaches a backend, and follows the plugin as it starts, saves and opens
-boards, and as the user works in its dialogs ([Record
-storage](#record-storage)). For each module, it names the entry point,
-the data that the module holds, the modules that it calls and the tests
-that show how it behaves. The [TypeScript
+boards, and as the user works in its dialogs and shares a record
+([Record storage](#record-storage)). For each module, it names the entry
+point, the data that the module holds, the modules that it calls and the
+tests that show how it behaves. The [TypeScript
 reference](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/index.md)
 holds the signatures.
 
@@ -31,7 +32,8 @@ has every file outside a module import it through its `index.ts`, so the
 | [`plugin/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/plugin) | Record storage: its storage controls, saving, opening and New, what the dialogs do, and what outlives the opening of a board. |
 | [`chooser/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser) | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
 | [`records/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records) | The dialog of records, which “All workflows…” opens, and the dialog of versions, which “All versions…” opens. |
-| [`overlay/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay) | How the key chooser and the dialogs open at the end of the page’s body, and close. |
+| [`sharing/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/sharing) | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
+| [`overlay/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay) | How the key chooser, the dialogs and the sharing settings open at the end of the page’s body, and close. |
 | [`labels/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels) | The text that the controls and the dialogs show, such as how long ago a version was saved. |
 | [`zip/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip) | The zip file in which the dialog of records downloads several records. |
 | [`icons/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons) | The icons of Lucide that the plugin draws, which the build bundles into the package’s vendor file. |
@@ -82,13 +84,14 @@ The build, `npm run build`, runs
 | `inst/js/LICENSES` | The licenses of what the vendor file holds, through blockr.ui’s `licenses()` | Whoever reads the package’s code, as the field `Copyright` of `DESCRIPTION` says |
 | `inst/js/preload.json` | What each file imports up front | Core’s R code, which names those files in the head of the page |
 
-The module imports React, blockr.ui’s components and core’s helpers in
-`@blockr/core/util`, which the page’s import map names, so the bundle
-holds none of them. It imports fflate and its icons from the vendor
-file, as blockr.dock’s modules do. The vendor check of blockr.ui fails a
-build that puts code from `node_modules` into the module itself. Git
-keeps what the build writes into `inst/js`, since `R CMD check` and CRAN
-run no Node, and CI checks that a rebuild changes nothing there.
+The module imports React, React Aria’s components, blockr.ui’s
+components and core’s helpers in `@blockr/core/util`, which the page’s
+import map names, so the bundle holds none of them. It imports fflate
+and its icons from the vendor file, as blockr.dock’s modules do. The
+vendor check of blockr.ui fails a build that puts code from
+`node_modules` into the module itself. Git keeps what the build writes
+into `inst/js`, since `R CMD check` and CRAN run no Node, and CI checks
+that a rebuild changes nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into
 `vignettes/articles/typescript`, which git ignores too. After TypeDoc,
@@ -408,15 +411,17 @@ today’s do.
 |----|----|----|
 | `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then “All workflows…”, “New workflow” and “New in a new tab”. Until the listing comes, and where it fails, the menu holds those three alone. The menu is named after the open record’s key, or “Untitled workflow” while no record is open. |
 | `status` | Status | The save status: “Not saved” while no record is open, “Saving…” while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
-| `save-menu` | Menu | “Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download and the menu “Version history”, which holds the last three versions and “All versions…”. |
+| `save-menu` | Menu | “Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download, the menu “Version history”, which holds the last three versions and “All versions…”, and “Share…”, which opens the sharing settings. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user’s name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as
 `jane/q3-cohorts`. The rows of the version history mark the open version
 “(Current)”, and grey it out. Save and “Save as new workflow…” carry the
-shortcuts `Mod+S` and `Mod+Shift+S`, which every frontend binds. The
-plugin’s `subscribe()` calls back each minute, so that the save status
-says how long ago anew.
+shortcuts `Mod+S` and `Mod+Shift+S`, which every frontend binds.
+“Share…” shows only on the user’s own records. It shows only where the
+backend’s capabilities give `sharing` or `visibility`, and the folder
+backend’s give neither. The plugin’s `subscribe()` calls back each
+minute, so that the save status says how long ago anew.
 
 Under the load lock, the controls leave out what opens a board. A status
 in the place of the workflows menu names the record, under the same id,
@@ -501,6 +506,83 @@ record then too.
 
 Download gives the open version as the backend stores it, in a file
 named after the key, as `sales-review.json`.
+
+### The sharing settings
+
+“Share…” opens the sharing settings of the open record, a modal dialog
+of blockr.ui’s components, whose title names the record, as “Share
+sales-review”. The plugin passes `openSharing()` the record, the
+backend’s capabilities, the plugin’s client of the storage API and the
+log of blockr.storage. The settings close when the user closes them, and
+when the next board opens.
+
+The settings have three parts:
+
+- The access says who may open the record, as four radios: Private,
+  Restricted, Logged-in and Public. Private is the access `acl` with no
+  shares, Restricted is `acl` with shares, Logged-in is `logged_in`, and
+  Public is `all`. Picking a radio sets the access through `set_access`.
+  Picking Private also removes every share through `unshare`.
+- The shares are the users and groups that the record is shared with, as
+  `access` gives them, collaborators on Connect included. Each share has
+  a radio in the column “Can view” and one in the column “Can edit”,
+  which set the share’s `writable` through `share`, and Remove, which
+  calls `unshare`.
+- The search is a field in which the user types the start of a name.
+  Once the user pauses, the settings send `find_users` and
+  `find_groups`, and list the users and groups that they find. Picking a
+  user or a group shares the record with them through `share`, as “Can
+  view”. The list greys out each user or group that holds a share
+  already, as “Already shared” at the end of the row, since `share`
+  would set that share to “Can view”.
+
+In the shares and in the search, an icon before each name shows whether
+it names a user or a group, and a screen reader reads a group’s icon as
+“Group”. A user’s username follows their name, as `find_users` and
+`access` give it, unless it is the name. How the backend names users is
+its own concern: a backend whose usernames are email addresses gives the
+email address as the username.
+
+The shares and the search show under Restricted, Logged-in and Public.
+Under Logged-in and Public, everyone may open the record, so a share
+that can only view changes nothing. A share that can edit still lets its
+user save the record, so the settings list only the shares that can edit
+there, under “Who can also edit it”, each with Remove alone. Their
+search then adds a share that can edit, and greys out each user or group
+that can edit already, as “Can already edit”. The shares that can only
+view stay, and show again when the user picks Restricted. When the user
+removes the last share under Restricted, the settings keep Restricted
+picked, so that the search stays and the user can add another share.
+
+The settings read the access through `access` when they open, and show
+“Loading…” until it comes. They run one change at a time, and read the
+access again after each change, whether the change worked or not. While
+a change runs, their controls take no input, but they keep the focus
+rather than grey out, since a disabled control loses the focus to the
+page. So they show what the backend holds. If a change or a search
+fails, the settings show the failure’s message, and raise no
+notification. Someone may remove a share in Connect’s own settings while
+the sharing settings are open. If the user then removes that share, the
+settings say that it is gone, by the name that they list it by. If what
+failed is not a `StorageError`, it is a fault of code, since the client
+turns each failure of a call into a `StorageError`. The settings then
+also log it at the level error, through the log of blockr.storage, so
+that its stack reaches the log. If the read after a change fails, they
+show why in place of the access, the shares and the search, rather than
+the access as it was before the change. If a change fails after the user
+closed the settings, the plugin raises the failure as a notification,
+which holds until the user opens the settings again.
+
+The settings leave out what the backend’s capabilities do not give:
+
+- Without `visibility`, the settings cannot call `access`, so they leave
+  out the access and the shares, and show the search alone.
+- Without `sharing`, they leave out the shares and the search. Since
+  they can then neither add a share nor remove one, Private and
+  Restricted are one radio: Restricted if the record has shares, and
+  Private otherwise.
+- Without `user_discovery`, the search leaves out users, and without
+  `group_discovery`, it leaves out groups.
 
 ### The URL
 
@@ -719,8 +801,10 @@ record or one file holds until the plugin next does the same to that
 record, version or file. So deleting one record does not take back why
 another was not deleted. Deleting a record also takes back why one of
 its versions was not deleted. Core withdraws every notification as the
-next board opens. A failure that the key chooser shows raises no
-notification.
+next board opens. A failure that the key chooser or the sharing settings
+show raises no notification. A change that fails after the user closed
+the sharing settings raises one, with a sentence that names the record
+before the failure’s message.
 
 ## The modules
 
@@ -741,21 +825,26 @@ notification.
 - **Data:** what outlives the opening of a board ([Record
   storage](#record-storage)).
 - **Calls:** the client of the storage API, the key chooser, the
-  dialogs, the labels, the zip file, `CoreApi`, `download()` of
-  `@blockr/core/util`, and the page’s `location` and `history`. It calls
-  these members of `CoreApi`: `request()`, `store.board()`,
-  `store.save()`, `store.open()`, `store.check()`,
+  dialogs, the sharing settings, the labels, the zip file, `CoreApi`,
+  `download()` of `@blockr/core/util`, and the page’s `location` and
+  `history`. It calls these members of `CoreApi`: `request()`,
+  `store.board()`, `store.save()`, `store.open()`, `store.check()`,
   `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in
   memory in the place of the client’s. A stand-in for the key chooser
-  picks keys as the user would.
+  picks keys as the user would, and a stand-in for the sharing settings
+  keeps what the plugin passes them.
   [`plugin.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts)
   covers the start and the controls.
   [`saving.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts)
   covers Save, the key chooser’s part in it and “Save as new workflow…”.
   [`opening.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts)
   covers opening, New and Download.
+  [`sharing.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/sharing.test.ts)
+  covers where “Share…” shows, what the plugin passes the sharing
+  settings, and the notification of a change that fails after they
+  closed.
   [`without-backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts)
   covers a backend that the plugin does not use, in each case, and one
   that saves nothing.
@@ -806,12 +895,35 @@ notification.
   which happy-dom leaves out, and through which `TableLoadMoreItem`
   watches the end of a table’s rows.
 
+### The sharing settings
+
+- **Entry point:**
+  [`srcts/sharing/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/index.ts),
+  which offers `openSharing()`.
+- **Data:** while the settings are open, the access and the shares that
+  `access` last gave, whether a change runs, and the failure that they
+  show. The search holds what the user typed, the users and groups that
+  it found, and its own failure.
+- **Calls:** React, `openOverlay()`, the client of the storage API and
+  the log of blockr.storage that the plugin passes, `errorMessage()` of
+  `@blockr/core/util`, blockr.ui’s `Modal`, `Dialog`, `Heading`,
+  `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `ComboBox`,
+  `ComboBoxItem`, `Icon`, `Text` and `Button`, and React Aria’s
+  `RadioGroup`.
+- **Tests:**
+  [`sharing.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/sharing.test.tsx)
+  draws the settings on happy-dom through blockr.ui’s stubs, over a
+  backend in memory, and drives them as the user would. It covers each
+  access, the shares, the search, failures and each capability left out.
+  Random runs of changes check after each change that the settings show
+  what the backend holds.
+
 ### The overlays
 
 - **Entry point:**
   [`srcts/overlay/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts),
-  which offers `openOverlay()`. The key chooser and the dialogs open
-  through it.
+  which offers `openOverlay()`. The key chooser, the dialogs and the
+  sharing settings open through it.
 - **Data:** while an overlay is open, the element at the end of the
   page’s body in which React draws it.
 - **Calls:** React.
