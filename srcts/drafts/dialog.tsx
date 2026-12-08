@@ -20,8 +20,8 @@ export interface DraftRow {
   /** The draft's id. */
   readonly id: string;
   /**
-   * The draft's record by its key, with its owner before it where another
-   * user owns it, or else the board's name.
+   * The draft's record by its key, with its owner before it if another user
+   * owns it, or else the board's name.
    */
   readonly label: string;
   /** How long ago the plugin wrote the draft, as "5 mins ago". */

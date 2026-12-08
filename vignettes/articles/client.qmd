@@ -651,6 +651,7 @@ A failure that the key chooser shows raises no notification.
   [`drafts.test.ts`][drafts-test] covers drafts, with an IndexedDB in memory from fake-indexeddb, a stand-in for the Web Locks API and a stand-in for the drafts dialog.
   It covers the blockr options of drafts, when the plugin writes and deletes a draft, steps that undo does not take back, the drafts button, Restore, Discard and expiry, and what the plugin does when the browser fails.
   It also checks the board after steps in random orders, against a model of whether the board holds unsaved work.
+  A second test reads the drafts in random orders, when the page shows, when the user presses the drafts button and when a board opens, against a model of the warning that the drafts button may be out of date.
 
 ### The drafts
 

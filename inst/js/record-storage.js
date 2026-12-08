@@ -1474,13 +1474,13 @@ function draftSeconds(sent) {
   if (value === true) return SECONDS;
   if (value === false) return false;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
-  throw new RangeError(`The blockr option storage_drafts is ${JSON.stringify(sent)}, where it takes TRUE, FALSE or a number of seconds of 0 or more.`);
+  throw new RangeError(`The blockr option storage_drafts is ${JSON.stringify(sent)}, but it takes TRUE, FALSE or a number of seconds of 0 or more.`);
 }
 function draftTtl(sent) {
   if (sent === void 0) return TTL;
   const value = typeof sent === "string" ? asNumber(sent) : sent;
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
-  throw new RangeError(`The blockr option storage_draft_ttl is ${JSON.stringify(sent)}, where it takes a number of days above 0.`);
+  throw new RangeError(`The blockr option storage_draft_ttl is ${JSON.stringify(sent)}, but it takes a number of days above 0.`);
 }
 
 // srcts/plugin/url.ts

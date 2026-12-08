@@ -56,7 +56,7 @@ export interface DraftStore {
   put(draft: Draft): Promise<void>;
   /** Whether the database holds a draft of the id. */
   has(id: string): Promise<boolean>;
-  /** The draft of the id, or undefined where the database holds none. */
+  /** The draft of the id, or undefined if the database holds none. */
   get(id: string): Promise<Draft | undefined>;
   /** Deletes the draft of the id, if the database holds one. */
   remove(id: string): Promise<void>;
@@ -147,7 +147,7 @@ export function draftStore(factory: IDBFactory | undefined): DraftStore {
 }
 
 // Opens the database, and creates its object store of drafts with the index on
-// `written` where the database is new.
+// `written` if the database is new.
 function openDatabase(factory: IDBFactory | undefined): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (factory === undefined) {
@@ -209,8 +209,8 @@ function each(db: IDBDatabase, mode: IDBTransactionMode, direction: IDBCursorDir
   });
 }
 
-// The draft that a value of the database holds, or undefined where it holds
-// none, as where a later version of the plugin wrote another shape.
+// The draft that a value of the database holds, or undefined if it holds
+// none, as when a later version of the plugin wrote another shape.
 function draftOf(value: unknown): Draft | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { id, app, record, name, board, written } = value as Record<string, unknown>;

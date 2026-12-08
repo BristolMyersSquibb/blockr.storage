@@ -141,10 +141,10 @@ describe("the blockr options", () => {
   });
 
   test("refuse a value that they do not take, naming it as R sent it", async () => {
-    await expect(read({ storage_drafts: -1 })).rejects.toThrow('The blockr option storage_drafts is -1, where it takes TRUE, FALSE or a number of seconds of 0 or more.');
+    await expect(read({ storage_drafts: -1 })).rejects.toThrow('The blockr option storage_drafts is -1, but it takes TRUE, FALSE or a number of seconds of 0 or more.');
     await expect(read({ storage_drafts: "often" })).rejects.toThrow('storage_drafts is "often"');
     await expect(read({ storage_drafts: null })).rejects.toThrow("storage_drafts is null");
-    await expect(read({ storage_draft_ttl: 0 })).rejects.toThrow("The blockr option storage_draft_ttl is 0, where it takes a number of days above 0.");
+    await expect(read({ storage_draft_ttl: 0 })).rejects.toThrow("The blockr option storage_draft_ttl is 0, but it takes a number of days above 0.");
     await expect(read({ storage_draft_ttl: null })).rejects.toThrow("storage_draft_ttl is null");
     await expect(read({ storage_draft_ttl: "Inf" })).rejects.toThrow('storage_draft_ttl is "Inf"');
   });
@@ -195,7 +195,7 @@ describe("the blockr options", () => {
     expect(await stored(s)).toEqual([]);
     expect(saves).not.toHaveBeenCalled();
     expect(notices(s)).toEqual([
-      { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", where it takes TRUE, FALSE or a number of seconds of 0 or more.' },
+      { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", but it takes TRUE, FALSE or a number of seconds of 0 or more.' },
     ]);
   });
 });
@@ -377,7 +377,7 @@ describe("writing a draft", () => {
   test.each([
     ["the browser's storage is full", new DOMException("The quota has been exceeded.", "QuotaExceededError"), "The browser's storage for this site is full."],
     ["the browser fails otherwise", new DOMException("Internal error.", "UnknownError"), "The browser did not write the board's draft."],
-  ])("says why a write failed as the tooltip of Autosave failed, as where %s", async (_, error, why) => {
+  ])("says why a write failed as the tooltip of Autosave failed, as when %s", async (_, error, why) => {
     expectedErrors(/The plugin did not write the board's draft/);
     const s = await started({ records: seeded() });
     failing(IDBObjectStore.prototype, "put", error);

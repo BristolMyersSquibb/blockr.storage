@@ -158,7 +158,7 @@ describe("the database of drafts", () => {
     const store = draftStore(factory);
     await store.put(draft("before", 8));
 
-    // The types of fake-indexeddb declare the class of connections where the
+    // The types of fake-indexeddb declare the class of connections, but the
     // function takes a connection.
     for (const connection of connections) forceCloseDatabase(connection as unknown as Parameters<typeof forceCloseDatabase>[0]);
     await store.put(draft("after", 9));

@@ -114,7 +114,7 @@ export interface DraftsDialog {
 export interface DraftsDialogs {
   /** Each dialog that the plugin opened, in order. */
   readonly opened: readonly DraftsDialog[];
-  /** The dialog that the plugin opened last. It throws where it opened none. */
+  /** The dialog that the plugin opened last. It throws if the plugin opened none. */
   readonly last: () => DraftsDialog;
 }
 
@@ -170,9 +170,9 @@ export interface Started {
   readonly chooser: Chooser;
   /** The stand-in for the drafts dialog. */
   readonly draftsDialogs: DraftsDialogs;
-  /** The page's IndexedDB, or undefined where it has none. */
+  /** The page's IndexedDB, or undefined if it has none. */
   readonly indexedDB: IDBFactory | undefined;
-  /** The page's Web Locks API, or undefined where it lacks it. */
+  /** The page's Web Locks API, or undefined if it lacks it. */
   readonly locks: StandInLocks | undefined;
   /** The plugin's class without its id, as its module gives it. */
   readonly made: RecordStorage;

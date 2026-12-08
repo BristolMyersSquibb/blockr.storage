@@ -149,8 +149,8 @@ function workflows(view: View, actions: Actions): StorageControl {
 }
 
 // The drafts button, such as "2 drafts", while any draft waits, which opens
-// the drafts dialog. Under the load lock, and where the app turns drafts off,
-// no draft waits.
+// the drafts dialog. Under the load lock, and if the app turns drafts off, no
+// draft waits.
 function draftsOf(view: View, actions: Actions): StorageControl | undefined {
   if (view.drafts === 0) return undefined;
   const label = view.drafts === 1 ? "1 draft" : `${String(view.drafts)} drafts`;
