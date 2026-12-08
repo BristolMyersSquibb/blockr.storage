@@ -14,7 +14,8 @@ import { act } from "react";
 import type { Log, LogLevel } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { User, Users } from "@blockr/ui/icons";
-import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabels, pointerPress, press, rows, step, type } from "@blockr/ui/stubs";
+import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabels, pointerPress, press, rows, shownIcon, step, type } from "@blockr/ui/stubs";
+import { jsonEqual } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 import type { Access, FindUsersReply, StorageClient } from "../client/index.ts";
 import { KNOWN_GROUPS, KNOWN_USERS, memoryBackend, USER } from "../testing/index.ts";
@@ -165,20 +166,15 @@ function shares(): string[] {
 // The names of the columns of the shares' radios.
 const columns = (): string[] => [...openDialog().querySelectorAll('[aria-hidden="true"] > span')].map((span) => span.textContent.trim());
 
-// Whether the SVG draws the icon, part by part.
-function draws(svg: Element, icon: typeof User): boolean {
-  const parts = [...svg.children];
-  return parts.length === icon.length && icon.every(([tag, attributes], i) => parts[i]?.tagName.toLowerCase() === tag && Object.entries(attributes).every(([name, value]) => parts[i]?.getAttribute(name) === String(value)));
-}
-
 // What the icon of a share's row or of a row of the search's list shows: a
 // user, by an icon that a screen reader skips, or a group, by one that it
 // reads as "Group".
 function kindOf(row: Element): string {
   const svg = row.querySelector("svg");
   if (svg === null) return "no icon";
-  if (draws(svg, User) && svg.getAttribute("aria-hidden") === "true") return "user";
-  if (draws(svg, Users) && svg.getAttribute("role") === "img" && svg.getAttribute("aria-label") === "Group") return "group";
+  const shown = shownIcon(svg);
+  if (jsonEqual(shown, User) && svg.getAttribute("aria-hidden") === "true") return "user";
+  if (jsonEqual(shown, Users) && svg.getAttribute("role") === "img" && svg.getAttribute("aria-label") === "Group") return "group";
   return "another icon";
 }
 
