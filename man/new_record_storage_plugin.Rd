@@ -45,9 +45,13 @@ A script that keeps core's storage plugin leaves blockr.storage's out of the
 rows that it passes to \code{\link[blockr.core:serve]{blockr.core::serve()}} in \code{plugins}, as in
 \code{subset(available_plugins(), package != "blockr.storage")}.
 The module gives the plugin's storage controls, which every frontend draws:
-the workflows menu, which opens records and starts a new board, the save
-status, the Save menu and, for a user who signed in to the backend, an
-avatar.
+the workflows menu, which opens records and starts a new board, the drafts
+button, the save status, the Save menu and, for a user who signed in to the
+backend, an avatar.
+The drafts button shows when the browser holds drafts of unsaved work from
+an earlier session, and lets the user restore or discard them.
+The plugin writes those drafts to the browser's own storage, so drafts need
+no backend.
 
 The plugin reaches every backend through the storage API, whose description
 ships with the package as \code{storage-api.json}.
@@ -114,6 +118,30 @@ R refuses it where \code{pins_backend} is not \code{"connect"}.
 
 Where \code{pins_backend} is unset, R creates the folder of
 \code{\link[pins:board_local]{pins::board_local()}} once an operation needs it.
+
+The plugin reads two more blockr options in the browser, through
+blockr.core's client, so that drafts work even if the request \code{backend}
+fails.
+R neither reads nor checks them:
+\itemize{
+\item The blockr option \code{storage_drafts} says when the plugin checks the board
+for unsaved work after a change, and writes a draft if it finds some:
+\itemize{
+\item Its default, \code{TRUE}, checks 5 seconds after the first change.
+\item A number checks that many seconds after the first change, and \code{0}
+after every step.
+\item The value \code{FALSE} turns drafts off: the plugin does not write drafts,
+and leaves out the drafts button.
+}
+\item The blockr option \code{storage_draft_ttl} is the number of days that a draft
+lasts, 7 by default.
+When the first board of a page opens, the plugin deletes the drafts of
+the app that were last written longer ago.
+}
+
+If one of the two has a value that the plugin does not take, the plugin
+raises an error notification that names the value, and does not write
+drafts.
 }
 
 \section{The folder backend}{

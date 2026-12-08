@@ -8,8 +8,9 @@
 // So what has to outlive an opening lives in what recordStorage() makes, which
 // the module of the plugin's class makes once per page: the backend with the
 // client of the storage API, the backend's capabilities and user, the
-// listing, the open record with its versions, and the board object and the
-// board's text that the plugin opened or saved last.
+// listing, the open record with its versions, the board object and the
+// board's text that the plugin opened or saved last, and the drafts of
+// unsaved work, which work without a backend (./drafting.ts).
 // "All workflows…" opens the dialog of records, and "All versions…" the
 // dialog of versions. Through them the plugin opens, downloads, deletes and
 // uploads records too.
@@ -57,7 +58,18 @@
 //
 // The plugin saves or opens one board at a time. A board that opens without
 // the plugin's call, as where another plugin calls core.store.open(), holds no
-// record, so the plugin then drops the record.
+// record, so the plugin then drops the record. Before the plugin opens a board
+// itself, it checks the board that is open, so that the board's draft holds
+// all of its work.
+//
+// The drafts button opens the drafts dialog, whose Restore opens the draft's
+// board in place, with no reload, and makes the draft's record the open
+// record, with the URL moved to it
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#the-drafts-button-and-its-dialog).
+// The plugin does not keep the text of the restored board, so Save then adds
+// a version. It checks the restored board at once, which writes the board's own
+// draft, and deletes the draft that it restored once that write has worked,
+// so that the work stays in a draft throughout.
 //
 // The URL follows the open record
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-url).
@@ -89,7 +101,9 @@ import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
-import { otherApi, recordLabel } from "../labels/index.ts";
+import { showDrafts } from "../drafts/index.ts";
+import type { Draft, DraftsChoice } from "../drafts/index.ts";
+import { ago, otherApi, recordLabel } from "../labels/index.ts";
 import { openRecords, openVersions, sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "../records/index.ts";
 import { openSharing } from "../sharing/index.ts";
@@ -99,6 +113,7 @@ import type { ZipEntry } from "../zip/index.ts";
 import { backendOf } from "./backend.ts";
 import { controlsOf } from "./controls.ts";
 import type { Actions, OpenVersion } from "./controls.ts";
+import { drafting, logDraftFailure } from "./drafting.ts";
 import { namedRecord, withoutRecord, withRecord } from "./url.ts";
 import type { NamedRecord } from "./url.ts";
 
@@ -119,6 +134,12 @@ export interface RecordStorageOptions {
    */
   readonly chooseKey?: (choice: KeyChoice, signal: AbortSignal) => Promise<boolean>;
   /**
+   * Opens the drafts dialog, until the signal aborts, as the next board opens.
+   * It resolves once the dialog closes.
+   * The drafts dialog of blockr.storage unless given.
+   */
+  readonly showDrafts?: (choice: DraftsChoice, signal: AbortSignal) => Promise<void>;
+  /**
    * Opens the sharing settings of a record, until the signal aborts, as the
    * next board opens.
    * The sharing settings of blockr.storage unless given.
@@ -129,7 +150,9 @@ export interface RecordStorageOptions {
    * opens as the page starts, its history keeps the URL in step with the open
    * record, the links of the dialogs open its URL with their own record in it,
    * "New in a new tab" opens a tab in it, Download downloads a file through
-   * its document, and the dialogs draw in that document.
+   * its document, and the dialogs draw in that document. Its IndexedDB keeps
+   * the drafts, its Web Locks tell which page writes each, and its document
+   * says when the page hides and shows.
    */
   readonly window?: Window;
   /** The time now, as the clock gives it unless given. */
@@ -141,7 +164,7 @@ export type RecordStorage = Required<Pick<PluginClass, "storage" | "start">>;
 
 // What the plugin does, of which the notifications that it raises hold until
 // the plugin next does the same.
-type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "delete" | "upload" | "share";
+type Doing = "capabilities" | "user" | "list" | "versions" | "save" | "open" | "download" | "delete" | "upload" | "share" | "drafts" | "discard";
 
 // What notifications hold for: what the plugin did, and the record, the
 // version of a record or the file that it did it to, if they concern one, as
@@ -159,6 +182,7 @@ const NO_CHANGES: Raised = { severity: "message", code: "no_changes", message: "
 export function recordStorage(options: RecordStorageOptions = {}): RecordStorage {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice: KeyChoice, signal: AbortSignal) => chooseKey(choice, signal));
+  const show = options.showDrafts ?? ((choice: DraftsChoice, signal: AbortSignal) => showDrafts(choice, signal));
   const openSettings = options.openSharing ?? ((sharing: Sharing, signal: AbortSignal) => openSharing(sharing, signal));
   const page = (): Window => options.window ?? window;
   const now = options.now ?? (() => new Date());
@@ -171,8 +195,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // How many boards have opened, so that what a call to the backend gives
   // back applies only to the board on which the call started.
   let boards = 0;
-  // Whether the board that opens next is one that the plugin opens itself.
+  // Whether the board that opens next is one that the plugin opens itself,
+  // and whether it is a draft that the plugin restores.
   let opening = false;
+  let restoring = false;
 
   // The request backend, from when the plugin sends it until it fails or the
   // plugin does not use the backend that R named, and the count of the board
@@ -214,9 +240,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let picked = false;
   let last: { readonly board: Board; readonly text: string } | undefined;
   // What the plugin does, where it saves or opens a board, and whether the
-  // key chooser is open.
+  // key chooser or the drafts dialog is open.
   let busy: "saving" | "opening" | undefined;
   let choosing = false;
+  let draftsDialogOpen = false;
 
   // Whether the dialog of records or the dialog of versions is open, and what
   // the dialogs show, which the plugin makes anew as it calls back through
@@ -237,6 +264,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     for (const listener of [...listeners]) listener();
   }
 
+  // Calls the listener back as what the controls show changes, and each
+  // minute, until the function that it returns runs.
   function listen(listener: () => void): () => void {
     listeners.add(listener);
     ticker ??= setInterval(emit, 60_000);
@@ -248,6 +277,17 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
     };
   }
+
+  // The drafts of unsaved work, which name the open record.
+  const drafts = drafting({
+    page,
+    now,
+    record: () => open ?? null,
+    emit,
+    notify: (why) => {
+      notice("drafts", ...(why === undefined ? [] : [why]));
+    },
+  });
 
   // Withdraws the notifications that hold for what the plugin did, and raises
   // those given, which then hold until the plugin next does the same.
@@ -400,10 +440,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     );
   }
 
-  // Holds the record as open, with the board on the page as the one that the
-  // plugin opened or saved last, and whether the user picked its version, and
-  // has the URL name it.
-  function hold(record: OpenVersion, board: Board, text: string, chosen = false): void {
+  // Holds the record as open, with the board object and the board's text that
+  // the plugin opened or saved last, or none for a restored draft, and whether
+  // the user picked its version, and has the URL name it.
+  function hold(record: OpenVersion, kept: { readonly board: Board; readonly text: string } | undefined, chosen = false): void {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = undefined;
       versionings += 1;
@@ -411,7 +451,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     }
     open = record;
     picked = chosen;
-    last = { board, text };
+    last = kept;
     follow();
   }
 
@@ -503,7 +543,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     emit();
     try {
       const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
-      if (started === boards) hold({ ...record, version: reply.version, saved: reply.saved }, board, text);
+      if (started === boards) {
+        hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
+        drafts.saved(board, text);
+      }
       notice("save", saved(record));
     } catch (error) {
       if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
@@ -588,7 +631,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     try {
       const reply = await made.createRecord({ key, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
-      if (started === boards) hold(record, board, text);
+      if (started === boards) {
+        hold(record, { board, text });
+        drafts.saved(board, text);
+      }
       notice("save", saved(record));
     } catch (error) {
       return errorMessage(error);
@@ -623,7 +669,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
       if (!(await openBoard(at, reply.board))) return;
       const opened = current();
-      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save(), version !== undefined);
+      hold({ owner, key, version: reply.version, saved: reply.saved }, { board: opened.store.board(), text: opened.store.save() }, version !== undefined);
       listVersions();
     } finally {
       busy = undefined;
@@ -649,9 +695,12 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // Opens the board in the text, or without text the board that R sent, as
-  // the plugin's own opening, and resolves with whether it opened.
-  async function openBoard(at: CoreApi, text?: string): Promise<boolean> {
+  // the plugin's own opening, and resolves with whether it opened. It checks
+  // the board that is open first, so that its draft holds all of its work.
+  async function openBoard(at: CoreApi, text?: string, restored = false): Promise<boolean> {
+    await drafts.beforeOpening();
     opening = true;
+    restoring = restored;
     try {
       await at.store.open(text);
       return true;
@@ -659,6 +708,111 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       return false;
     } finally {
       opening = false;
+      restoring = false;
+    }
+  }
+
+  // The drafts button opens the drafts dialog, once it has read the drafts
+  // and the locks again. It does not open the dialog if the browser did not
+  // read them, and the plugin then raises the warning about the read again.
+  // It does not open the dialog either if no draft waits by then. The dialog
+  // closes when the next board opens.
+  async function openDraftsDialog(): Promise<void> {
+    if (signal === undefined || draftsDialogOpen) return;
+    const closes = signal;
+    draftsDialogOpen = true;
+    try {
+      if (!(await drafts.refresh({ asked: true })) || drafts.waiting().length === 0 || closes.aborted) return;
+      await show(
+        {
+          rows: () =>
+            drafts.waiting().map((draft) => ({
+              id: draft.id,
+              label: draftLabel(draft),
+              ago: ago(draft.written, now()),
+            })),
+          busy: () => busy !== undefined || choosing,
+          subscribe: listen,
+          restore: (id) => {
+            void restore(id);
+          },
+          discard: (id) => {
+            void discard(id);
+          },
+        },
+        closes,
+      );
+    } finally {
+      draftsDialogOpen = false;
+    }
+  }
+
+  // The label of a draft's row in the drafts dialog: the label of the draft's
+  // record, or the board's name if no record holds the draft.
+  function draftLabel(draft: Draft): string {
+    return draft.record === null ? draft.name : labelOf(draft.record);
+  }
+
+  // The draft of the id as the drafts dialog names it, by the label of its
+  // row, or as "the draft" alone if the drafts that wait no longer hold it.
+  function theDraft(id: string): string {
+    const draft = drafts.waiting().find((each) => each.id === id);
+    return draft === undefined ? "the draft" : `the draft ${draftLabel(draft)}`;
+  }
+
+  // Restore opens the draft's board in place of the board on the page, and
+  // makes the draft's record the open record, or drops the record if the
+  // draft names none. A draft that does not open leaves the board as it was.
+  // If the browser does not read the draft, or no longer holds it, the plugin
+  // tells the user why. If the store refuses the board, core does.
+  async function restore(id: string): Promise<void> {
+    const at = core;
+    if (at === undefined || busy !== undefined || choosing) return;
+    busy = "opening";
+    emit();
+    try {
+      notice("open");
+      let draft: Draft | undefined;
+      try {
+        draft = await drafts.read(id);
+      } catch (error) {
+        const message = `The browser did not read ${theDraft(id)}, so the board on the page stays as it was.`;
+        logDraftFailure(at, message, error, id);
+        notice("open", { severity: "error", code: "board_open_failed", message });
+        return;
+      }
+      if (draft === undefined) {
+        notice("open", { severity: "error", code: "board_open_failed", message: "The draft no longer exists, since another page restored or discarded it." });
+        void drafts.refresh();
+        return;
+      }
+      if (!(await openBoard(at, draft.board, true))) return;
+      if (draft.record === null) {
+        drop();
+      } else {
+        hold(draft.record, undefined);
+        listVersions();
+      }
+      if (await drafts.check()) await discard(draft.id);
+    } finally {
+      busy = undefined;
+      emit();
+    }
+  }
+
+  // Discard deletes the draft. If the browser does not delete it, the draft
+  // stays in the dialog, and the plugin tells the user.
+  async function discard(id: string): Promise<void> {
+    const at = core;
+    if (at === undefined) return;
+    const named = theDraft(id);
+    try {
+      await drafts.discard(id);
+      notice("discard");
+    } catch (error) {
+      const message = `The browser did not delete ${named}, which stays in the list.`;
+      logDraftFailure(at, message, error, id);
+      notice("discard", { severity: "error", code: "draft_discard_failed", message });
     }
   }
 
@@ -989,6 +1143,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         return openVersions(dialogs, aborts, page().document);
       }),
     share,
+    drafts: openDraftsDialog,
   };
 
   return {
@@ -1008,6 +1163,8 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
             saving: capabilities?.saving !== false,
             sharing: capabilities?.sharing === true,
             visibility: capabilities?.visibility === true,
+            drafts: drafts.waiting().length,
+            draft: drafts.status(),
             now: now(),
           },
           actions,
@@ -1033,12 +1190,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         // core adds the board options that the plugins require after
         // loaded().
         if (open !== undefined) {
-          hold(open, at.store.board(), at.store.save(), picked);
+          hold(open, { board: at.store.board(), text: at.store.save() }, picked);
           listVersions();
         }
       } else if (!opening) {
         drop();
       }
+      drafts.start(at, aborts, restoring);
       ask(at, id, boards);
       return undefined;
     },

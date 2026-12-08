@@ -2,8 +2,9 @@
 // controls has them
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-controls):
 // those of today's piece of the navbar, in today's order, each one of core's
-// three kinds. They are the workflows menu, the save status, the Save menu and,
-// for a user who is signed in, the avatar.
+// three kinds. They are the workflows menu, the drafts button while any draft
+// waits, the save status, the Save menu and, for a user who is signed in, the
+// avatar.
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
 // "All workflows…" opens the dialog of records, which holds what a menu
@@ -25,6 +26,7 @@ import type { StorageControl } from "@blockr/core";
 import type { Key, Owner, Time, UserReply, Version } from "../client/index.ts";
 import { ago, initials, recordLabel, savedAgo, savedAt } from "../labels/index.ts";
 import type { Listed, ListedVersion } from "../records/index.ts";
+import type { DraftStatus } from "./drafting.ts";
 
 /** The record that the plugin opened or saved last, with the version that is open. */
 export interface OpenVersion {
@@ -70,6 +72,11 @@ export interface View {
   // sets who may open them, which it does only where its capabilities say so.
   readonly sharing: boolean;
   readonly visibility: boolean;
+  // How many drafts wait to be restored, which the drafts button counts.
+  readonly drafts: number;
+  // Whether the plugin wrote the board's draft, or a write failed and why,
+  // since the board last held no unsaved work.
+  readonly draft: DraftStatus;
   // The time now.
   readonly now: Date;
 }
@@ -95,6 +102,8 @@ export interface Actions {
   readonly allVersions: () => Promise<void>;
   // "Share…": it opens the sharing settings of the open record.
   readonly share: () => Promise<void>;
+  // The drafts button: it opens the drafts dialog.
+  readonly drafts: () => Promise<void>;
 }
 
 // How many records the workflows menu holds, and how many versions the
@@ -104,8 +113,15 @@ const VERSIONS = 3;
 
 // The storage controls, in the order in which a frontend draws them.
 export function controlsOf(view: View, actions: Actions): StorageControl[] {
+  const drafts = draftsOf(view, actions);
   const avatar = avatarOf(view);
-  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...(avatar === undefined ? [] : [avatar])];
+  return [
+    workflows(view, actions),
+    ...(drafts === undefined ? [] : [drafts]),
+    saveStatus(view),
+    saveMenu(view, actions),
+    ...(avatar === undefined ? [] : [avatar]),
+  ];
 }
 
 // The workflows menu, named after the open record, or "Untitled workflow"
@@ -142,13 +158,25 @@ function workflows(view: View, actions: Actions): StorageControl {
   };
 }
 
-// The save status: "Read-only" if the backend saves nothing, "Saving…" while
-// a save runs, "Not saved" if no record holds the board, and otherwise how
-// long ago the open version was saved, with the time of the save as its
-// tooltip.
+// The drafts button, such as "2 drafts", while any draft waits, which opens
+// the drafts dialog. Under the load lock, and if the app turns drafts off, no
+// draft waits.
+function draftsOf(view: View, actions: Actions): StorageControl | undefined {
+  if (view.drafts === 0) return undefined;
+  const label = view.drafts === 1 ? "1 draft" : `${String(view.drafts)} drafts`;
+  return { kind: "button", id: "drafts", label, tooltip: "Unsaved work from an earlier session", run: actions.drafts };
+}
+
+// The save status: "Saving…" while a save runs, "Saved as draft" once the
+// plugin wrote the board's draft, "Autosave failed" once a write failed, with
+// why as its tooltip, "Read-only" if the backend saves nothing, "Not saved" if
+// no record holds the board, and otherwise how long ago the open version was
+// saved, with the time of the save as its tooltip.
 function saveStatus(view: View): StorageControl {
-  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
+  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
+  if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.open === undefined) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }

@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, download, errorMessage as errorMessage3 } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage4 } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -22,9 +22,11 @@ function openOverlay(render, aborted, signal, doc = document) {
       if (!open) return;
       open = false;
       signal?.removeEventListener("abort", abort);
-      root.unmount();
-      el.remove();
-      resolve(value);
+      queueMicrotask(() => {
+        root.unmount();
+        el.remove();
+        resolve(value);
+      });
     };
     const abort = () => {
       close(aborted);
@@ -280,6 +282,243 @@ function boardText(operation, reply) {
   return { ...reply, board: JSON.stringify(reply.board) };
 }
 
+// srcts/drafts/dialog.tsx
+import { useEffect as useEffect2, useReducer } from "react";
+import { Button as Button2, Cell, Column, Dialog as Dialog2, Heading as Heading2, Modal as Modal2, Row, Table, TableBody, TableHeader, Text as Text2 } from "@blockr/ui";
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+function showDrafts(choice, signal, doc = document) {
+  return openOverlay(
+    (close) => /* @__PURE__ */ jsx2(
+      DraftsDialog,
+      {
+        choice,
+        onClose: () => {
+          close(void 0);
+        }
+      }
+    ),
+    void 0,
+    signal,
+    doc
+  );
+}
+function DraftsDialog({ choice, onClose }) {
+  const [, redraw] = useReducer((count) => count + 1, 0);
+  useEffect2(() => choice.subscribe(redraw), [choice]);
+  const rows = choice.rows();
+  const busy = choice.busy();
+  const empty2 = rows.length === 0;
+  useEffect2(() => {
+    if (empty2) onClose();
+  }, [empty2, onClose]);
+  return /* @__PURE__ */ jsx2(
+    Modal2,
+    {
+      isOpen: true,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: /* @__PURE__ */ jsxs2(Dialog2, { children: [
+        /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: "Recover drafts" }),
+        /* @__PURE__ */ jsx2(Text2, { elementType: "p", children: "These boards hold changes that were never saved." }),
+        /* @__PURE__ */ jsxs2(Table, { "aria-label": "Drafts", children: [
+          /* @__PURE__ */ jsxs2(TableHeader, { children: [
+            /* @__PURE__ */ jsx2(Column, { isRowHeader: true, children: "Name" }),
+            /* @__PURE__ */ jsx2(Column, { children: "Last modified" }),
+            /* @__PURE__ */ jsx2(Column, { textValue: "Actions", children: "" })
+          ] }),
+          /* @__PURE__ */ jsx2(TableBody, { items: rows, dependencies: [busy], children: (row) => /* @__PURE__ */ jsxs2(Row, { id: row.id, textValue: row.label, children: [
+            /* @__PURE__ */ jsx2(Cell, { children: row.label }),
+            /* @__PURE__ */ jsx2(Cell, { children: row.ago }),
+            /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsxs2("div", { style: ACTIONS, children: [
+              /* @__PURE__ */ jsx2(
+                Button2,
+                {
+                  isDisabled: busy,
+                  onPress: () => {
+                    onClose();
+                    choice.restore(row.id);
+                  },
+                  children: "Restore"
+                }
+              ),
+              /* @__PURE__ */ jsx2(
+                Button2,
+                {
+                  variant: "secondary",
+                  onPress: () => {
+                    choice.discard(row.id);
+                  },
+                  children: "Discard"
+                }
+              )
+            ] }) })
+          ] }) })
+        ] }),
+        /* @__PURE__ */ jsx2("div", { style: BUTTONS2, children: /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: onClose, children: "Close" }) })
+      ] })
+    }
+  );
+}
+var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var ACTIONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
+var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" };
+
+// srcts/drafts/locks.ts
+var PREFIX = "blockr-storage-draft:";
+function holdLock(locks, id, refused) {
+  if (locks === void 0) return () => void 0;
+  let release = () => void 0;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  locks.request(`${PREFIX}${id}`, () => held).catch(refused);
+  return release;
+}
+async function lockedDrafts(locks) {
+  if (locks === void 0) return void 0;
+  const { held = [] } = await locks.query();
+  return new Set(held.flatMap(({ name }) => name?.startsWith(PREFIX) === true ? [name.slice(PREFIX.length)] : []));
+}
+
+// srcts/drafts/store.ts
+function mintDraftId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] ?? 0) & 15 | 64;
+  bytes[8] = (bytes[8] ?? 0) & 63 | 128;
+  const text = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join("-");
+}
+var DATABASE = "blockr-storage";
+var DRAFTS = "drafts";
+var WRITTEN = "written";
+function draftStore(factory) {
+  let opened;
+  const database = () => {
+    opened ??= openDatabase(factory).then(
+      (db) => {
+        db.onversionchange = () => {
+          db.close();
+          opened = void 0;
+        };
+        db.onclose = () => {
+          opened = void 0;
+        };
+        return db;
+      },
+      (error) => {
+        opened = void 0;
+        throw error;
+      }
+    );
+    return opened;
+  };
+  return {
+    async put(draft) {
+      const db = await database();
+      await done(db, "readwrite", (drafts) => drafts.put(draft));
+    },
+    async has(id) {
+      const db = await database();
+      return await done(db, "readonly", (drafts) => drafts.getKey(id)) !== void 0;
+    },
+    async get(id) {
+      const db = await database();
+      return draftOf(await done(db, "readonly", (drafts) => drafts.get(id)));
+    },
+    async remove(id) {
+      const db = await database();
+      await done(db, "readwrite", (drafts) => drafts.delete(id));
+    },
+    async list(app) {
+      const db = await database();
+      const found = [];
+      await each(db, "readonly", "prev", (cursor) => {
+        const draft = draftOf(cursor.value);
+        if (draft?.app === app) found.push(draft);
+        return true;
+      });
+      return found;
+    },
+    async expire(app, before, keep) {
+      const db = await database();
+      await each(db, "readwrite", "next", (cursor) => {
+        const draft = draftOf(cursor.value);
+        if (draft === void 0) return true;
+        if (draft.written >= before) return false;
+        if (draft.app === app && !keep(draft.id)) cursor.delete();
+        return true;
+      });
+    }
+  };
+}
+function openDatabase(factory) {
+  return new Promise((resolve, reject) => {
+    if (factory === void 0) {
+      reject(new Error("This page has no IndexedDB, where the plugin keeps drafts."));
+      return;
+    }
+    const request = factory.open(DATABASE, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(DRAFTS, { keyPath: "id" }).createIndex(WRITTEN, WRITTEN);
+    };
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error("The browser did not open the database of drafts."));
+    };
+  });
+}
+function done(db, mode, make) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(DRAFTS, mode);
+    const request = make(transaction.objectStore(DRAFTS));
+    transaction.oncomplete = () => {
+      resolve(request.result);
+    };
+    transaction.onerror = () => {
+      reject(transaction.error ?? request.error ?? new Error("The browser refused the call to the database of drafts."));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("The browser aborted the call to the database of drafts."));
+    };
+  });
+}
+function each(db, mode, direction, visit) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(DRAFTS, mode);
+    const request = transaction.objectStore(DRAFTS).index(WRITTEN).openCursor(null, direction);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor !== null && visit(cursor)) cursor.continue();
+    };
+    transaction.oncomplete = () => {
+      resolve();
+    };
+    transaction.onerror = () => {
+      reject(transaction.error ?? request.error ?? new Error("The browser refused the call to the database of drafts."));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("The browser aborted the call to the database of drafts."));
+    };
+  });
+}
+function draftOf(value) {
+  if (typeof value !== "object" || value === null) return void 0;
+  const { id, app, record, name, board, written } = value;
+  if (typeof id !== "string" || typeof app !== "string" || typeof name !== "string" || typeof board !== "string" || typeof written !== "string") {
+    return void 0;
+  }
+  if (record !== null && !isRecord(record)) return void 0;
+  return { id, app, record, name, board, written };
+}
+function isRecord(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const { owner, key, version, saved } = value;
+  return typeof owner === "string" && typeof key === "string" && typeof version === "string" && typeof saved === "string";
+}
+
 // srcts/labels/labels.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var UNITS = [
@@ -336,19 +575,19 @@ function two(n) {
 }
 
 // srcts/records/records.tsx
-import { useCallback as useCallback2, useEffect as useEffect2, useMemo, useRef as useRef2, useState as useState3, useSyncExternalStore } from "react";
+import { useCallback as useCallback2, useEffect as useEffect3, useMemo, useRef as useRef2, useState as useState3, useSyncExternalStore } from "react";
 import { TableLoadMoreItem } from "react-aria-components";
-import { Button as Button3, Cell, Column, FileTrigger, Icon as Icon2, Row, SearchField, Table, TableBody, TableHeader, useFilter } from "@blockr/ui";
+import { Button as Button4, Cell as Cell2, Column as Column2, FileTrigger, Icon as Icon2, Row as Row2, SearchField, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2, useFilter } from "@blockr/ui";
 import { ChevronDown, ChevronRight, Upload } from "./vendor-19dac78f.js";
 
 // srcts/records/parts.tsx
 import { useCallback, useState as useState2 } from "react";
-import { AlertDialog, Button as Button2, Dialog as Dialog2, Heading as Heading2, Icon, Link, Modal as Modal2, Tooltip, TooltipTrigger } from "@blockr/ui";
+import { AlertDialog, Button as Button3, Dialog as Dialog3, Heading as Heading3, Icon, Link, Modal as Modal3, Tooltip, TooltipTrigger } from "@blockr/ui";
 import { Download, SquareArrowUpRightExit, Trash } from "./vendor-19dac78f.js";
-import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function StorageDialog({ title, onClose, children }) {
-  return /* @__PURE__ */ jsx2(
-    Modal2,
+  return /* @__PURE__ */ jsx3(
+    Modal3,
     {
       isOpen: true,
       isDismissable: true,
@@ -356,10 +595,10 @@ function StorageDialog({ title, onClose, children }) {
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
-      children: /* @__PURE__ */ jsxs2(Dialog2, { children: [
-        /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: title }),
+      children: /* @__PURE__ */ jsxs3(Dialog3, { children: [
+        /* @__PURE__ */ jsx3(Heading3, { slot: "title", style: TITLE3, children: title }),
         children,
-        /* @__PURE__ */ jsx2("div", { style: FOOT, children: /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: onClose, children: "Close" }) })
+        /* @__PURE__ */ jsx3("div", { style: FOOT, children: /* @__PURE__ */ jsx3(Button3, { variant: "secondary", onPress: onClose, children: "Close" }) })
       ] })
     }
   );
@@ -383,17 +622,17 @@ function Actions({
   download: download2,
   remove
 }) {
-  return /* @__PURE__ */ jsxs2("span", { style: ACTIONS, children: [
-    load === void 0 ? null : /* @__PURE__ */ jsx2(Button2, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
-    link === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx2(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx2(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
-    /* @__PURE__ */ jsx2(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx2(Icon, { icon: Download, size: 14 }) }) }),
-    remove === void 0 ? null : /* @__PURE__ */ jsx2(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx2(Button2, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx2(Icon, { icon: Trash, size: 14 }) }) })
+  return /* @__PURE__ */ jsxs3("span", { style: ACTIONS2, children: [
+    load === void 0 ? null : /* @__PURE__ */ jsx3(Button3, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
+    link === void 0 ? null : /* @__PURE__ */ jsx3(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx3(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx3(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
+    /* @__PURE__ */ jsx3(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx3(Button3, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx3(Icon, { icon: Download, size: 14 }) }) }),
+    remove === void 0 ? null : /* @__PURE__ */ jsx3(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx3(Button3, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx3(Icon, { icon: Trash, size: 14 }) }) })
   ] });
 }
 function Tipped({ tip, children }) {
-  return /* @__PURE__ */ jsxs2(TooltipTrigger, { children: [
+  return /* @__PURE__ */ jsxs3(TooltipTrigger, { children: [
     children,
-    /* @__PURE__ */ jsx2(Tooltip, { children: tip })
+    /* @__PURE__ */ jsx3(Tooltip, { children: tip })
   ] });
 }
 function ConfirmDelete({
@@ -402,14 +641,14 @@ function ConfirmDelete({
   onDelete,
   onClose
 }) {
-  return /* @__PURE__ */ jsx2(
-    Modal2,
+  return /* @__PURE__ */ jsx3(
+    Modal3,
     {
       isOpen: deleting !== void 0,
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
-      children: deleting === void 0 ? null : /* @__PURE__ */ jsx2(
+      children: deleting === void 0 ? null : /* @__PURE__ */ jsx3(
         AlertDialog,
         {
           title: deleteTitle(deleting),
@@ -441,8 +680,8 @@ function deleteText(deleting, user) {
   return `Delete ${these}? ${stay} ${after}`;
 }
 var MODAL = { maxWidth: "48rem" };
-var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
-var ACTIONS = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var TITLE3 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var ACTIONS2 = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
 var SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" };
 var ICON_LINK = { display: "inline-flex", padding: "0.25rem" };
 var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
@@ -456,10 +695,10 @@ function sameRecord(a, b) {
 }
 
 // srcts/records/records.tsx
-import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 function openRecords(source, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx3(
+    (close) => /* @__PURE__ */ jsx4(
       Records,
       {
         source,
@@ -514,7 +753,7 @@ function Records({ source, onClose }) {
     },
     [source]
   );
-  useEffect2(() => {
+  useEffect3(() => {
     for (const record of records ?? []) {
       const id = recordId(record);
       if (expanded.has(id) && !asked.current.has(id)) ask(record);
@@ -575,10 +814,10 @@ function Records({ source, onClose }) {
     }
   }
   const deletable = chosen.filter(owned);
-  return /* @__PURE__ */ jsxs3(StorageDialog, { title: "All workflows", onClose, children: [
-    /* @__PURE__ */ jsxs3("div", { style: BAR, children: [
-      /* @__PURE__ */ jsx3(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
-      saves ? /* @__PURE__ */ jsx3(
+  return /* @__PURE__ */ jsxs4(StorageDialog, { title: "All workflows", onClose, children: [
+    /* @__PURE__ */ jsxs4("div", { style: BAR, children: [
+      /* @__PURE__ */ jsx4(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
+      saves ? /* @__PURE__ */ jsx4(
         FileTrigger,
         {
           allowsMultiple: true,
@@ -586,18 +825,18 @@ function Records({ source, onClose }) {
           onSelect: (files) => {
             if (files !== null && files.length > 0) void upload(Array.from(files));
           },
-          children: /* @__PURE__ */ jsxs3(Button3, { variant: "secondary", isDisabled: uploading, children: [
-            /* @__PURE__ */ jsx3(Icon2, { icon: Upload, size: 14 }),
+          children: /* @__PURE__ */ jsxs4(Button4, { variant: "secondary", isDisabled: uploading, children: [
+            /* @__PURE__ */ jsx4(Icon2, { icon: Upload, size: 14 }),
             " Upload"
           ] })
         }
       ) : null
     ] }),
-    chosen.length === 0 ? null : /* @__PURE__ */ jsxs3("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
-      /* @__PURE__ */ jsx3("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
-      /* @__PURE__ */ jsx3(Button3, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
-      saves && deletable.length > 0 ? /* @__PURE__ */ jsx3(
-        Button3,
+    chosen.length === 0 ? null : /* @__PURE__ */ jsxs4("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
+      /* @__PURE__ */ jsx4("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
+      /* @__PURE__ */ jsx4(Button4, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
+      saves && deletable.length > 0 ? /* @__PURE__ */ jsx4(
+        Button4,
         {
           variant: "destructive",
           onPress: () => {
@@ -607,29 +846,29 @@ function Records({ source, onClose }) {
         }
       ) : null
     ] }),
-    /* @__PURE__ */ jsx3("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
-      /* @__PURE__ */ jsxs3(TableHeader, { style: TABLE_HEADER, children: [
-        /* @__PURE__ */ jsx3(Column, { isRowHeader: true, children: "Workflow" }),
-        /* @__PURE__ */ jsx3(Column, { children: "Saved" }),
-        /* @__PURE__ */ jsx3(Column, { "aria-label": "Actions" })
+    /* @__PURE__ */ jsx4("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs4(Table2, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
+      /* @__PURE__ */ jsxs4(TableHeader2, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx4(Column2, { isRowHeader: true, children: "Workflow" }),
+        /* @__PURE__ */ jsx4(Column2, { children: "Saved" }),
+        /* @__PURE__ */ jsx4(Column2, { "aria-label": "Actions" })
       ] }),
-      /* @__PURE__ */ jsxs3(TableBody, { renderEmptyState: () => empty(state, query), children: [
+      /* @__PURE__ */ jsxs4(TableBody2, { renderEmptyState: () => empty(state, query), children: [
         lines.map((line) => {
           if (line.kind === "note") {
-            return /* @__PURE__ */ jsxs3(Row, { id: line.id, unselectable: true, children: [
-              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: line.text }) }),
-              /* @__PURE__ */ jsx3(Cell, {}),
-              /* @__PURE__ */ jsx3(Cell, {})
+            return /* @__PURE__ */ jsxs4(Row2, { id: line.id, unselectable: true, children: [
+              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4("span", { style: NESTED, children: line.text }) }),
+              /* @__PURE__ */ jsx4(Cell2, {}),
+              /* @__PURE__ */ jsx4(Cell2, {})
             ] }, line.id);
           }
           if (line.kind === "record") {
             const { record: record2 } = line;
             const label2 = recordLabel(record2, user);
             const shows = expanded.has(line.id);
-            return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label2, children: [
-              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsxs3("span", { style: NAME, children: [
-                state.versioning ? /* @__PURE__ */ jsx3(
-                  Button3,
+            return /* @__PURE__ */ jsxs4(Row2, { id: line.id, textValue: label2, children: [
+              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsxs4("span", { style: NAME, children: [
+                state.versioning ? /* @__PURE__ */ jsx4(
+                  Button4,
                   {
                     variant: "quiet",
                     "aria-label": `${shows ? "Hide" : "Show"} the versions of ${label2}`,
@@ -638,13 +877,13 @@ function Records({ source, onClose }) {
                     onPress: () => {
                       toggle(record2);
                     },
-                    children: /* @__PURE__ */ jsx3(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
+                    children: /* @__PURE__ */ jsx4(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
                   }
                 ) : null,
                 label2
               ] }) }),
-              /* @__PURE__ */ jsx3(Cell, { children: ago(record2.saved, state.now) }),
-              /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(
+              /* @__PURE__ */ jsx4(Cell2, { children: ago(record2.saved, state.now) }),
+              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
                 Actions,
                 {
                   what: label2,
@@ -664,10 +903,10 @@ function Records({ source, onClose }) {
           const { record, version, latest } = line;
           const current = sameRecord(open, record) && open?.version === version.version;
           const label = `Version ${version.version}`;
-          return /* @__PURE__ */ jsxs3(Row, { id: line.id, textValue: label, unselectable: true, children: [
-            /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
-            /* @__PURE__ */ jsx3(Cell, { children: ago(version.saved, state.now) }),
-            /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(
+          return /* @__PURE__ */ jsxs4(Row2, { id: line.id, textValue: label, unselectable: true, children: [
+            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
+            /* @__PURE__ */ jsx4(Cell2, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
               Actions,
               {
                 what: `version ${version.version} of ${recordLabel(record, user)}`,
@@ -684,10 +923,10 @@ function Records({ source, onClose }) {
             ) })
           ] }, line.id);
         }),
-        pages.more === void 0 ? null : /* @__PURE__ */ jsx3(TableLoadMoreItem, { onLoadMore: pages.more, scrollOffset: 0 })
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx4(TableLoadMoreItem, { onLoadMore: pages.more, scrollOffset: 0 })
       ] })
     ] }) }),
-    /* @__PURE__ */ jsx3(
+    /* @__PURE__ */ jsx4(
       ConfirmDelete,
       {
         deleting,
@@ -716,13 +955,13 @@ var NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
 var NESTED = { paddingLeft: "1.75rem" };
 
 // srcts/records/versions.tsx
-import { useEffect as useEffect3, useState as useState4, useSyncExternalStore as useSyncExternalStore2 } from "react";
+import { useEffect as useEffect4, useState as useState4, useSyncExternalStore as useSyncExternalStore2 } from "react";
 import { TableLoadMoreItem as TableLoadMoreItem2 } from "react-aria-components";
-import { Cell as Cell2, Column as Column2, Row as Row2, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2 } from "@blockr/ui";
-import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+import { Cell as Cell3, Column as Column3, Row as Row3, Table as Table3, TableBody as TableBody3, TableHeader as TableHeader3 } from "@blockr/ui";
+import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 function openVersions(source, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx4(
+    (close) => /* @__PURE__ */ jsx5(
       Versions,
       {
         source,
@@ -742,7 +981,7 @@ function Versions({ source, onClose }) {
   const { open, user } = state;
   const versions = state.versions ?? [];
   const pages = usePages(versions.length);
-  useEffect3(() => {
+  useEffect4(() => {
     if (open === void 0) onClose();
   }, [open, onClose]);
   if (open === void 0) return null;
@@ -752,22 +991,22 @@ function Versions({ source, onClose }) {
     onClose();
     source.load(open, version);
   };
-  return /* @__PURE__ */ jsxs4(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
-    /* @__PURE__ */ jsx4("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs4(Table2, { "aria-label": "Versions", children: [
-      /* @__PURE__ */ jsxs4(TableHeader2, { style: TABLE_HEADER, children: [
-        /* @__PURE__ */ jsx4(Column2, { isRowHeader: true, children: "Version" }),
-        /* @__PURE__ */ jsx4(Column2, { children: "Saved" }),
-        /* @__PURE__ */ jsx4(Column2, { "aria-label": "Actions" })
+  return /* @__PURE__ */ jsxs5(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
+    /* @__PURE__ */ jsx5("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs5(Table3, { "aria-label": "Versions", children: [
+      /* @__PURE__ */ jsxs5(TableHeader3, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx5(Column3, { isRowHeader: true, children: "Version" }),
+        /* @__PURE__ */ jsx5(Column3, { children: "Saved" }),
+        /* @__PURE__ */ jsx5(Column3, { "aria-label": "Actions" })
       ] }),
-      /* @__PURE__ */ jsxs4(TableBody2, { renderEmptyState: () => state.listingVersions ? "Listing the versions\u2026" : "The versions did not load.", children: [
+      /* @__PURE__ */ jsxs5(TableBody3, { renderEmptyState: () => state.listingVersions ? "Listing the versions\u2026" : "The versions did not load.", children: [
         versions.slice(0, pages.shown).map((version, i) => {
           const current = version.version === open.version;
           const latest = i === 0;
           const text = `Version ${version.version}`;
-          return /* @__PURE__ */ jsxs4(Row2, { id: version.version, textValue: text, children: [
-            /* @__PURE__ */ jsx4(Cell2, { children: current ? `${text} (Current)` : text }),
-            /* @__PURE__ */ jsx4(Cell2, { children: ago(version.saved, state.now) }),
-            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
+          return /* @__PURE__ */ jsxs5(Row3, { id: version.version, textValue: text, children: [
+            /* @__PURE__ */ jsx5(Cell3, { children: current ? `${text} (Current)` : text }),
+            /* @__PURE__ */ jsx5(Cell3, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx5(Cell3, { children: /* @__PURE__ */ jsx5(
               Actions,
               {
                 what: `version ${version.version} of ${label}`,
@@ -784,10 +1023,10 @@ function Versions({ source, onClose }) {
             ) })
           ] }, version.version);
         }),
-        pages.more === void 0 ? null : /* @__PURE__ */ jsx4(TableLoadMoreItem2, { onLoadMore: pages.more, scrollOffset: 0 })
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx5(TableLoadMoreItem2, { onLoadMore: pages.more, scrollOffset: 0 })
       ] })
     ] }) }),
-    /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsx5(
       ConfirmDelete,
       {
         deleting,
@@ -804,15 +1043,15 @@ function Versions({ source, onClose }) {
 }
 
 // srcts/sharing/sharing.tsx
-import { useCallback as useCallback3, useEffect as useEffect4, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
+import { useCallback as useCallback3, useEffect as useEffect5, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
-import { Button as Button4, ComboBox, ComboBoxItem, Dialog as Dialog3, GridList, GridListItem, Heading as Heading3, Icon as Icon3, Modal as Modal3, Radio, RadioGroup, Text as Text2 } from "@blockr/ui";
+import { Button as Button5, ComboBox, ComboBoxItem, Dialog as Dialog4, GridList, GridListItem, Heading as Heading4, Icon as Icon3, Modal as Modal4, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
 import { errorMessage as errorMessage2 } from "@blockr/core/util";
 import { User, Users } from "./vendor-19dac78f.js";
-import { Fragment, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { Fragment, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function openSharing(sharing, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx5(
+    (close) => /* @__PURE__ */ jsx6(
       SharingSettings,
       {
         sharing,
@@ -837,7 +1076,7 @@ function choiceOf(held, restricting) {
   return held.shares.length > 0 || restricting ? "restricted" : "private";
 }
 function kindIcon(group) {
-  return /* @__PURE__ */ jsx5("span", { style: KIND, children: group ? /* @__PURE__ */ jsx5(Icon3, { icon: Users, label: "Group" }) : /* @__PURE__ */ jsx5(Icon3, { icon: User }) });
+  return /* @__PURE__ */ jsx6("span", { style: KIND, children: group ? /* @__PURE__ */ jsx6(Icon3, { icon: Users, label: "Group" }) : /* @__PURE__ */ jsx6(Icon3, { icon: User }) });
 }
 function usernameOf({ name, username }) {
   return username === name ? void 0 : username;
@@ -866,7 +1105,7 @@ function SharingSettings({ sharing, onClose }) {
   }, [search.found, listed]);
   const choices = capabilities.sharing ? CHOICES : CHOICES.filter(({ choice }) => choice !== (shares.length > 0 ? "private" : "restricted"));
   function pick(value) {
-    const choice = CHOICES.find((each) => each.choice === value)?.choice;
+    const choice = CHOICES.find((each2) => each2.choice === value)?.choice;
     if (held === void 0 || choice === void 0 || choice === shown) return;
     setRestricting(choice === "restricted");
     const access = choice === "private" || choice === "restricted" ? "acl" : choice;
@@ -890,33 +1129,33 @@ function SharingSettings({ sharing, onClose }) {
     if (item === void 0) return;
     change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
   }
-  return /* @__PURE__ */ jsx5(
-    Modal3,
+  return /* @__PURE__ */ jsx6(
+    Modal4,
     {
       isOpen: true,
       isDismissable: true,
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
-      children: /* @__PURE__ */ jsx5(Dialog3, { children: /* @__PURE__ */ jsxs5("div", { style: BODY, children: [
-        /* @__PURE__ */ jsxs5(Heading3, { slot: "title", style: TITLE3, children: [
+      children: /* @__PURE__ */ jsx6(Dialog4, { children: /* @__PURE__ */ jsxs6("div", { style: BODY, children: [
+        /* @__PURE__ */ jsxs6(Heading4, { slot: "title", style: TITLE4, children: [
           "Share ",
           key
         ] }),
-        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx5(Text2, { elementType: "p", children: "Loading\u2026" }) : null,
-        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx5(RadioGroup, { label: "Who can open it", value: shown, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx5(Radio, { value: choice, description, children: label }, choice)) }) : null,
-        showsShares ? /* @__PURE__ */ jsxs5("div", { style: SECTION, children: [
-          /* @__PURE__ */ jsxs5("div", { style: HEAD, children: [
-            /* @__PURE__ */ jsx5("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
-            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs5(Fragment, { children: [
-              /* @__PURE__ */ jsxs5("span", { "aria-hidden": true, style: COLUMNS, children: [
-                /* @__PURE__ */ jsx5("span", { style: COLUMN, children: "Can view" }),
-                /* @__PURE__ */ jsx5("span", { style: COLUMN, children: "Can edit" })
+        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx6(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
+        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx6(RadioGroup, { label: "Who can open it", value: shown, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx6(Radio, { value: choice, description, children: label }, choice)) }) : null,
+        showsShares ? /* @__PURE__ */ jsxs6("div", { style: SECTION, children: [
+          /* @__PURE__ */ jsxs6("div", { style: HEAD, children: [
+            /* @__PURE__ */ jsx6("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
+            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs6(Fragment, { children: [
+              /* @__PURE__ */ jsxs6("span", { "aria-hidden": true, style: COLUMNS, children: [
+                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can view" }),
+                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can edit" })
               ] }),
-              /* @__PURE__ */ jsx5("span", { style: REMOVE })
+              /* @__PURE__ */ jsx6("span", { style: REMOVE })
             ] })
           ] }),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             GridList,
             {
               "aria-labelledby": sharesTitle,
@@ -925,13 +1164,13 @@ function SharingSettings({ sharing, onClose }) {
               renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
               children: listed.map((share) => {
                 const username = usernameOf(share);
-                return /* @__PURE__ */ jsxs5(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
-                  /* @__PURE__ */ jsxs5("span", { style: WHO, children: [
+                return /* @__PURE__ */ jsxs6(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
+                  /* @__PURE__ */ jsxs6("span", { style: WHO, children: [
                     kindIcon(share.group),
-                    /* @__PURE__ */ jsx5("span", { style: NAME2, children: share.name }),
-                    username === void 0 ? null : /* @__PURE__ */ jsx5("span", { style: USERNAME, children: username })
+                    /* @__PURE__ */ jsx6("span", { style: NAME2, children: share.name }),
+                    username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: USERNAME, children: username })
                   ] }),
-                  opensToEveryone ? null : /* @__PURE__ */ jsxs5(
+                  opensToEveryone ? null : /* @__PURE__ */ jsxs6(
                     AriaRadioGroup,
                     {
                       "aria-label": `What ${share.name} can do`,
@@ -943,13 +1182,13 @@ function SharingSettings({ sharing, onClose }) {
                         change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
                       },
                       children: [
-                        /* @__PURE__ */ jsx5(Radio, { value: "view", "aria-label": "Can view" }),
-                        /* @__PURE__ */ jsx5(Radio, { value: "edit", "aria-label": "Can edit" })
+                        /* @__PURE__ */ jsx6(Radio, { value: "view", "aria-label": "Can view" }),
+                        /* @__PURE__ */ jsx6(Radio, { value: "edit", "aria-label": "Can edit" })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ jsx5(
-                    Button4,
+                  /* @__PURE__ */ jsx6(
+                    Button5,
                     {
                       variant: "secondary",
                       "aria-label": `Remove ${share.name}`,
@@ -967,7 +1206,7 @@ function SharingSettings({ sharing, onClose }) {
             }
           )
         ] }) : null,
-        showsSearch ? /* @__PURE__ */ jsx5(
+        showsSearch ? /* @__PURE__ */ jsx6(
           ComboBox,
           {
             label: searchLabel(capabilities, opensToEveryone),
@@ -985,22 +1224,22 @@ function SharingSettings({ sharing, onClose }) {
             renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
             children: (row) => {
               const username = usernameOf(row);
-              return /* @__PURE__ */ jsxs5(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
-                /* @__PURE__ */ jsxs5(Text2, { slot: "label", style: LABEL, children: [
+              return /* @__PURE__ */ jsxs6(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
+                /* @__PURE__ */ jsxs6(Text3, { slot: "label", style: LABEL, children: [
                   kindIcon(row.group),
                   row.name
                 ] }),
-                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs5(Text2, { slot: "description", style: DETAILS, children: [
-                  username === void 0 ? null : /* @__PURE__ */ jsx5("span", { style: CUT, children: username }),
+                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs6(Text3, { slot: "description", style: DETAILS, children: [
+                  username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: CUT, children: username }),
                   " ",
-                  row.listed ? /* @__PURE__ */ jsx5("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
+                  row.listed ? /* @__PURE__ */ jsx6("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
                 ] })
               ] });
             }
           }
         ) : null,
-        failure3 === void 0 ? null : /* @__PURE__ */ jsx5(Text2, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
-        /* @__PURE__ */ jsx5("div", { style: BUTTONS2, children: /* @__PURE__ */ jsx5(Button4, { variant: "secondary", onPress: onClose, children: "Close" }) })
+        failure3 === void 0 ? null : /* @__PURE__ */ jsx6(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
+        /* @__PURE__ */ jsx6("div", { style: BUTTONS3, children: /* @__PURE__ */ jsx6(Button5, { variant: "secondary", onPress: onClose, children: "Close" }) })
       ] }) })
     }
   );
@@ -1046,7 +1285,7 @@ function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose 
     },
     [key, onFailureAfterClose]
   );
-  useEffect4(() => {
+  useEffect5(() => {
     live.current = true;
     if (reads) show(settle());
     return () => {
@@ -1082,7 +1321,7 @@ function useSearch({ key, capabilities, client, log }) {
   const searches = useRef3(0);
   const timer = useRef3(void 0);
   const { user_discovery: users, group_discovery: groups } = capabilities;
-  useEffect4(
+  useEffect5(
     () => () => {
       searches.current += 1;
       clearTimeout(timer.current);
@@ -1130,7 +1369,7 @@ function useSearch({ key, capabilities, client, log }) {
   );
   const take = useCallback3(
     (id) => {
-      const item = found.find((each) => each.principal === id);
+      const item = found.find((each2) => each2.principal === id);
       if (item === void 0) return void 0;
       searches.current += 1;
       clearTimeout(timer.current);
@@ -1152,12 +1391,12 @@ function nothingFound({ user_discovery: users, group_discovery: groups }) {
   if (users && groups) return "No users or groups found.";
   return users ? "No users found." : "No groups found.";
 }
-var TITLE3 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var TITLE4 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
-var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
+var BUTTONS3 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 var GAP = "0.5rem";
 var HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
 var ROW = { gap: GAP, paddingRight: GAP };
@@ -1209,8 +1448,15 @@ function only(value) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
+  const drafts = draftsOf(view, actions);
   const avatar = avatarOf(view);
-  return [workflows(view, actions), saveStatus(view), saveMenu(view, actions), ...avatar === void 0 ? [] : [avatar]];
+  return [
+    workflows(view, actions),
+    ...drafts === void 0 ? [] : [drafts],
+    saveStatus(view),
+    saveMenu(view, actions),
+    ...avatar === void 0 ? [] : [avatar]
+  ];
 }
 function workflows(view, actions) {
   const label = view.open === void 0 ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
@@ -1238,9 +1484,16 @@ function workflows(view, actions) {
     ]
   };
 }
+function draftsOf(view, actions) {
+  if (view.drafts === 0) return void 0;
+  const label = view.drafts === 1 ? "1 draft" : `${String(view.drafts)} drafts`;
+  return { kind: "button", id: "drafts", label, tooltip: "Unsaved work from an earlier session", run: actions.drafts };
+}
 function saveStatus(view) {
-  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
+  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
+  if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
+  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
   if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
 }
@@ -1298,6 +1551,312 @@ function tooltip(text) {
   return text === void 0 ? {} : { tooltip: text };
 }
 
+// srcts/plugin/drafting.ts
+import { asLogical, asNumber, errorMessage as errorMessage3 } from "@blockr/core/util";
+var SECONDS = 5;
+var TTL = 7;
+var DAY = 864e5;
+var WAIT = 2e3;
+var NO_STORAGE = "The browser does not let this page store drafts.";
+function drafting(options) {
+  const { page, now, record, emit, notify } = options;
+  let store;
+  let settings;
+  let known;
+  let expired = false;
+  let current;
+  let status;
+  let waiting = [];
+  let reads = 0;
+  let warned;
+  const factory = () => page().indexedDB;
+  const drafts = () => store ??= draftStore(factory());
+  const locks = () => page().navigator?.locks;
+  const app = () => new URL(page().location.href).pathname;
+  const active = () => current !== void 0 && known !== void 0 && known.seconds !== false;
+  function settingsOf(core) {
+    settings ??= readSettings(core).then((read) => {
+      known = read;
+      return read;
+    });
+    return settings;
+  }
+  function start(core, signal, restored) {
+    current = void 0;
+    warned = void 0;
+    if (status?.kind === "drafted") status = void 0;
+    if (core.lock.load || known?.seconds === false) return;
+    const tracker = {
+      core,
+      id: mintDraftId(),
+      kept: void 0,
+      clean: false,
+      moving: false,
+      timer: void 0,
+      timing: false,
+      checked: void 0,
+      written: void 0,
+      queue: Promise.resolve()
+    };
+    current = tracker;
+    const release = holdLock(locks(), tracker.id, (error) => {
+      logDraftFailure(core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
+    });
+    const doc = page().document;
+    const visibilityChanged = () => {
+      void check(tracker);
+      if (doc.visibilityState === "visible") void refresh();
+    };
+    doc.addEventListener("visibilitychange", visibilityChanged);
+    let unsubscribe = () => void 0;
+    queueMicrotask(() => {
+      if (current !== tracker) return;
+      if (!restored) {
+        tracker.kept = { board: core.store.board(), text: core.store.save() };
+        tracker.clean = true;
+      }
+      unsubscribe = core.store.subscribe((change) => {
+        changed(tracker, change);
+      });
+    });
+    const stop = () => {
+      if (current === tracker) current = void 0;
+      clearTimeout(tracker.timer);
+      tracker.timer = void 0;
+      unsubscribe();
+      doc.removeEventListener("visibilitychange", visibilityChanged);
+      release();
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    settingsOf(core).then(
+      async (read) => {
+        if (current !== tracker) return;
+        if (read.seconds === false) {
+          stop();
+          return;
+        }
+        if (!expired) {
+          expired = true;
+          await expire(tracker, read);
+        }
+        await refresh();
+      },
+      (error) => {
+        if (current !== tracker) return;
+        stop();
+        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage3(error) });
+      }
+    );
+  }
+  function changed(tracker, change) {
+    if (!("delta" in change)) return;
+    if (tracker.clean && change.delta.undo === false) {
+      if (tracker.moving || tracker.timer !== void 0 || tracker.timing) return;
+      tracker.moving = true;
+      queueMicrotask(() => {
+        move(tracker);
+      });
+      return;
+    }
+    tracker.clean = false;
+    tracker.moving = false;
+    schedule(tracker);
+  }
+  function move(tracker) {
+    if (!tracker.moving) return;
+    tracker.moving = false;
+    if (!tracker.clean || current !== tracker) return;
+    tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
+    schedule(tracker);
+  }
+  function schedule(tracker) {
+    if (tracker.timer !== void 0 || tracker.timing) return;
+    tracker.timing = true;
+    settingsOf(tracker.core).then(
+      (read) => {
+        tracker.timing = false;
+        if (read.seconds === false || current !== tracker || tracker.timer !== void 0) return;
+        tracker.timer = setTimeout(() => {
+          tracker.timer = void 0;
+          void check(tracker);
+        }, read.seconds * 1e3);
+      },
+      () => {
+        tracker.timing = false;
+      }
+    );
+  }
+  function check(tracker = current) {
+    if (tracker === void 0) return Promise.resolve(false);
+    const run = tracker.queue.then(() => checkNow(tracker));
+    tracker.queue = run.catch(() => void 0);
+    return run;
+  }
+  async function checkNow(tracker) {
+    clearTimeout(tracker.timer);
+    tracker.timer = void 0;
+    let read;
+    try {
+      read = await settingsOf(tracker.core);
+    } catch {
+      return false;
+    }
+    if (read.seconds === false || current !== tracker) return false;
+    const { store: boards } = tracker.core;
+    const board = boards.board();
+    if (board === tracker.kept?.board) {
+      tracker.clean = true;
+      return clear(tracker);
+    }
+    const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
+    tracker.checked = { board, text };
+    if (tracker.clean || text === tracker.kept?.text) {
+      tracker.kept = { board, text };
+      tracker.clean = true;
+      return clear(tracker);
+    }
+    if (Object.keys(board.blocks).length === 0) return clear(tracker);
+    if (text === tracker.written && await holds(tracker)) return true;
+    return write(tracker, board, text);
+  }
+  async function holds(tracker) {
+    try {
+      return await drafts().has(tracker.id);
+    } catch {
+      return false;
+    }
+  }
+  async function write(tracker, board, text) {
+    const draft = { id: tracker.id, app: app(), record: record(), name: board.name, board: text, written: now().toISOString() };
+    let failed;
+    try {
+      await drafts().put(draft);
+      tracker.written = text;
+    } catch (error) {
+      failed = unwritten(error);
+      logDraftFailure(tracker.core, "The plugin did not write the board's draft.", error, tracker.id);
+    }
+    if (current === tracker) {
+      status = failed === void 0 ? { kind: "drafted" } : { kind: "failed", why: failed };
+      emit();
+    }
+    return failed === void 0;
+  }
+  function unwritten(error) {
+    if (factory() === void 0) return NO_STORAGE;
+    if (error instanceof DOMException && error.name === "QuotaExceededError") return "The browser's storage for this site is full.";
+    return "The browser did not write the board's draft.";
+  }
+  async function clear(tracker) {
+    if (current === tracker && status !== void 0) {
+      status = void 0;
+      emit();
+    }
+    if (tracker.written === void 0) return false;
+    try {
+      await drafts().remove(tracker.id);
+      tracker.written = void 0;
+    } catch (error) {
+      logDraftFailure(tracker.core, "The plugin did not delete the board's draft.", error, tracker.id);
+    }
+    return false;
+  }
+  async function beforeOpening() {
+    const tracker = current;
+    if (tracker === void 0) return;
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        resolve("late");
+      }, WAIT);
+    });
+    const outcome = await Promise.race([check(tracker), late]);
+    clearTimeout(timer);
+    if (outcome !== "late") return;
+    const seconds = String(WAIT / 1e3);
+    tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${seconds} seconds, so the plugin opens the next board without it.`);
+    if (current === tracker) {
+      status = { kind: "failed", why: `The browser did not write the draft of the previous board within ${seconds} seconds.` };
+      emit();
+    }
+  }
+  function saved(board, text) {
+    const tracker = current;
+    if (tracker === void 0) return;
+    tracker.kept = { board, text };
+    tracker.clean = tracker.core.store.board() === board;
+    void check(tracker);
+  }
+  async function refresh(options2 = {}) {
+    const tracker = current;
+    if (tracker === void 0 || !active()) return false;
+    const call = ++reads;
+    let found;
+    try {
+      const [listed, locked] = await Promise.all([drafts().list(app()), lockedDrafts(locks())]);
+      found = listed.filter((draft) => draft.id !== current?.id && locked?.has(draft.id) !== true);
+    } catch (error) {
+      logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
+      if (call === reads) {
+        const message = factory() === void 0 ? NO_STORAGE : "The browser did not read the drafts, so the drafts button may be out of date.";
+        if (options2.asked === true || warned !== message) notify({ severity: "warning", code: "drafts_read_failed", message });
+        warned = message;
+      }
+      return false;
+    }
+    if (call !== reads) return true;
+    waiting = found;
+    warned = void 0;
+    notify();
+    emit();
+    return true;
+  }
+  async function expire(tracker, read) {
+    const before = new Date(now().getTime() - read.ttl * DAY).toISOString();
+    try {
+      const locked = await lockedDrafts(locks());
+      await drafts().expire(app(), before, (id) => id === current?.id || locked?.has(id) === true);
+    } catch (error) {
+      logDraftFailure(tracker.core, "The plugin did not delete the drafts that expired.", error);
+    }
+  }
+  return {
+    start,
+    check: () => check(),
+    beforeOpening,
+    saved,
+    status: () => active() ? status : void 0,
+    waiting: () => active() ? waiting : [],
+    refresh,
+    read: (id) => drafts().get(id),
+    async discard(id) {
+      await drafts().remove(id);
+      await refresh();
+    }
+  };
+}
+function logDraftFailure(core, what, error, id) {
+  core.log("blockr.storage").error(new Error(what, { cause: error }), id === void 0 ? {} : { "blockr.draft.id": id });
+}
+async function readSettings(core) {
+  const [drafts, ttl] = await Promise.all([core.blockrOption("storage_drafts"), core.blockrOption("storage_draft_ttl")]);
+  return { seconds: draftSeconds(drafts), ttl: draftTtl(ttl) };
+}
+function draftSeconds(sent) {
+  if (sent === void 0) return SECONDS;
+  const value = typeof sent === "string" ? asLogical(sent) ?? asNumber(sent) : sent;
+  if (value === true) return SECONDS;
+  if (value === false) return false;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  throw new RangeError(`The blockr option storage_drafts is ${JSON.stringify(sent)}, but it takes TRUE, FALSE or a number of seconds of 0 or more.`);
+}
+function draftTtl(sent) {
+  if (sent === void 0) return TTL;
+  const value = typeof sent === "string" ? asNumber(sent) : sent;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  throw new RangeError(`The blockr option storage_draft_ttl is ${JSON.stringify(sent)}, but it takes a number of days above 0.`);
+}
+
 // srcts/plugin/url.ts
 var RECORD_PARAMS = [
   ["id", "key"],
@@ -1335,6 +1894,7 @@ var NO_CHANGES = { severity: "message", code: "no_changes", message: "No changes
 function recordStorage(options = {}) {
   const makeClient = options.client ?? createStorageClient;
   const choose = options.chooseKey ?? ((choice, signal2) => chooseKey(choice, signal2));
+  const show = options.showDrafts ?? ((choice, signal2) => showDrafts(choice, signal2));
   const openSettings = options.openSharing ?? ((sharing, signal2) => openSharing(sharing, signal2));
   const page = () => options.window ?? window;
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -1343,6 +1903,7 @@ function recordStorage(options = {}) {
   let signal;
   let boards = 0;
   let opening = false;
+  let restoring = false;
   let asked;
   let askedFor = 0;
   let backend;
@@ -1364,6 +1925,7 @@ function recordStorage(options = {}) {
   let last;
   let busy;
   let choosing = false;
+  let draftsDialogOpen = false;
   let browsing = false;
   let shown;
   const listeners = /* @__PURE__ */ new Set();
@@ -1384,6 +1946,15 @@ function recordStorage(options = {}) {
       }
     };
   }
+  const drafts = drafting({
+    page,
+    now,
+    record: () => open ?? null,
+    emit,
+    notify: (why) => {
+      notice("drafts", ...why === void 0 ? [] : [why]);
+    }
+  });
   function notice(what, ...raised) {
     withdraw(what);
     for (const one of raised) raise(what, one);
@@ -1404,8 +1975,8 @@ function recordStorage(options = {}) {
     starting = true;
     asked = at.request(id, "backend").then(connect, (error) => {
       asked = void 0;
-      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage3(error)}`);
-      unreached(errorMessage3(error));
+      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage4(error)}`);
+      unreached(errorMessage4(error));
     });
     emit();
   }
@@ -1416,7 +1987,7 @@ function recordStorage(options = {}) {
       backend = named;
     } catch (error) {
       core?.log("blockr.storage").error(asError(error));
-      unreached(errorMessage3(error));
+      unreached(errorMessage4(error));
       return;
     }
     emit();
@@ -1470,7 +2041,7 @@ function recordStorage(options = {}) {
         if (call !== listings) return;
         listing = false;
         records = void 0;
-        failed = errorMessage3(error);
+        failed = errorMessage4(error);
         notice("list", failure2(error));
         emit();
       }
@@ -1498,7 +2069,7 @@ function recordStorage(options = {}) {
       }
     );
   }
-  function hold(record, board, text, chosen = false) {
+  function hold(record, kept, chosen = false) {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = void 0;
       versionings += 1;
@@ -1506,7 +2077,7 @@ function recordStorage(options = {}) {
     }
     open = record;
     picked = chosen;
-    last = { board, text };
+    last = kept;
     follow();
   }
   function drop() {
@@ -1570,7 +2141,10 @@ function recordStorage(options = {}) {
     emit();
     try {
       const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
-      if (started === boards) hold({ ...record, version: reply.version, saved: reply.saved }, board, text);
+      if (started === boards) {
+        hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
+        drafts.saved(board, text);
+      }
       notice("save", saved(record));
     } catch (error) {
       if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
@@ -1635,10 +2209,13 @@ function recordStorage(options = {}) {
     try {
       const reply = await made.createRecord({ key, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
-      if (started === boards) hold(record, board, text);
+      if (started === boards) {
+        hold(record, { board, text });
+        drafts.saved(board, text);
+      }
       notice("save", saved(record));
     } catch (error) {
-      return errorMessage3(error);
+      return errorMessage4(error);
     } finally {
       busy = void 0;
       emit();
@@ -1659,12 +2236,12 @@ function recordStorage(options = {}) {
       try {
         reply = await made.readVersion({ owner, key, ...version === void 0 ? {} : { version } });
       } catch (error) {
-        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage3(error) });
+        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage4(error) });
         return;
       }
       if (!await openBoard(at, reply.board)) return;
       const opened = current();
-      hold({ owner, key, version: reply.version, saved: reply.saved }, opened.store.board(), opened.store.save(), version !== void 0);
+      hold({ owner, key, version: reply.version, saved: reply.saved }, { board: opened.store.board(), text: opened.store.save() }, version !== void 0);
       listVersions();
     } finally {
       busy = void 0;
@@ -1684,8 +2261,10 @@ function recordStorage(options = {}) {
       emit();
     }
   }
-  async function openBoard(at, text) {
+  async function openBoard(at, text, restored = false) {
+    await drafts.beforeOpening();
     opening = true;
+    restoring = restored;
     try {
       await at.store.open(text);
       return true;
@@ -1693,6 +2272,89 @@ function recordStorage(options = {}) {
       return false;
     } finally {
       opening = false;
+      restoring = false;
+    }
+  }
+  async function openDraftsDialog() {
+    if (signal === void 0 || draftsDialogOpen) return;
+    const closes = signal;
+    draftsDialogOpen = true;
+    try {
+      if (!await drafts.refresh({ asked: true }) || drafts.waiting().length === 0 || closes.aborted) return;
+      await show(
+        {
+          rows: () => drafts.waiting().map((draft) => ({
+            id: draft.id,
+            label: draftLabel(draft),
+            ago: ago(draft.written, now())
+          })),
+          busy: () => busy !== void 0 || choosing,
+          subscribe: listen,
+          restore: (id) => {
+            void restore(id);
+          },
+          discard: (id) => {
+            void discard(id);
+          }
+        },
+        closes
+      );
+    } finally {
+      draftsDialogOpen = false;
+    }
+  }
+  function draftLabel(draft) {
+    return draft.record === null ? draft.name : labelOf(draft.record);
+  }
+  function theDraft(id) {
+    const draft = drafts.waiting().find((each2) => each2.id === id);
+    return draft === void 0 ? "the draft" : `the draft ${draftLabel(draft)}`;
+  }
+  async function restore(id) {
+    const at = core;
+    if (at === void 0 || busy !== void 0 || choosing) return;
+    busy = "opening";
+    emit();
+    try {
+      notice("open");
+      let draft;
+      try {
+        draft = await drafts.read(id);
+      } catch (error) {
+        const message = `The browser did not read ${theDraft(id)}, so the board on the page stays as it was.`;
+        logDraftFailure(at, message, error, id);
+        notice("open", { severity: "error", code: "board_open_failed", message });
+        return;
+      }
+      if (draft === void 0) {
+        notice("open", { severity: "error", code: "board_open_failed", message: "The draft no longer exists, since another page restored or discarded it." });
+        void drafts.refresh();
+        return;
+      }
+      if (!await openBoard(at, draft.board, true)) return;
+      if (draft.record === null) {
+        drop();
+      } else {
+        hold(draft.record, void 0);
+        listVersions();
+      }
+      if (await drafts.check()) await discard(draft.id);
+    } finally {
+      busy = void 0;
+      emit();
+    }
+  }
+  async function discard(id) {
+    const at = core;
+    if (at === void 0) return;
+    const named = theDraft(id);
+    try {
+      await drafts.discard(id);
+      notice("discard");
+    } catch (error) {
+      const message = `The browser did not delete ${named}, which stays in the list.`;
+      logDraftFailure(at, message, error, id);
+      notice("discard", { severity: "error", code: "draft_discard_failed", message });
     }
   }
   function newTab() {
@@ -1883,9 +2545,9 @@ function recordStorage(options = {}) {
         await current().store.check(text);
       } catch (error) {
         if (!(error instanceof Error && error.name === "StoreError")) {
-          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage3(error)}`, { cause: error }));
+          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage4(error)}`, { cause: error }));
         }
-        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage3(error)}` }]);
+        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage4(error)}` }]);
         continue;
       }
       let stored;
@@ -1950,7 +2612,8 @@ function recordStorage(options = {}) {
       listVersions();
       return openVersions(dialogs, aborts, page().document);
     }),
-    share
+    share,
+    drafts: openDraftsDialog
   };
   return {
     storage: {
@@ -1968,6 +2631,8 @@ function recordStorage(options = {}) {
           saving: capabilities?.saving !== false,
           sharing: capabilities?.sharing === true,
           visibility: capabilities?.visibility === true,
+          drafts: drafts.waiting().length,
+          draft: drafts.status(),
           now: now()
         },
         actions
@@ -1988,19 +2653,20 @@ function recordStorage(options = {}) {
       boards += 1;
       if (boards === 1) {
         if (open !== void 0) {
-          hold(open, at.store.board(), at.store.save(), picked);
+          hold(open, { board: at.store.board(), text: at.store.save() }, picked);
           listVersions();
         }
       } else if (!opening) {
         drop();
       }
+      drafts.start(at, aborts, restoring);
       ask(at, id, boards);
       return void 0;
     }
   };
 }
 function failure2(error, said) {
-  const message = errorMessage3(error);
+  const message = errorMessage4(error);
   return {
     severity: "error",
     code: error instanceof StorageError ? error.code : "failed",
