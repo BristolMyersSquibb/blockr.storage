@@ -3,17 +3,18 @@
 The client of blockr.storage is the TypeScript in `srcts/`, which the
 package runs in the browser. It holds the package’s storage plugin,
 Record storage, and the client of the storage API, through which the
-plugin reaches every backend. The plugin’s controls and its key chooser
-call that client alone, so that they know no backend. R serves the
-storage API at an endpoint of the page’s Shiny session, which the
-plugin’s one request, `backend`, names ([What R
-serves](#what-r-serves)).
+plugin reaches every backend. The plugin’s controls, its key chooser,
+its dialog of records and its dialog of versions call that client alone,
+so that they know no backend. R serves the storage API at an endpoint of
+the page’s Shiny session, which the plugin’s one request, `backend`,
+names ([What R serves](#what-r-serves)).
 
 This guide maps the source, follows how an operation of the storage API
 reaches a backend, and follows the plugin as it starts, saves and opens
-boards ([Record storage](#record-storage)). For each module, it names
-the entry point, the data that the module holds, the modules that it
-calls and the tests that show how it behaves. The [TypeScript
+boards, and as the user works in its dialogs ([Record
+storage](#record-storage)). For each module, it names the entry point,
+the data that the module holds, the modules that it calls and the tests
+that show how it behaves. The [TypeScript
 reference](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/index.md)
 holds the signatures.
 
@@ -27,8 +28,13 @@ has every file outside a module import it through its `index.ts`, so the
 | Directory | What it holds |
 |----|----|
 | [`modules/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/modules) | The module of the plugin’s class, which the build bundles into `inst/js/record-storage.js`. |
-| [`plugin/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/plugin) | Record storage: its storage controls, saving, opening and New, and what outlives the opening of a board. |
+| [`plugin/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/plugin) | Record storage: its storage controls, saving, opening and New, what the dialogs do, and what outlives the opening of a board. |
 | [`chooser/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser) | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
+| [`records/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records) | The dialog of records, which “All workflows…” opens, and the dialog of versions, which “All versions…” opens. |
+| [`overlay/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay) | How the key chooser and the dialogs open at the end of the page’s body, and close. |
+| [`labels/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels) | The text that the controls and the dialogs show, such as how long ago a version was saved. |
+| [`zip/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip) | The zip file in which the dialog of records downloads several records. |
+| [`icons/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons) | The icons of Lucide that the plugin draws, which the build bundles into the package’s vendor file. |
 | [`client/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client) | The client of the storage API, with a method for each operation, which sends the operation to a service or to R. |
 | [`testing/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing) | What the tests of the plugin share: a backend in memory, and the plugin started on core’s `CoreApi` for tests. |
 | `api/` | The types of the storage API, which Hey API writes from its description, and which git ignores. |
@@ -72,13 +78,17 @@ The build, `npm run build`, runs
 | File | What the build writes it from | Who reads it |
 |----|----|----|
 | `inst/js/<name>.js` | Each module in `srcts/modules/`, unminified, through blockr.core’s build preset, `@blockr/core/build`, which extends blockr.ui’s, as `inst/js/record-storage.js` from `srcts/modules/record-storage/index.ts` | The page |
-| `inst/js/preload.json` | What each module imports up front | Core’s R code, which names those files in the head of the page |
+| `inst/js/vendor-<hash>.js` | The packages that `package.json` lists in `dependencies`, fflate alone, and the icons that `srcts/icons/index.ts` lists, minified, with a hash of the file’s content in its name | The modules, which import them from it |
+| `inst/js/LICENSES` | The licenses of what the vendor file holds, through blockr.ui’s `licenses()` | Whoever reads the package’s code, as the field `Copyright` of `DESCRIPTION` says |
+| `inst/js/preload.json` | What each file imports up front | Core’s R code, which names those files in the head of the page |
 
 The module imports React, blockr.ui’s components and core’s helpers in
 `@blockr/core/util`, which the page’s import map names, so the bundle
-holds none of them. Git keeps what the build writes into `inst/js`,
-since `R CMD check` and CRAN run no Node, and CI checks that a rebuild
-changes nothing there.
+holds none of them. It imports fflate and its icons from the vendor
+file, as blockr.dock’s modules do. The vendor check of blockr.ui fails a
+build that puts code from `node_modules` into the module itself. Git
+keeps what the build writes into `inst/js`, since `R CMD check` and CRAN
+run no Node, and CI checks that a rebuild changes nothing there.
 
 Another script, `npm run docs`, writes the TypeScript reference into
 `vignettes/articles/typescript`, which git ignores too. After TypeDoc,
@@ -396,9 +406,9 @@ today’s do.
 
 | Id | Kind | What it holds |
 |----|----|----|
-| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then “New workflow” and “New in a new tab”. The menu is named after the open record’s key, or “Untitled workflow” while no record is open. |
+| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then “All workflows…”, “New workflow” and “New in a new tab”. Until the listing comes, and where it fails, the menu holds those three alone. The menu is named after the open record’s key, or “Untitled workflow” while no record is open. |
 | `status` | Status | The save status: “Not saved” while no record is open, “Saving…” while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
-| `save-menu` | Menu | “Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download and the menu “Version history”, which holds the last three versions. |
+| `save-menu` | Menu | “Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download and the menu “Version history”, which holds the last three versions and “All versions…”. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user’s name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as
@@ -410,7 +420,8 @@ says how long ago anew.
 
 Under the load lock, the controls leave out what opens a board. A status
 in the place of the workflows menu names the record, under the same id,
-and the Save menu holds no version history.
+and the Save menu holds no version history. So neither the dialog of
+records nor the dialog of versions opens under that lock.
 
 If the plugin does not use the backend, the workflows menu lists no
 records, and Save is greyed out ([A backend that the plugin does not
@@ -555,6 +566,105 @@ Under the load lock, the page opens its opening board whatever the URL
 names. So the plugin leaves the URL as it is, and takes no record from
 it as open.
 
+### The dialog of records
+
+“All workflows…” opens the dialog of records, a modal dialog of
+blockr.ui’s components, with a search field, Upload, a table of the
+records, and Close. The plugin lists the records again when the dialog
+opens, and the table shows the listing that the plugin holds until the
+new one comes. The dialog closes when the next board opens.
+
+The dialog asks the plugin for all that it shows and does, through the
+`RecordsSource` that the plugin passes to `openRecords()`. So it knows
+no backend, and the plugin holds what the controls and the dialog share,
+such as the listing and the open record.
+
+- The search field filters the records by their key and their owner,
+  ignoring case and accents, as core’s searches do. The table shows ten
+  rows, and ten more as it scrolls to its end. The backend neither
+  searches nor pages.
+- Each row shows the record’s key, with its owner before it if another
+  user owns it, and how long ago it was saved. It has Load, which closes
+  the dialog and opens the record in place, a link that opens the record
+  in a new tab, Download and Delete.
+- A row expands to the record’s versions, which the plugin asks
+  `record_versions` for. Each version has the same four, but the open
+  version has no Load and no Delete, and the latest version has no
+  Delete, since `delete_version` refuses it. If the backend keeps no
+  versions, as its capability `versioning` says, no row expands.
+- A record’s row has a checkbox that selects the record, and the
+  header’s checkbox selects every record that the search leaves, the
+  rows that the table does not show yet included. A version’s row has no
+  checkbox. The selection downloads the records that it holds, and
+  deletes those of them that the user owns.
+- The link opens the page’s URL, which names the row’s record as [The
+  URL](#the-url) describes. The link of a version’s row names the
+  version in `version` as well.
+
+Download gives the JSON board that a version stores. A record’s latest
+version comes in a file named after its key, as `sales-review.json`, and
+a version in a file named after the key and the version, as
+`sales-review_v6.json`. Several records come as one zip file,
+`workflows.zip`, which the browser builds itself. The zip file holds
+another user’s record in a folder named after its owner, as
+`john/q3-cohorts.json`, and compresses each file.
+
+Delete shows only on the user’s own records and their versions. A user
+whose share is `writable` may add versions to another user’s record, but
+deletes nothing of it. Delete asks first, in a dialog of blockr.ui’s
+that names the record, the version or how many records the selection
+holds. After a delete, the plugin lists the records again. Deleting the
+open record leaves its board on the page, and the plugin drops the
+record, so that the next save asks for a key.
+
+Upload takes one or several files, and stores each in turn as a new
+record:
+
+1.  Upload opens the browser’s file picker within the user’s click,
+    since a browser opens a file picker only there.
+2.  For each file, the plugin checks the board through
+    `core.store.check()`, as the store would open it. It skips a file
+    that the store refuses, a file of today’s stack among them.
+3.  It asks `suggest_key` for a key from the file’s name without
+    `.json`, such as `sales-review-1` for `sales-review (1).json`. So an
+    upload never adds a version to another record.
+4.  It creates the record through `create_record`. If the backend
+    refuses the key, as when another page took it in the meantime, it
+    skips the file.
+5.  Once every file is done, the plugin lists the records again, and
+    tells the user what it uploaded and why it skipped each file it
+    skipped.
+
+If the backend’s capability `saving` is false, the dialog leaves out
+Upload and Delete.
+
+### The dialog of versions
+
+“All versions…”, the last row of the version history, opens the dialog
+of versions, a modal dialog of blockr.ui’s components. Its title names
+the open record, as “All versions of sales-review”, and it holds a table
+of the record’s versions, and Close. The plugin lists the versions again
+through `record_versions` when the dialog opens, and the table shows the
+versions that the plugin holds until the new ones come. The dialog and
+the version history show the same versions. The dialog closes when Load
+opens a version, and when the next board opens.
+
+The dialog asks the plugin for all that it shows and does through the
+same `RecordsSource` as the dialog of records, which the plugin passes
+to `openVersions()`.
+
+- The table shows ten rows, the latest version first, and ten more as it
+  scrolls to its end.
+- Each row shows the version and how long ago it was saved. It has Load,
+  the link, Download and Delete, as a version’s row in the dialog of
+  records has them. The open version has no Load and no Delete, and the
+  latest version has no Delete.
+- Delete shows only if the user owns the record, and asks first. After a
+  delete, the plugin lists the versions again.
+
+If the backend’s capability `saving` is false, the dialog leaves out
+Delete.
+
 ### A backend that the plugin does not use
 
 The plugin does not use the backend that R’s reply names in two cases:
@@ -569,9 +679,10 @@ Both are faults of the deployment: the service and the app are out of
 step, or the sign-in that guards the app does not reach the service. So
 the plugin does not save and open files in the backend’s place, as
 core’s own Save and Open do. It lists no records, and Save is greyed
-out, as if the request `backend` had failed. As the next board opens,
-the plugin sends the request again, and so tells the user again after
-core has withdrawn the error.
+out, as if the request `backend` had failed. The dialog of records shows
+no records either, and leaves out Upload and Delete. As the next board
+opens, the plugin sends the request again, and so tells the user again
+after core has withdrawn the error.
 
 R never replies that there is no backend. If R cannot reach Connect’s
 pins with the visitor’s key, the request `backend` fails instead ([The
@@ -583,7 +694,8 @@ If the backend’s capability `saving` is false, as on Connect for a
 visitor with the Viewer role, the controls list and open records as with
 a backend. Save and “Save as new workflow…” are greyed out, and the save
 status reads “Read-only”. Its tooltip says that the user may open
-workflows here but not save them.
+workflows here but not save them. The dialogs leave out Upload and
+Delete.
 
 ### Notifications
 
@@ -594,14 +706,21 @@ The plugin raises its notifications through
 |----|----|----|
 | `saved` | Message | “Saved workflow” with the record, after a save that worked. |
 | `no_changes` | Message | “No changes to save”. |
-| `board_open_failed` | Error | A record whose version the backend could not read, with the failure’s message. |
+| `deleted` | Message | “Deleted workflow” with the record, “Deleted version” with the version, or how many records a delete of the selection deleted. |
+| `uploaded` | Message | “Uploaded” with the file and its key, or how many files an upload stored. |
+| `board_open_failed` | Error | A record whose version the backend could not read, with the failure’s message, or a file that Upload skipped since the store refused it, with the store’s message. |
 | `api_mismatch` | Error | A backend that speaks another version of the storage API than the client, naming both versions. |
-| The failure’s code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure’s message. |
+| The failure’s code, such as `forbidden` or `failed` | Error | Any other failure of the backend, with the failure’s message. If a download, a delete or an upload in one of the dialogs fails, a sentence that names what failed comes first, as “The workflow sales-review was not deleted.” |
 
 Each notification holds until the plugin next does the same, such as the
 next save for a save’s. So a save that works takes back why the save
-before it failed. Core withdraws every notification as the next board
-opens. A failure that the key chooser shows raises no notification.
+before it failed. A failure that concerns one record, one version of a
+record or one file holds until the plugin next does the same to that
+record, version or file. So deleting one record does not take back why
+another was not deleted. Deleting a record also takes back why one of
+its versions was not deleted. Core withdraws every notification as the
+next board opens. A failure that the key chooser shows raises no
+notification.
 
 ## The modules
 
@@ -621,10 +740,11 @@ opens. A failure that the key chooser shows raises no notification.
   which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record
   storage](#record-storage)).
-- **Calls:** the client of the storage API, the key chooser, `CoreApi`,
-  `download()` of `@blockr/core/util`, and the page’s `location` and
-  `history`. It calls these members of `CoreApi`: `request()`,
-  `store.board()`, `store.save()`, `store.open()`,
+- **Calls:** the client of the storage API, the key chooser, the
+  dialogs, the labels, the zip file, `CoreApi`, `download()` of
+  `@blockr/core/util`, and the page’s `location` and `history`. It calls
+  these members of `CoreApi`: `request()`, `store.board()`,
+  `store.save()`, `store.open()`, `store.check()`,
   `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in
@@ -645,10 +765,9 @@ opens. A failure that the key chooser shows raises no notification.
   [`url.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts)
   covers what a URL names, and how the plugin keeps the URL in step with
   the open record.
-  [`labels.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/labels.test.ts)
-  and
   [`backend.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts)
-  cover the text of the controls and R’s reply to `backend`.
+  covers R’s reply to `backend`. The tests of the dialogs cover what the
+  plugin does for them, the URLs of their links among it.
 
 ### The key chooser
 
@@ -657,12 +776,87 @@ opens. A failure that the key chooser shows raises no notification.
   which offers `chooseKey()`.
 - **Data:** while it is open, the key in its field and the failure that
   it shows.
-- **Calls:** React, and blockr.ui’s `Modal`, `Dialog`, `Form`,
-  `TextField` and `Button`.
+- **Calls:** React, `openOverlay()`, and blockr.ui’s `Modal`, `Dialog`,
+  `Form`, `TextField` and `Button`.
 - **Tests:**
   [`chooser.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/chooser/chooser.test.tsx)
   draws the chooser on happy-dom through blockr.ui’s stubs, and drives
   it as the user would.
+
+### The dialogs
+
+- **Entry point:**
+  [`srcts/records/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/index.ts),
+  which offers `openRecords()`, `openVersions()` and `sameRecord()`.
+- **Data:** while the dialog of records is open, the search, how many
+  rows the table shows, the selection, the rows that are expanded and
+  the versions that came for them. While the dialog of versions is open,
+  how many rows its table shows. Each dialog takes the rest from the
+  plugin, through the `RecordsSource`.
+- **Calls:** React, the labels, `openOverlay()`, blockr.ui’s `Modal`,
+  `Dialog`, `AlertDialog`, `SearchField`, `FileTrigger`, `Table`,
+  `Link`, `Button`, `Tooltip` and `useFilter()`, and React Aria’s
+  `TableLoadMoreItem`, which calls back as a table scrolls to its end.
+- **Tests:**
+  [`records.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/records.test.tsx)
+  starts the plugin as the plugin’s tests do, opens the dialogs through
+  “All workflows…” and “All versions…”, and drives them as the user
+  would, through blockr.ui’s stubs. It plays the browser’s downloads and
+  its file picker. It also plays the browser’s `IntersectionObserver`,
+  which happy-dom leaves out, and through which `TableLoadMoreItem`
+  watches the end of a table’s rows.
+
+### The overlays
+
+- **Entry point:**
+  [`srcts/overlay/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts),
+  which offers `openOverlay()`. The key chooser and the dialogs open
+  through it.
+- **Data:** while an overlay is open, the element at the end of the
+  page’s body in which React draws it.
+- **Calls:** React.
+- **Tests:**
+  [`overlay.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx)
+  opens an overlay on happy-dom, and closes it as the overlay closes and
+  as its signal aborts.
+
+### The labels
+
+- **Entry point:**
+  [`srcts/labels/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/index.ts),
+  which offers `ago()`, `savedAgo()`, `savedAt()`, `recordLabel()`,
+  `initials()` and `otherApi()`.
+- **Data:** none.
+- **Calls:** nothing beyond JavaScript’s `Date`.
+- **Tests:**
+  [`labels.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/labels/labels.test.ts)
+  covers how long ago a version was saved, the time of a save, the label
+  of a record and the initials of a user.
+
+### The zip file
+
+- **Entry point:**
+  [`srcts/zip/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/index.ts),
+  which offers `zip()`. The plugin hands the zip file to `download()` of
+  `@blockr/core/util`.
+- **Data:** none.
+- **Calls:** fflate’s `zipSync()`, from the vendor file.
+- **Tests:**
+  [`zip.test.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/zip.test.ts)
+  reads the zip file back with fflate, and reads each file’s time from
+  its header.
+
+### The icons
+
+- **Entry point:**
+  [`srcts/icons/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/icons/index.ts),
+  which lists the icons of Lucide that the plugin draws, from
+  `@blockr/ui/icons`. It is the one module of the package that imports
+  them.
+- **Data:** none.
+- **Calls:** nothing. The build bundles what it exports into the vendor
+  file, and leaves each import of it an import of the vendor file.
+- **Tests:** none of their own.
 
 ### The client
 
@@ -706,6 +900,7 @@ opens. A failure that the key chooser shows raises no notification.
   which `npm run build` runs.
 - **Data:** none.
 - **Calls:** esbuild, with blockr.core’s build preset and blockr.ui’s
-  vendor check, for the modules.
+  vendor check, for the modules and the vendor file, and blockr.ui’s
+  `bundledPackages()` and `licenses()`, for `LICENSES`.
 - **Tests:** none of its own. The typescript job of blockr.ci runs the
   build, and fails where the build leaves `inst/` other than committed.
