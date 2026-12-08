@@ -13,7 +13,7 @@
 import type { ReactElement } from "react";
 import { useEffect, useReducer } from "react";
 import { Button, Cell, Column, Dialog, Heading, Modal, Row, Table, TableBody, TableHeader, Text } from "@blockr/ui";
-import { showOverlay } from "../overlay/index.ts";
+import { openOverlay } from "../overlay/index.ts";
 
 /** A row of the drafts dialog. */
 export interface DraftRow {
@@ -53,7 +53,7 @@ export interface DraftsChoice {
 export function showDrafts(choice: DraftsChoice, signal?: AbortSignal, doc: Document = document): Promise<void> {
   // The dialog's Close button passes its press event to `onClose`, which the
   // promise must not resolve with.
-  return showOverlay<undefined>(
+  return openOverlay<undefined>(
     (close) => (
       <DraftsDialog
         choice={choice}

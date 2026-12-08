@@ -1,4 +1,4 @@
-// What the plugin's overlays share: each draws itself at the end of the page's
-// body, until it closes or the board that it was opened for ends.
+// How the plugin's dialogs open and close: at the end of the document's body,
+// until the user closes them or the next board opens.
 
-export { showOverlay } from "./overlay.tsx";
+export { openOverlay } from "./overlay.tsx";

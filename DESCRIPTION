@@ -15,6 +15,9 @@ Description: Provides a storage plugin that saves 'blockr' boards as
     that API. Otherwise R serves it, and keeps the records with 'pins' on
     'Posit Connect' or in a folder.
 License: GPL (>= 3)
+Copyright: Where inst/js holds code from other projects, the file LICENSES
+    in that directory names the projects, their copyright holders and their
+    licenses.
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:

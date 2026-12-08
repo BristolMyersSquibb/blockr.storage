@@ -17,7 +17,7 @@ import { HELLO, stubCore } from "@blockr/core/stubs";
 import type { StubCore } from "@blockr/core/stubs";
 import { IDBFactory } from "fake-indexeddb";
 import type { KeyChoice } from "../chooser/index.ts";
-import type { StorageClient, Time, UserReply } from "../client/index.ts";
+import type { CapabilitiesReply, StorageClient, Time, UserReply } from "../client/index.ts";
 import type { DraftsChoice } from "../drafts/index.ts";
 import { recordStorage } from "../plugin/index.ts";
 import type { RecordStorage } from "../plugin/index.ts";
@@ -137,6 +137,11 @@ export interface StartedOptions {
   readonly load?: boolean;
   /** The user whom the backend knows, USER unless given. */
   readonly user?: UserReply;
+  /**
+   * The backend's capabilities that differ from those of the backend in
+   * memory, which gives saving and versioning.
+   */
+  readonly capabilities?: Partial<CapabilitiesReply>;
   /** The client that the plugin makes, the backend's own unless given. */
   readonly client?: (backend: MemoryBackend) => StorageClient;
   /** The URL of the page as it starts, PAGE unless given. */
@@ -215,7 +220,7 @@ export function stopAll(): void {
  * plugin.
  */
 export async function started(options: StartedOptions = {}): Promise<Started> {
-  const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? []);
+  const backend = memoryBackend(options.user ?? USER, NOW.toISOString(), options.records ?? [], options.capabilities);
   const client = options.client?.(backend) ?? backend.client;
   const chooser = standIn();
   const draftsDialogs = dialogStandIn();

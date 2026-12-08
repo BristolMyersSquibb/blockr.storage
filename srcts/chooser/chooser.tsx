@@ -21,7 +21,7 @@
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
-import { showOverlay } from "../overlay/index.ts";
+import { openOverlay } from "../overlay/index.ts";
 
 /**
  * What the key chooser asks of the plugin: the key to start from, whether a
@@ -53,7 +53,7 @@ export interface KeyChoice {
  * chooser or the signal aborts first.
  */
 export function chooseKey(choice: KeyChoice, signal?: AbortSignal, doc: Document = document): Promise<boolean> {
-  return showOverlay((close) => <KeyChooser choice={choice} onClose={close} />, false, signal, doc);
+  return openOverlay((close) => <KeyChooser choice={choice} onClose={close} />, false, signal, doc);
 }
 
 // What the chooser says where the user holds a record of the key.
