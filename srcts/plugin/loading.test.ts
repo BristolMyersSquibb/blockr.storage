@@ -94,7 +94,7 @@ describe("a URL that names a record", () => {
     expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(1);
     expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
     expect(s.control("status")).toMatchObject({ text: "5 mins ago" });
-    expect(history(s)).toEqual(["5 mins ago (Current)", "2 days ago"]);
+    expect(history(s)).toEqual(["5 mins ago (Current)", "2 days ago", "All versions…"]);
     expect(notices(s)).toEqual([]);
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main");
     expect(s.replaced).toEqual([]);
@@ -116,7 +116,7 @@ describe("a URL that names a record", () => {
     expect(s.stub.core.store.board().name).toBe("Q3 cohorts, first draft");
     expect(s.control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
     expect(s.control("status")).toMatchObject({ text: "3 days ago" });
-    expect(history(s)).toEqual(["1 hour ago", "3 days ago (Current)"]);
+    expect(history(s)).toEqual(["1 hour ago", "3 days ago (Current)", "All versions…"]);
     expect(s.url()).toBe("https://example.com/app/?id=q3-cohorts&user=john&version=2&view=main");
   });
 

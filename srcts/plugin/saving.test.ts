@@ -127,6 +127,7 @@ describe("Save", () => {
       "Just now (Current)",
       "5 mins ago",
       "2 days ago",
+      "All versions…",
     ]);
     expect(notices(s)).toEqual([{ code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
   });

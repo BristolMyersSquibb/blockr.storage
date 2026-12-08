@@ -88,6 +88,7 @@ describe("starting", () => {
         id: "workflows",
         label: "Untitled workflow",
         items: [
+          { kind: "button", id: "all", label: "All workflows…" },
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
         ],
@@ -183,6 +184,7 @@ describe("the controls", () => {
         items: [
           { kind: "button", id: "open-1", label: "sales-review", tooltip: "Saved 5 mins ago", disabled: false },
           { kind: "button", id: "open-2", label: "john/q3-cohorts", tooltip: "Saved 1 hour ago", disabled: false },
+          { kind: "button", id: "all", label: "All workflows…" },
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
         ],
@@ -221,6 +223,7 @@ describe("the controls", () => {
             items: [
               { kind: "button", id: "version-1", label: "5 mins ago (Current)", tooltip: "Saved at 09:19", disabled: true },
               { kind: "button", id: "version-2", label: "2 days ago", tooltip: "Saved at 09:24 on Nov 04, 2026", disabled: false },
+              { kind: "button", id: "all-versions", label: "All versions…" },
             ],
           },
         ],
@@ -248,18 +251,18 @@ describe("the controls", () => {
 
     const menu = control("workflows");
     if (menu.kind !== "menu") throw new Error("The workflows menu is no menu.");
-    expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "new", "new-tab"]);
+    expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "all", "new", "new-tab"]);
     expect(menu.items.slice(0, 10).map((item) => ("label" in item ? item.label : ""))).toEqual(Array.from({ length: 10 }, (_, i) => `board-${String(i + 1)}`));
   });
 
-  test("hold New and New in a new tab alone where the listing fails, with a notification of why", async () => {
+  test("hold All workflows…, New and New in a new tab alone where the listing fails, with a notification of why", async () => {
     const { control, stub } = await started({
       records: seeded(),
       client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new Error("The folder could not be read.")) }),
     });
 
     const menu = control("workflows");
-    expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["new", "new-tab"]);
+    expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["all", "new", "new-tab"]);
     expect(stub.core.notifications.get()).toEqual([
       expect.objectContaining({ severity: "error", message: "The folder could not be read.", source: expect.objectContaining({ code: "failed" }) as unknown }),
     ]);

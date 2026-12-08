@@ -70,13 +70,20 @@ export const KNOWN_GROUPS: FindGroupsReply["groups"] = [
  * A backend in memory for the user given, whose capabilities give saving and
  * versioning unless `capabilities` says otherwise, and which stamps each
  * version that it adds with the time given.
+ * It deletes only the user's own records and their versions, and no record's
+ * latest version, as the storage API has it.
  * It shares only the user's own records, with the users and the groups that
  * it knows, `KNOWN_USERS` and `KNOWN_GROUPS`, and gives each share of a user
  * with the user's username.
- * An operation that its capabilities do not give fails with `unsupported`, and
- * so do the operations that delete, since the plugin calls none of them yet.
+ * An operation of sharing that its capabilities do not give fails with
+ * `unsupported`.
  */
-export function memoryBackend(user: UserReply, saved: Time, records: StoredRecord[] = [], capabilities: Partial<CapabilitiesReply> = {}): MemoryBackend {
+export function memoryBackend(
+  user: UserReply,
+  saved: Time,
+  records: StoredRecord[] = [],
+  capabilities: Partial<CapabilitiesReply> = {},
+): MemoryBackend {
   let count = 100;
   const given: CapabilitiesReply = {
     api: 1,
@@ -146,8 +153,23 @@ export function memoryBackend(user: UserReply, saved: Time, records: StoredRecor
       record.versions.unshift(version);
       return Promise.resolve({ version: version.version, saved: version.saved });
     },
-    deleteVersion: () => unsupported("delete_version"),
-    deleteRecord: () => unsupported("delete_record"),
+    deleteVersion: ({ owner, key, version }) => {
+      const record = find(owner, key);
+      if (record === undefined) return missing(owner, key);
+      if (owner !== user.owner) return fail("forbidden", `You may not delete ${owner}/${key}.`);
+      const at = record.versions.findIndex((stored) => stored.version === version);
+      if (at === -1) return fail("not_found", `No version ${version} of ${owner}/${key} exists.`);
+      if (at === 0) return fail("invalid", `The latest version of ${owner}/${key} cannot be deleted.`);
+      record.versions.splice(at, 1);
+      return Promise.resolve({});
+    },
+    deleteRecord: ({ owner, key }) => {
+      const record = find(owner, key);
+      if (record === undefined) return missing(owner, key);
+      if (owner !== user.owner) return fail("forbidden", `You may not delete ${owner}/${key}.`);
+      records.splice(records.indexOf(record), 1);
+      return Promise.resolve({});
+    },
     access: ({ owner, key }) => {
       if (!given.visibility) return unsupported("access");
       const record = find(owner, key);

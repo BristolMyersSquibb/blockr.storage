@@ -13,10 +13,11 @@
 //   names, such as React, blockr.ui's components and core's helpers in
 //   `@blockr/core/util`, imports, so that no bundle holds any of them.
 // - The packages that the plugin bundles from other projects are those that
-//   package.json lists in `dependencies`. The build bundles them, minified,
-//   into a file of their own, vendor-<hash>.js, with every name that they
-//   export, as blockr.dock's build does. The modules import them from that
-//   file by its name.
+//   package.json lists in `dependencies`: fflate, which writes the zip file
+//   of the dialog of records. The build bundles them, minified, into a file
+//   of their own, vendor-<hash>.js, with every name that they export, as
+//   blockr.dock's build does. The modules import them from that file by its
+//   name.
 // - The icons of Lucide that the plugin draws, which srcts/icons/index.ts
 //   lists from `@blockr/ui/icons`, go into that file as well, and no others
 //   of the entry's icons. The modules import them from that file by its name

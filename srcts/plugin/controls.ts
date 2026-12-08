@@ -6,6 +6,9 @@
 // for a user who is signed in, the avatar.
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
+// "All workflows…" opens the dialog of records, which holds what a menu
+// cannot, such as the search. "All versions…" opens the dialog of versions,
+// which lists every version of the open record.
 //
 // If the backend saves nothing, both saves grey out, and the save status says
 // that the user may open workflows but not save them
@@ -19,14 +22,9 @@
 // which fixes the app to its opening board, they leave out what opens a board.
 
 import type { StorageControl } from "@blockr/core";
-import type { Key, ListRecordsReply, Owner, RecordVersionsReply, Time, UserReply, Version } from "../client/index.ts";
-import { ago, initials, recordLabel, savedAgo, savedAt } from "./labels.ts";
-
-/** A record of the listing, as `list_records` gives it. */
-export type Listed = ListRecordsReply["records"][number];
-
-/** A version of a record, as `record_versions` gives it. */
-export type ListedVersion = RecordVersionsReply["versions"][number];
+import type { Key, Owner, Time, UserReply, Version } from "../client/index.ts";
+import { ago, initials, recordLabel, savedAgo, savedAt } from "../labels/index.ts";
+import type { Listed, ListedVersion } from "../records/index.ts";
 
 /** The record that the plugin opened or saved last, with the version that is open. */
 export interface OpenVersion {
@@ -91,6 +89,10 @@ export interface Actions {
   readonly newBoard: () => Promise<void>;
   // "New in a new tab": it opens the app's URL without a record in a new tab.
   readonly newTab: () => Promise<void>;
+  // "All workflows…": it opens the dialog of records.
+  readonly all: () => Promise<void>;
+  // "All versions…": it opens the dialog of versions.
+  readonly allVersions: () => Promise<void>;
   // "Share…": it opens the sharing settings of the open record.
   readonly share: () => Promise<void>;
 }
@@ -108,10 +110,10 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 
 // The workflows menu, named after the open record, or "Untitled workflow"
 // where no record holds the board. It holds the ten records of the latest
-// saves, each of which opens its record in place, then "New workflow" and "New
-// in a new tab". Until the listing comes, and where it fails, it holds those
-// two rows alone. Under the load lock, a status with the same text takes its
-// place, since all but its last row open a board, and that row leaves the
+// saves, each of which opens its record in place, then "All workflows…", "New
+// workflow" and "New in a new tab". Until the listing comes, and where it
+// fails, it holds those three rows alone. Under the load lock, a status with
+// the same text takes its place, since each of its rows leads away from the
 // app's opening board.
 function workflows(view: View, actions: Actions): StorageControl {
   const label = view.open === undefined ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
@@ -133,6 +135,7 @@ function workflows(view: View, actions: Actions): StorageControl {
     label,
     items: [
       ...records,
+      { kind: "button", id: "all", label: "All workflows…", run: actions.all },
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab },
     ],
@@ -180,27 +183,31 @@ function saveMenu(view: View, actions: Actions): StorageControl {
 
 // The version history: the last three versions of the open record, each
 // labeled with how long ago it was saved and with the time of the save as its
-// tooltip, each of which opens its version. The open version is marked
-// "(Current)" and greyed out, since it opens nothing. Until the versions come,
-// the menu holds the open version alone.
+// tooltip, each of which opens its version, then "All versions…". The open
+// version is marked "(Current)" and greyed out, since it opens nothing. Until
+// the versions come, the menu holds the open version alone before "All
+// versions…".
 function versionHistory(open: OpenVersion, view: View, actions: Actions): StorageControl {
   const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
   return {
     kind: "menu",
     id: "versions",
     label: "Version history",
-    items: versions.slice(0, VERSIONS).map((version, i): StorageControl => {
-      const current = version.version === open.version;
-      const when = ago(version.saved, view.now);
-      return {
-        kind: "button",
-        id: `version-${String(i + 1)}`,
-        label: current ? `${when} (Current)` : when,
-        ...tooltip(savedAt(version.saved, view.now)),
-        disabled: current || view.busy !== undefined,
-        run: () => actions.open(open.owner, open.key, version.version),
-      };
-    }),
+    items: [
+      ...versions.slice(0, VERSIONS).map((version, i): StorageControl => {
+        const current = version.version === open.version;
+        const when = ago(version.saved, view.now);
+        return {
+          kind: "button",
+          id: `version-${String(i + 1)}`,
+          label: current ? `${when} (Current)` : when,
+          ...tooltip(savedAt(version.saved, view.now)),
+          disabled: current || view.busy !== undefined,
+          run: () => actions.open(open.owner, open.key, version.version),
+        };
+      }),
+      { kind: "button", id: "all-versions", label: "All versions…", run: actions.allVersions },
+    ],
   };
 }
 
