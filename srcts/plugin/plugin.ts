@@ -507,6 +507,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // the plugin opened or saved last. It tells that first by the board object,
   // which the store replaces at every step, and then, where the object is
   // new, by the board's text, which catches an edit that an undo took back.
+  // Once a save lands, and when the text tells that nothing changed, the
+  // drafts record the number of the undo list's last step that Save read
+  // with the board, since the board then holds no unsaved work.
   // A board that no record holds asks for a key, and so does Save where the
   // user may only open the record, or where the record no longer exists.
   // Save does nothing before the backend has answered as the plugin starts,
@@ -523,6 +526,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       return;
     }
     const board = at.store.board();
+    const step = at.store.lastUndoStep();
     if (last?.board === board) {
       notice("save", NO_CHANGES);
       return;
@@ -530,6 +534,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     const text = at.store.save();
     if (last?.text === text) {
       last = { board, text };
+      drafts.saved(step);
       notice("save", NO_CHANGES);
       return;
     }
@@ -545,7 +550,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
       if (started === boards) {
         hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
-        drafts.saved(board, text);
+        drafts.saved(step);
       }
       notice("save", saved(record));
     } catch (error) {
@@ -624,6 +629,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // notification.
   async function create(made: StorageClient, at: CoreApi, key: Key): Promise<string | undefined> {
     const board = at.store.board();
+    const step = at.store.lastUndoStep();
     const text = at.store.save();
     const started = boards;
     busy = "saving";
@@ -633,7 +639,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) {
         hold(record, { board, text });
-        drafts.saved(board, text);
+        drafts.saved(step);
       }
       notice("save", saved(record));
     } catch (error) {

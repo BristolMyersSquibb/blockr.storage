@@ -6,48 +6,44 @@
 // `core.blockrOption()`, and nothing else in drafts waits for the request
 // backend.
 //
-// As each board opens, the plugin mints the id of the board's draft, and holds
-// the draft's lock until the next board opens or the page ends. Once every
-// plugin's `start` has run on the board, the plugin keeps the board object and
-// its text, which hold no unsaved work, and does so again once a save lands.
-// It does not keep the text of a restored draft, since the work that the draft
-// holds is saved nowhere else. The plugin stops following the board once the
-// blockr options turn drafts off, or hold a value that the plugin does not
-// take.
+// Unsaved work is what undo can take back. Once every plugin's `start` has run
+// on a board, the plugin records the number that `core.store.lastUndoStep()`
+// gives, the number of the undo list's last step. When a save lands, the
+// plugin records the number that the save read with the board. The board
+// holds unsaved work while the store gives another number than the one that
+// the plugin recorded. A step that undo does not take back leaves the number
+// as it is.
+// A switch of the dock's view is such a step, and so are the DAG's layout of a
+// board that holds no positions and a message of the assistant. After an undo
+// back to where the plugin recorded the number, the two numbers are the same
+// again. The plugin records no number for a restored draft, since the work
+// that the draft holds is saved nowhere else. It stops following the board
+// once the blockr options turn drafts off, or hold a value that the plugin
+// does not take.
 //
-// A step that undo does not take back does not count as unsaved work. A switch
-// of the dock's view is such a step, and so are the DAG's layout of a board
-// that holds no positions and a message of the assistant. If the board held
-// no unsaved work before such a step, the plugin keeps the board after it:
-// - If the timer below does not run, the plugin keeps the board once the task
-//   that took the step ends, and starts the timer.
-// - Otherwise, it keeps the board as it next checks the board.
-// So for such steps, the plugin calls `core.store.save()` at most twice per run
-// of the timer, however many come, as in a long conversation with the
-// assistant. The plugin does not write a draft of a board that only such steps
-// changed.
-// A step that undo takes back is unsaved work, and so is every step after it
-// until the board is back where the plugin kept it. One case leaves a draft
-// of a board that holds no unsaved work: a step that undo does not take back,
-// then, before the timer runs out, a step that undo takes back, and its undo.
-// The plugin kept the board before the first step, so the board's text after
-// the undo is not the text that the plugin kept.
-//
-// The first change of unsaved work since the plugin last checked the board
-// starts a timer of the seconds that `storage_drafts` gives, and later changes
-// do not restart it. The plugin checks the board once the timer runs out, as
-// the page hides or shows, and before it opens another board. A check tells
-// whether the board changed as Save does, first by the board object and then by
-// its text, and then:
-// - If the board is back where the plugin kept it, or only steps that undo
-//   does not take back changed it since, the plugin keeps the board, and
-//   deletes the board's draft.
-// - If the board holds no block, it deletes the board's draft.
+// The first change since the plugin last checked the board starts a timer of
+// the seconds that `storage_drafts` gives, and later changes do not restart
+// it. The plugin checks the board once the timer runs out, as the page hides
+// or shows, and before it opens another board. A check compares the numbers
+// first. So the plugin calls `core.store.save()` only for a board that holds
+// unsaved work, however many steps that undo does not take back come, as in a
+// long conversation with the assistant. Then:
+// - If the board holds no unsaved work, or no block, the plugin deletes the
+//   board's draft.
 // - If the draft holds the board's text already, it only checks that the
 //   draft is still in the browser, and writes it again if another page
 //   deleted it.
 // - Otherwise it writes the board's text as the board's draft.
 // The checks of a board run one after the other.
+//
+// The plugin mints the id of the board's draft through `core.mintId()` when it
+// first writes the draft, so that the id takes the shape that the blockr
+// option rand_id names, as the app's other ids do. The id is one that no
+// draft in the browser holds, those of every app on the server included.
+// Before the first write, the page takes the draft's lock, and holds it until
+// the next board opens or the page ends. If another page holds the lock of the
+// id, as when that page minted the same id and has not written its draft yet,
+// the plugin mints another id.
 //
 // The drafts button counts the drafts of the app whose lock no page holds, or,
 // without the Web Locks API, every draft of the app but the page's own. The
@@ -68,9 +64,9 @@
 // The plugin logs each failure of the browser that it catches at error, with
 // what the browser threw as the cause.
 
-import type { Board, Change, CoreApi, Json, Raised } from "@blockr/core";
+import type { Board, CoreApi, Json, Raised } from "@blockr/core";
 import { asLogical, asNumber, errorMessage } from "@blockr/core/util";
-import { draftStore, holdLock, lockedDrafts, mintDraftId } from "../drafts/index.ts";
+import { draftStore, holdLock, lockedDrafts } from "../drafts/index.ts";
 import type { Draft, DraftRecord, DraftStore } from "../drafts/index.ts";
 
 /** The blockr options of drafts, as the plugin reads them. */
@@ -114,7 +110,7 @@ export interface Drafting {
   /**
    * Drafts the board of the CoreApi until the signal aborts, as the next board
    * opens. A board that `restored` marks is a draft that the plugin restored,
-   * and the plugin does not keep its text.
+   * and it holds unsaved work until a save lands.
    */
   start(core: CoreApi, signal: AbortSignal, restored: boolean): void;
   /**
@@ -128,8 +124,12 @@ export interface Drafting {
    * the save status then says that the write failed.
    */
   beforeOpening(): Promise<void>;
-  /** Keeps the board object and its text that a save landed, and checks the board. */
-  saved(board: Board, text: string): void;
+  /**
+   * Records the number of the undo list's last step that a save read with the
+   * board, once the save lands or Save finds the board unchanged, and checks
+   * the board.
+   */
+  saved(step: number): void;
   /** What the save status says of the board's draft. */
   status(): DraftStatus;
   /**
@@ -161,18 +161,14 @@ interface Kept {
 // that `current` holds is the one that follows the board.
 interface Tracker {
   readonly core: CoreApi;
-  // The draft's id, which the page minted as the board opened.
-  readonly id: string;
-  // The board object and its text that the plugin kept as the board opened, as
-  // a save landed, or after steps that undo does not take back, which hold no
-  // unsaved work. Undefined for a restored draft.
-  kept: Kept | undefined;
-  // Whether the board holds no unsaved work, since only steps that undo does
-  // not take back changed it after the plugin kept it.
-  clean: boolean;
-  // Whether the plugin keeps the board once the task ends, after a step that
-  // undo does not take back came on a clean board while the timer did not run.
-  moving: boolean;
+  // The draft's id, which the plugin mints as it first writes the draft, and
+  // the function that releases the draft's lock.
+  id: string | undefined;
+  release: () => void;
+  // The number of the undo list's last step that the plugin recorded as the
+  // board opened or as a save landed, when the board held no unsaved work.
+  // Undefined for a restored draft.
+  step: number | undefined;
   // The timer that runs from the first change since the last check, and
   // whether the plugin waits for its options to start it.
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -242,10 +238,9 @@ export function drafting(options: DraftingOptions): Drafting {
     if (core.lock.load || known?.seconds === false) return;
     const tracker: Tracker = {
       core,
-      id: mintDraftId(),
-      kept: undefined,
-      clean: false,
-      moving: false,
+      id: undefined,
+      release: () => undefined,
+      step: undefined,
       timer: undefined,
       timing: false,
       checked: undefined,
@@ -253,9 +248,6 @@ export function drafting(options: DraftingOptions): Drafting {
       queue: Promise.resolve(),
     };
     current = tracker;
-    const release = holdLock(locks(), tracker.id, (error) => {
-      logDraftFailure(core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
-    });
     const doc = page().document;
     // The plugin checks the board as the page hides, since the browser may end
     // a hidden page without warning, and as it shows. As the page shows, the
@@ -267,15 +259,14 @@ export function drafting(options: DraftingOptions): Drafting {
     doc.addEventListener("visibilitychange", visibilityChanged);
     let unsubscribe = (): void => undefined;
     // Every plugin's start runs on the board before this task ends, so the
-    // board that the plugin keeps is the one that they leave.
+    // number that the plugin records is that of the board that they leave.
+    // A change that opens a board is not one of this board's, since the next
+    // board's start follows that one.
     queueMicrotask(() => {
       if (current !== tracker) return;
-      if (!restored) {
-        tracker.kept = { board: core.store.board(), text: core.store.save() };
-        tracker.clean = true;
-      }
+      if (!restored) tracker.step = core.store.lastUndoStep();
       unsubscribe = core.store.subscribe((change) => {
-        changed(tracker, change);
+        if ("delta" in change) schedule(tracker);
       });
     });
     // Stops following the board: as the next board opens, and once the blockr
@@ -286,7 +277,7 @@ export function drafting(options: DraftingOptions): Drafting {
       tracker.timer = undefined;
       unsubscribe();
       doc.removeEventListener("visibilitychange", visibilityChanged);
-      release();
+      tracker.release();
     };
     signal.addEventListener("abort", stop, { once: true });
     settingsOf(core).then(
@@ -308,37 +299,6 @@ export function drafting(options: DraftingOptions): Drafting {
         notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage(error) });
       },
     );
-  }
-
-  // Follows a change of the board. After a step that undo does not take back,
-  // on a board that holds no unsaved work, the plugin keeps the board: once
-  // the task ends if the timer does not run, and otherwise as it next checks
-  // the board. Any other change starts the timer.
-  function changed(tracker: Tracker, change: Change): void {
-    if (!("delta" in change)) return;
-    if (tracker.clean && change.delta.undo === false) {
-      if (tracker.moving || tracker.timer !== undefined || tracker.timing) return;
-      tracker.moving = true;
-      queueMicrotask(() => {
-        move(tracker);
-      });
-      return;
-    }
-    tracker.clean = false;
-    tracker.moving = false;
-    schedule(tracker);
-  }
-
-  // Keeps the board after the steps that undo does not take back, unless a
-  // step that undo takes back came in the same task. It then starts the timer,
-  // so that the plugin keeps the board after later such steps as it checks the
-  // board.
-  function move(tracker: Tracker): void {
-    if (!tracker.moving) return;
-    tracker.moving = false;
-    if (!tracker.clean || current !== tracker) return;
-    tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
-    schedule(tracker);
   }
 
   // Starts the timer, unless it runs.
@@ -378,19 +338,11 @@ export function drafting(options: DraftingOptions): Drafting {
     }
     if (read.seconds === false || current !== tracker) return false;
     const { store: boards } = tracker.core;
+    if (boards.lastUndoStep() === tracker.step) return clear(tracker);
     const board = boards.board();
-    if (board === tracker.kept?.board) {
-      tracker.clean = true;
-      return clear(tracker);
-    }
+    if (Object.keys(board.blocks).length === 0) return clear(tracker);
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (tracker.clean || text === tracker.kept?.text) {
-      tracker.kept = { board, text };
-      tracker.clean = true;
-      return clear(tracker);
-    }
-    if (Object.keys(board.blocks).length === 0) return clear(tracker);
     if (text === tracker.written && (await holds(tracker))) return true;
     return write(tracker, board, text);
   }
@@ -399,6 +351,7 @@ export function drafting(options: DraftingOptions): Drafting {
   // without the Web Locks API may have deleted. A read that fails counts as
   // none, so that the plugin writes the draft again.
   async function holds(tracker: Tracker): Promise<boolean> {
+    if (tracker.id === undefined) return false;
     try {
       return await drafts().has(tracker.id);
     } catch {
@@ -407,12 +360,15 @@ export function drafting(options: DraftingOptions): Drafting {
   }
 
   // Writes the board's text as its draft, and resolves with whether the write
-  // worked, which the save status then says, with why if it did not.
+  // worked, which the save status then says, with why if it did not. The
+  // draft names the record that was open when the check read the board.
   async function write(tracker: Tracker, board: Board, text: string): Promise<boolean> {
-    const draft: Draft = { id: tracker.id, app: app(), record: record(), name: board.name, board: text, written: now().toISOString() };
+    const fields: Omit<Draft, "id" | "written"> = { app: app(), record: record(), name: board.name, board: text };
     let failed: string | undefined;
     try {
-      await drafts().put(draft);
+      const id = tracker.id ?? (await claim(tracker));
+      if (id === undefined) return false;
+      await drafts().put({ id, ...fields, written: now().toISOString() });
       tracker.written = text;
     } catch (error) {
       failed = unwritten(error);
@@ -423,6 +379,31 @@ export function drafting(options: DraftingOptions): Drafting {
       emit();
     }
     return failed === undefined;
+  }
+
+  // Mints the id of the board's draft through core.mintId(), as one that no
+  // draft in the browser holds, and takes the draft's lock. If another page
+  // holds the lock of the id, the plugin mints another. It resolves with the
+  // id. If the plugin stopped following the board meanwhile, it releases the
+  // lock and resolves with undefined.
+  async function claim(tracker: Tracker): Promise<string | undefined> {
+    const taken = new Set(await drafts().ids());
+    for (;;) {
+      const id = tracker.core.mintId((minted) => taken.has(minted));
+      const release = await holdLock(locks(), id, (error) => {
+        logDraftFailure(tracker.core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, id);
+      });
+      if (release === undefined) {
+        taken.add(id);
+      } else if (current !== tracker) {
+        release();
+        return undefined;
+      } else {
+        tracker.id = id;
+        tracker.release = release;
+        return id;
+      }
+    }
   }
 
   // Why the browser did not write a draft, in a sentence for the user, which
@@ -441,7 +422,7 @@ export function drafting(options: DraftingOptions): Drafting {
       status = undefined;
       emit();
     }
-    if (tracker.written === undefined) return false;
+    if (tracker.written === undefined || tracker.id === undefined) return false;
     try {
       await drafts().remove(tracker.id);
       tracker.written = undefined;
@@ -471,11 +452,10 @@ export function drafting(options: DraftingOptions): Drafting {
     }
   }
 
-  function saved(board: Board, text: string): void {
+  function saved(step: number): void {
     const tracker = current;
     if (tracker === undefined) return;
-    tracker.kept = { board, text };
-    tracker.clean = tracker.core.store.board() === board;
+    tracker.step = step;
     void check(tracker);
   }
 

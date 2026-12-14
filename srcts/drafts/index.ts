@@ -4,5 +4,5 @@
 export { showDrafts } from "./dialog.tsx";
 export type { DraftRow, DraftsChoice } from "./dialog.tsx";
 export { holdLock, lockedDrafts } from "./locks.ts";
-export { draftStore, mintDraftId } from "./store.ts";
+export { draftStore } from "./store.ts";
 export type { Draft, DraftRecord, DraftStore } from "./store.ts";

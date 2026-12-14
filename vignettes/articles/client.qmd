@@ -298,6 +298,7 @@ Save takes these steps:
 2. Where the store still holds the board object that the plugin opened or saved last, Save reports "No changes to save".
 3. Where the object is new, but `core.store.save()` writes the same text, Save reports the same.
    This catches an edit that an undo took back.
+   The drafts then take the board as saved, as when a save lands.
 4. Where the listing says that the user may only open another user's record, Save opens the key chooser, with a line that says so.
 5. Otherwise Save adds a version through `add_version`.
    Where `add_version` refuses with `forbidden`, Save opens the key chooser in the same way.
@@ -321,7 +322,9 @@ It closes as the next board opens.
 The plugin saves or opens one board at a time.
 While it does, Save, "Save as new workflow…" and every control that opens a board grey out.
 
-Once a save lands, the plugin keeps the board that it saved, and checks the board on the page.
+Once a save lands, the plugin keeps the board that it saved, for Save.
+For drafts, it records the number of the undo list's last step that Save read with the board.
+It then checks the board on the page.
 So the check deletes the board's draft, or writes what changed while the save ran ([Drafts](#drafts)).
 
 ### Opening and New
@@ -532,7 +535,7 @@ A draft is a value in the database `blockr-storage` of the browser's IndexedDB, 
 
 | Property | What it holds |
 |---|---|
-| `id` | The id that the page minted as the board opened, a version 4 UUID. |
+| `id` | The id that the page minted through `core.mintId()` as it first wrote the draft, in the shape that the blockr option `rand_id` names, such as `calm_heron` by default. |
 | `app` | The path of the page's URL, so that two apps on one server keep their drafts apart. |
 | `record` | The open record's `owner`, `key` and `version`, and when that version was `saved`, or null for a board that no record holds. |
 | `name` | The board's name. |
@@ -546,15 +549,33 @@ The plugin logs each failure of the browser that it catches at error, with what 
 
 #### When the plugin writes a draft
 
+Unsaved work is what undo can take back.
 When a board opens, the plugin waits until every plugin's `start` has run on it.
-It then keeps the board object and its text, since the board holds no unsaved work yet.
-It keeps them again once a save lands.
-The first change after that starts a timer of the seconds that `storage_drafts` gives, and later changes do not restart it.
-The plugin checks the board when the timer runs out, when the page hides or shows, and before it opens another board.
-A check finds unsaved work as Save does, first by the board object and then by the board's text:
+It then records the number that `core.store.lastUndoStep()` gives, the number of the undo list's last step, since the board holds no unsaved work yet.
+When a save lands, the plugin records the number that Save read with the board.
+It does so too when Save finds that the board's text is the one saved last.
+The board holds unsaved work while the store gives another number than the one that the plugin recorded.
 
-- If the board is back where the plugin kept it, or only steps that undo does not take back changed it since, the plugin keeps the board and deletes the board's draft.
-- If the board holds no block, the plugin deletes the board's draft.
+A step that undo does not take back leaves the number as it is.
+A switch of the dock's view is such a step, and so are the DAG's layout of a board that holds no positions and a message of the assistant.
+So the plugin does not write a draft of a board that only such steps changed.
+After an undo back to where the plugin recorded the number, the two numbers are the same again, and the plugin deletes the board's draft.
+In two cases, the numbers differ although the board holds no unsaved work, and the plugin keeps a draft that it does not need:
+
+- The user changes the board back by hand, as by typing an old value again.
+  The draft then stays until the user saves, when Save finds no changes.
+- Undos of two different origins take steps out of the middle of the undo list.
+  The list can then come back to the steps that it held when the plugin recorded the number, but under another number.
+
+Save compares the board with the one that it opened or saved last, not the numbers.
+So Save still adds a version after steps that undo does not take back, such as a switch of views.
+
+The first change after a check starts a timer of the seconds that `storage_drafts` gives, and later changes do not restart it.
+The plugin checks the board when the timer runs out, when the page hides or shows, and before it opens another board.
+A check compares the numbers first, so the plugin calls `core.store.save()` only for a board that holds unsaved work, however many messages a long conversation with the assistant adds.
+Then:
+
+- If the board holds no unsaved work, or no block, the plugin deletes the board's draft.
 - If the draft holds the board's text already, the plugin writes nothing.
   It writes the draft again only if another page deleted it.
 - Otherwise the plugin writes the board's text as the board's draft.
@@ -569,25 +590,12 @@ The save status of the next board then says "Autosave failed" until the plugin c
 If the check took longer, its tooltip says that the browser did not write the draft of the previous board within 2 seconds.
 A board that another plugin opens through `core.store.open()` gets no check first, so the draft of the board before holds that board as the plugin last checked it.
 
-A step that undo does not take back does not count as unsaved work.
-A switch of the dock's view is such a step, and so are the DAG's layout of a board that holds no positions and a message of the assistant.
-If the board held no unsaved work before such a step, the plugin keeps the board after it:
-
-- If the timer does not run, the plugin keeps the board once the task that took the step ends, and starts the timer.
-- Otherwise, the plugin keeps the board when it next checks the board.
-
-So for such steps, the plugin calls `core.store.save()` at most twice per run of the timer, however many come, as the messages of a long conversation with the assistant do.
-The plugin does not write a draft of a board that only such steps changed.
-A step that undo takes back is unsaved work, and so is every step after it, until the board is back where the plugin kept it.
-One case leaves a draft of a board that holds no unsaved work.
-The user takes a step that undo takes back while the timer runs after a step that undo does not take back, and then undoes it.
-The plugin kept the board from before the step that undo does not take back, so the board's text after the undo is not the text that the plugin kept.
-Save compares the board with the one that it opened or saved last, not with the one that drafts keep, so Save still adds a version for a board that only such steps changed.
-
 #### The drafts button and its dialog
 
-When a board opens, the page takes the Web Lock named `blockr-storage-draft:` followed by the id of the board's draft.
-It holds the lock until the next board opens or the page closes.
+Before the plugin first writes a board's draft, it mints the draft's id through `core.mintId()`, so that the id takes the shape that the blockr option `rand_id` names, as the app's other ids do.
+The id is one that no draft in the browser holds, those of every app on the server included.
+The page then takes the Web Lock named `blockr-storage-draft:` followed by the id, and holds it until the next board opens or the page closes.
+If another page holds that lock, as when that page minted the same id and has not written its draft yet, the plugin mints another id.
 So a draft whose lock no page holds is one that no page writes any more, since its page closed, crashed or opened another board.
 The drafts button counts the drafts of the app whose lock no page holds, as "1 draft" or "3 drafts".
 A browser offers the Web Locks API only to a secure page, such as one served over HTTPS.
@@ -609,8 +617,8 @@ Restore takes these steps:
 1. It closes the dialog, and reads the draft again, since another page may have restored or discarded it meanwhile.
 2. It checks the board on the page, as before every opening, and opens the draft's board through `core.store.open()`, with no reload.
 3. It holds the draft's record as open, so that the URL names it, or drops the record if the draft names none.
-   The plugin does not keep the restored board's object or text, for drafts or for Save, since the work that the board holds is saved nowhere else.
-   So the next Save adds a version, even if the user changes nothing.
+   The plugin records no number of the undo list for drafts, and keeps no board for Save, since the work that the board holds is saved nowhere else.
+   So the board holds unsaved work, and the next Save adds a version, even if the user changes nothing.
 4. It checks the board at once, so that the page's own draft holds the work.
    Once that write worked, it deletes the restored draft.
 
@@ -690,7 +698,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
 - **Calls:** the client of the storage API, the key chooser, the dialogs, the sharing settings, the labels, the zip file, the drafts, `CoreApi`, `download()`, `asLogical()` and `asNumber()` of `@blockr/core/util`, and the page's `location`, `history`, `document`, `indexedDB` and `navigator.locks`.
-  It calls these members of `CoreApi`: `request()`, `blockrOption()`, `store.board()`, `store.save()`, `store.open()`, `store.check()`, `store.subscribe()`, `notifications.notify()` and `log()`.
+  It calls these members of `CoreApi`: `request()`, `blockrOption()`, `mintId()`, `store.board()`, `store.save()`, `store.lastUndoStep()`, `store.open()`, `store.check()`, `store.subscribe()`, `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would, and a stand-in for the sharing settings keeps what the plugin passes them.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.
@@ -704,12 +712,12 @@ A change that fails after the user closed the sharing settings raises one, with 
   The tests of the dialogs cover what the plugin does for them, the URLs of their links among it.
   [`drafts.test.ts`][drafts-test] covers drafts, with an IndexedDB in memory from fake-indexeddb, a stand-in for the Web Locks API and a stand-in for the drafts dialog.
   It covers the blockr options of drafts, when the plugin writes and deletes a draft, steps that undo does not take back, the drafts button, Restore, Discard and expiry, and what the plugin does when the browser fails.
-  It also checks the board after steps in random orders, against a model of whether the board holds unsaved work.
+  It also checks the board after steps in random orders, Save among them, against a model of the undo list that tells whether the board holds unsaved work.
   A second test reads the drafts in random orders, when the page shows, when the user presses the drafts button and when a board opens, against a model of the warning that the drafts button may be out of date.
 
 ### The drafts
 
-- **Entry point:** [`srcts/drafts/index.ts`][drafts-index], which offers `draftStore()`, `mintDraftId()`, `holdLock()`, `lockedDrafts()` and `showDrafts()`.
+- **Entry point:** [`srcts/drafts/index.ts`][drafts-index], which offers `draftStore()`, `holdLock()`, `lockedDrafts()` and `showDrafts()`.
 - **Data:** none. The browser's IndexedDB holds the drafts, and its Web Locks tell which page writes each draft.
 - **Calls:** IndexedDB, the Web Locks API, React, `openOverlay()`, and blockr.ui's `Modal`, `Dialog`, `Table` and `Button`.
 - **Tests:** [`store.test.ts`][store-test] covers the database of drafts on an IndexedDB in memory, from fake-indexeddb.

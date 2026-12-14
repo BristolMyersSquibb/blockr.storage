@@ -1,11 +1,11 @@
 // Drafts of unsaved work through Record storage, on blockr.core's CoreApi for
 // tests, with an IndexedDB in memory and a stand-in for the Web Locks API
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4): the
-// plugin reads its blockr options through core.blockrOption(), keeps the
-// board's text as the board opened and as a save lands, writes the board's
-// draft as it checks the board after a change, as the page hides and before it
-// opens another board, and deletes the draft once the board holds no unsaved
-// work. The drafts button counts the drafts that wait, and the drafts dialog,
+// plugin reads its blockr options through core.blockrOption(), records the
+// number of the undo list's last step as the board opened and as a save lands,
+// writes the board's draft as it checks the board after a change, as the page
+// hides and before it opens another board, and deletes the draft once the
+// board holds no unsaved work. The drafts button counts the drafts that wait, and the drafts dialog,
 // a stand-in that the test drives, restores and discards them.
 // The page's URL is that of the app at /app/, whose user is jane. The backend
 // keeps jane's sales-review, saved 5 minutes ago, and john's q3-cohorts, saved
@@ -221,7 +221,7 @@ describe("writing a draft", () => {
     const [written, ...rest] = await stored(s);
     expect(rest).toEqual([]);
     expect(written).toEqual({
-      id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) as unknown,
+      id: expect.stringMatching(/^[a-z]+_[a-z]+$/) as unknown,
       app: APP,
       record: { owner: "jane", key: "sales-review", version: "7", saved: before(300) },
       name: "Sales review, revised",
@@ -242,6 +242,38 @@ describe("writing a draft", () => {
 
     expect((await stored(s)).map((each) => [each.record, each.name])).toEqual([[null, "Iris review, revised"]]);
     expect((await stored(s, "/other/")).map((each) => each.name)).toEqual(["Iris review, elsewhere"]);
+  });
+
+  test.each([
+    ["uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/],
+    ["letters_12", /^[a-z]{12}$/],
+  ])("mints the draft's id through core.mintId(), in the shape that the blockr option rand_id names, as %s", async (shape, pattern) => {
+    const s = await started({ records: seeded(), blockrOptions: { rand_id: shape } });
+
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+    await checked(s);
+
+    expect((await stored(s)).map((each) => each.id)).toEqual([expect.stringMatching(pattern)]);
+  });
+
+  test("mints an id that no draft in the browser holds and whose lock no page holds, and holds the lock from the first write", async () => {
+    const db = new IDBFactory();
+    const locks = standInLocks();
+    const s = await started({ records: seeded(), indexedDB: db, locks });
+    // Every draw of core.mintId() gives the same id now, so that its fallbacks
+    // with a number come next.
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const first = s.stub.core.mintId(() => false);
+    await seed(db, draft({ id: first, app: "/other/" }));
+    void locks.request(`blockr-storage-draft:${first}_2`, () => new Promise(() => undefined));
+    expect(locks.names()).toEqual([`blockr-storage-draft:${first}_2`]);
+
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+    await checked(s);
+
+    expect((await stored(s)).map((each) => each.id)).toEqual([`${first}_3`]);
+    expect((await stored(s, "/other/")).map((each) => each.id)).toEqual([first]);
+    expect(locks.names()).toEqual([`blockr-storage-draft:${first}_2`, `blockr-storage-draft:${first}_3`]);
   });
 
   test("checks the board once the seconds of storage_drafts have run from the first change, which later changes do not restart", async () => {
@@ -329,6 +361,23 @@ describe("writing a draft", () => {
     expect(status(s)).toBe("Just now");
   });
 
+  test("deletes the draft once Save finds no changes, after the user changed the board back by hand", async () => {
+    const s = await started({ records: seeded() });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    s.stub.core.store.apply({ name: "Sales review, revised" });
+    s.stub.core.store.apply({ name: "Sales review" });
+    await checked(s);
+    expect(await stored(s)).toHaveLength(1);
+
+    await s.run("save-menu", "save");
+    await s.settle();
+
+    expect(notices(s)).toEqual([{ code: "no_changes", message: "No changes to save" }]);
+    expect(await stored(s)).toEqual([]);
+    expect(status(s)).toBe("5 mins ago");
+  });
+
   test("keeps in a draft what changed while the save ran", async () => {
     const adding = deferred<AddVersionReply>();
     const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, addVersion: () => adding.promise }) });
@@ -370,7 +419,7 @@ describe("writing a draft", () => {
     expect(s.has("drafts")).toBe(false);
     expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser does not let this page store drafts." }]);
     const written = s.stub.logged.find((line) => line.level === "error" && line.message === "The plugin did not write the board's draft.");
-    expect(written?.attributes).toEqual({ "blockr.draft.id": expect.any(String) as unknown });
+    expect(written?.attributes).toEqual({});
     expect(written?.error?.cause).toEqual(new Error("This page has no IndexedDB, where the plugin keeps drafts."));
   });
 
@@ -449,7 +498,7 @@ describe("a step that undo does not take back", () => {
     expect(status(s)).toBe("Not saved");
   });
 
-  test("is kept with the board, so that an undo back to it deletes the draft", async () => {
+  test("leaves the number of the undo list's last step as it is, so that an undo of the edit after it deletes the draft", async () => {
     const s = await started({ records: seeded() });
     s.stub.core.store.apply({ name: "Laid out" }, "user", { undo: false });
     await s.settle();
@@ -473,35 +522,40 @@ describe("a step that undo does not take back", () => {
     expect((await stored(s)).map((each) => each.name)).toEqual(["Edited, then laid out"]);
   });
 
-  test("has the plugin write the board's text out once for a run of them, and once more as it checks the board", async () => {
-    const s = await started({ records: seeded(), blockrOptions: { storage_drafts: 60 } });
+  test("does not have the plugin write the board's text out, however many come, as the messages of a long conversation with the assistant do", async () => {
+    const s = await started({ records: seeded(), blockrOptions: { storage_drafts: 0 } });
     const saves = vi.spyOn(s.stub.core.store, "save");
 
     for (let i = 1; i <= 20; i++) {
       s.stub.core.store.apply({ name: `Message ${String(i)}` }, "user", { undo: false });
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await s.settle();
     }
-    expect(saves).toHaveBeenCalledTimes(1);
-    await visibility(s, "hidden");
-    expect(saves).toHaveBeenCalledTimes(2);
+    await checked(s);
+    expect(saves).not.toHaveBeenCalled();
 
-    s.stub.core.store.apply({ name: "Edited" });
-    s.stub.core.store.undo();
-    await visibility(s, "visible");
-
-    expect(boardName(s)).toBe("Message 20");
-    expect(await stored(s)).toEqual([]);
-  });
-
-  test("counts as unsaved work if a step that undo takes back follows it in the same task", async () => {
-    const s = await started({ records: seeded() });
-    s.stub.core.store.apply({ name: "Laid out" }, "user", { undo: false });
     s.stub.core.store.apply({ name: "Edited" });
     s.stub.core.store.undo();
     await checked(s);
 
-    expect(boardName(s)).toBe("Laid out");
-    expect((await stored(s)).map((each) => each.name)).toEqual(["Laid out"]);
+    expect(boardName(s)).toBe("Message 20");
+    expect(await stored(s)).toEqual([]);
+    expect(saves).not.toHaveBeenCalled();
+  });
+
+  test("leaves no draft once the user undoes the edit before it, as when the user undoes the assistant's edit after its reply", async () => {
+    const s = await started({ records: seeded() });
+    s.stub.core.store.apply({ stacks: { rm: ["s1"] } }, "assistant");
+    s.stub.core.store.apply({ name: "Replied" }, "assistant", { undo: false });
+    await checked(s);
+    expect((await stored(s)).map((each) => each.name)).toEqual(["Replied"]);
+
+    s.stub.core.store.undo();
+    await checked(s);
+
+    expect(Object.keys(s.stub.core.store.board().stacks)).toEqual(["s1"]);
+    expect(boardName(s)).toBe("Replied");
+    expect(await stored(s)).toEqual([]);
   });
 });
 
@@ -539,7 +593,7 @@ describe("the drafts button", () => {
     expect(s.has("drafts")).toBe(false);
 
     closing.resolve(undefined);
-    await vi.waitUntil(() => locks.names().length === 1, { interval: 10 });
+    await vi.waitUntil(() => locks.names().length === 0, { interval: 10 });
     await visibility(s, "visible");
 
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
@@ -621,8 +675,9 @@ describe("the drafts button", () => {
     const second = await started({ records: seeded(), indexedDB: db, locks });
     expect(second.has("drafts")).toBe(false);
 
+    expect(locks.names()).toHaveLength(1);
     first.stub.stop();
-    await vi.waitUntil(() => locks.names().length === 1, { interval: 10 });
+    await vi.waitUntil(() => locks.names().length === 0, { interval: 10 });
     await visibility(second, "visible");
 
     expect(second.control("drafts")).toMatchObject({ label: "1 draft" });
@@ -844,73 +899,70 @@ describe("expiry", () => {
 });
 
 describe("checks after steps in random orders", () => {
-  type Step = "edit" | "layout" | "undo" | "redo" | "task" | "check";
+  type Step = "edit" | "layout" | "undo" | "redo" | "save" | "task" | "check";
   // Undo comes twice as often as an edit, so that the board often comes back
-  // to the text that the plugin keeps.
-  const STEPS: readonly Step[] = ["edit", "layout", "undo", "undo", "redo", "task", "check"];
+  // to where the plugin recorded the number.
+  const STEPS: readonly Step[] = ["edit", "layout", "undo", "undo", "redo", "save", "task", "check"];
 
-  // Takes the steps that the seed draws, and after each check, one as the page
-  // hides, compares the page's draft with what the rule gives. The test tracks
-  // the rule from what each step did to the board:
-  // - The plugin keeps the board as it opened.
-  // - It keeps the board after a task whose steps undo does not take back, if
-  //   the board held no unsaved work and the timer did not run, and then
-  //   starts the timer. A step that undo takes back starts the timer too.
-  // - A check finds that the board holds no unsaved work if only steps that
-  //   undo does not take back changed the board since the plugin kept it, or
-  //   if the board's text is the kept text. The plugin then keeps the board,
-  //   and stops the timer.
-  // No draft holds a board without unsaved work, nor one that holds no block.
+  // Takes the steps that the seed draws on the board of jane's sales-review,
+  // and after each check, one as the page hides, compares the page's draft
+  // with what the rule gives. The test tracks the rule with a model of the
+  // undo list and the redo list, which it builds from the steps, not from the
+  // store's numbers:
+  // - An edit puts a step of its own onto the undo list, and empties the redo
+  //   list.
+  // - A layout is a step that undo does not take back. It leaves both lists as
+  //   they are.
+  // - An undo moves the undo list's last step onto the redo list, and a redo
+  //   moves it back.
+  // - Save, whether it adds a version or finds no changes, leaves the board
+  //   with no unsaved work.
+  // The board holds unsaved work while the undo list holds other steps than
+  // it held as the board opened or as Save read the board last. No draft
+  // holds a board without unsaved work, nor one that holds no block.
   // Otherwise the draft holds the board's text.
   test.each(Array.from({ length: 32 }, (_, i) => i + 1))("keep the draft in step with the board, for seed %i", async (seed) => {
     const s = await started({ records: seeded() });
+    await s.run("workflows", "open-1");
+    await s.settle();
     const { store } = s.stub.core;
     const draw = random(seed);
-    let kept = store.save();
-    let clean = true;
-    let timer = false;
-    let undoable = false;
-    let laidOut = false;
+    let undo: number[] = [];
+    let redo: number[] = [];
+    let saved: number[] = [];
     let names = 0;
     const taken: Step[] = [];
-
-    const endTask = async (): Promise<void> => {
-      await Promise.resolve();
-      if (clean && undoable) clean = false;
-      else if (clean && laidOut && !timer) kept = store.save();
-      if (undoable || laidOut) timer = true;
-      undoable = false;
-      laidOut = false;
-      await s.settle();
-    };
-    // What a check of the board's text does to what the plugin keeps, and
-    // whether the board then holds no unsaved work.
-    const checkBoard = (text: string): boolean => {
-      if (clean || text === kept) {
-        kept = text;
-        clean = true;
-      }
-      timer = false;
-      return clean;
-    };
 
     for (let i = 0; i < 30; i++) {
       const step = STEPS[Math.floor(draw() * STEPS.length)] ?? "task";
       taken.push(step);
-      const board = store.board();
-      if (step === "edit") store.apply({ name: `Edit ${String((names += 1))}` });
+      if (step === "edit") {
+        store.apply({ name: `Edit ${String((names += 1))}` });
+        undo = [...undo, names];
+        redo = [];
+      }
       if (step === "layout") store.apply({ name: `Layout ${String((names += 1))}` }, "user", { undo: false });
-      if (step === "undo" && store.canUndo()) store.undo();
-      if (step === "redo" && store.canRedo()) store.redo();
-      const changed = store.board() !== board;
-      if (changed && step === "layout") laidOut = true;
-      else if (changed) undoable = true;
-      if (step === "task") await endTask();
+      if (step === "undo" && store.canUndo()) {
+        store.undo();
+        redo = [...redo, ...undo.slice(-1)];
+        undo = undo.slice(0, -1);
+      }
+      if (step === "redo" && store.canRedo()) {
+        store.redo();
+        undo = [...undo, ...redo.slice(-1)];
+        redo = redo.slice(0, -1);
+      }
+      if (step === "save") {
+        await s.run("save-menu", "save");
+        saved = undo;
+      }
+      if (step === "save" || step === "task") await s.settle();
       if (step !== "check") continue;
-      await endTask();
+      await s.settle();
       await visibility(s, "hidden");
+      const clean = undo.length === saved.length && undo.every((each, j) => each === saved[j]);
       const text = store.save();
-      const expected = checkBoard(text) || Object.keys(store.board().blocks).length === 0 ? [] : [text];
+      const expected = clean || Object.keys(store.board().blocks).length === 0 ? [] : [text];
       expect((await stored(s)).map((each) => each.board), `seed ${String(seed)}: ${taken.join(", ")}`).toEqual(expected);
     }
   });

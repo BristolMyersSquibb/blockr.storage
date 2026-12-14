@@ -1,13 +1,14 @@
 // The drafts in the browser's database, on an IndexedDB in memory: the store
-// writes, reads and deletes each draft by its id, lists the drafts of an app,
-// the latest first, and deletes those that expired. It skips values of another
+// writes, reads and deletes each draft by its id, gives the ids of every app's
+// drafts, lists the drafts of an app, the latest first, and deletes those that
+// expired. It skips values of another
 // shape, as a later version of the plugin may write them. It closes the
 // database as another page deletes it, and opens it anew once the browser has
 // closed the connection.
 
 import { describe, expect, test } from "vitest";
 import { forceCloseDatabase, IDBFactory } from "fake-indexeddb";
-import { draftStore, mintDraftId } from "./index.ts";
+import { draftStore } from "./index.ts";
 import type { Draft } from "./index.ts";
 
 const APP = "/app/";
@@ -79,6 +80,13 @@ describe("the database of drafts", () => {
     await store.remove("open");
     expect(await store.has("open")).toBe(false);
     expect(await store.get("open")).toBeUndefined();
+  });
+
+  test("gives the ids of every value in the database, those of other apps and of another shape included", async () => {
+    const factory = new IDBFactory();
+    await writeRaw(factory, draft("valid", 8), draft("other-app", 9, { app: "/other/" }), { id: "no-board", app: APP, record: null, name: "Iris review", written: at(9) });
+
+    expect([...(await draftStore(factory).ids())].sort()).toEqual(["no-board", "other-app", "valid"]);
   });
 
   test("lists the drafts of the app, the latest first", async () => {
@@ -175,11 +183,3 @@ describe("the database of drafts", () => {
   });
 });
 
-describe("the id of a draft", () => {
-  test("is a version 4 UUID, a new one each time", () => {
-    const minted = Array.from({ length: 100 }, () => mintDraftId());
-
-    for (const id of minted) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(new Set(minted).size).toBe(100);
-  });
-});

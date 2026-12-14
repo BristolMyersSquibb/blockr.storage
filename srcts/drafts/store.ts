@@ -21,7 +21,10 @@ export interface DraftRecord {
 
 /** A draft of unsaved work, as the database holds it. */
 export interface Draft {
-  /** The id that the page minted as the board opened, which is the draft's only key. */
+  /**
+   * The id that the page minted through `core.mintId()` as it first wrote the
+   * draft, which is the draft's only key.
+   */
   readonly id: string;
   /** The path of the page's URL, so that two apps on one server keep their drafts apart. */
   readonly app: string;
@@ -35,21 +38,6 @@ export interface Draft {
   readonly written: string;
 }
 
-/**
- * A new id for a draft: a version 4 UUID, which core draws in the same way
- * from 16 random bytes, of which the seventh holds the version and the ninth
- * the variant, in hex, grouped as 8-4-4-4-12. The bytes come from
- * `crypto.getRandomValues()`, since `crypto.randomUUID()` exists only in a
- * secure context.
- */
-export function mintDraftId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-  const text = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join("-");
-}
-
 /** The drafts in the browser's database. */
 export interface DraftStore {
   /** Writes the draft, in the place of the one of its id. */
@@ -60,6 +48,8 @@ export interface DraftStore {
   get(id: string): Promise<Draft | undefined>;
   /** Deletes the draft of the id, if the database holds one. */
   remove(id: string): Promise<void>;
+  /** The ids of the drafts in the database, those of every app. */
+  ids(): Promise<ReadonlySet<string>>;
   /** The drafts of the app, the latest first. */
   list(app: string): Promise<Draft[]>;
   /**
@@ -122,6 +112,11 @@ export function draftStore(factory: IDBFactory | undefined): DraftStore {
     async remove(id) {
       const db = await database();
       await done(db, "readwrite", (drafts) => drafts.delete(id));
+    },
+    async ids() {
+      const db = await database();
+      const keys = await done(db, "readonly", (drafts) => drafts.getAllKeys());
+      return new Set(keys.filter((key) => typeof key === "string"));
     },
     async list(app) {
       const db = await database();

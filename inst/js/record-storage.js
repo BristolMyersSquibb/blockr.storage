@@ -367,13 +367,21 @@ var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem", mar
 // srcts/drafts/locks.ts
 var PREFIX = "blockr-storage-draft:";
 function holdLock(locks, id, refused) {
-  if (locks === void 0) return () => void 0;
-  let release = () => void 0;
-  const held = new Promise((resolve) => {
-    release = resolve;
+  const none = () => void 0;
+  if (locks === void 0) return Promise.resolve(none);
+  return new Promise((resolve) => {
+    let release = none;
+    const held = new Promise((done2) => {
+      release = done2;
+    });
+    locks.request(`${PREFIX}${id}`, { ifAvailable: true }, (lock) => {
+      resolve(lock === null ? void 0 : release);
+      return lock === null ? void 0 : held;
+    }).catch((error) => {
+      refused(error);
+      resolve(none);
+    });
   });
-  locks.request(`${PREFIX}${id}`, () => held).catch(refused);
-  return release;
 }
 async function lockedDrafts(locks) {
   if (locks === void 0) return void 0;
@@ -382,13 +390,6 @@ async function lockedDrafts(locks) {
 }
 
 // srcts/drafts/store.ts
-function mintDraftId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] ?? 0) & 15 | 64;
-  bytes[8] = (bytes[8] ?? 0) & 63 | 128;
-  const text = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join("-");
-}
 var DATABASE = "blockr-storage";
 var DRAFTS = "drafts";
 var WRITTEN = "written";
@@ -429,6 +430,11 @@ function draftStore(factory) {
     async remove(id) {
       const db = await database();
       await done(db, "readwrite", (drafts) => drafts.delete(id));
+    },
+    async ids() {
+      const db = await database();
+      const keys = await done(db, "readonly", (drafts) => drafts.getAllKeys());
+      return new Set(keys.filter((key) => typeof key === "string"));
     },
     async list(app) {
       const db = await database();
@@ -1588,10 +1594,9 @@ function drafting(options) {
     if (core.lock.load || known?.seconds === false) return;
     const tracker = {
       core,
-      id: mintDraftId(),
-      kept: void 0,
-      clean: false,
-      moving: false,
+      id: void 0,
+      release: () => void 0,
+      step: void 0,
       timer: void 0,
       timing: false,
       checked: void 0,
@@ -1599,9 +1604,6 @@ function drafting(options) {
       queue: Promise.resolve()
     };
     current = tracker;
-    const release = holdLock(locks(), tracker.id, (error) => {
-      logDraftFailure(core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, tracker.id);
-    });
     const doc = page().document;
     const visibilityChanged = () => {
       void check(tracker);
@@ -1611,12 +1613,9 @@ function drafting(options) {
     let unsubscribe = () => void 0;
     queueMicrotask(() => {
       if (current !== tracker) return;
-      if (!restored) {
-        tracker.kept = { board: core.store.board(), text: core.store.save() };
-        tracker.clean = true;
-      }
+      if (!restored) tracker.step = core.store.lastUndoStep();
       unsubscribe = core.store.subscribe((change) => {
-        changed(tracker, change);
+        if ("delta" in change) schedule(tracker);
       });
     });
     const stop = () => {
@@ -1625,7 +1624,7 @@ function drafting(options) {
       tracker.timer = void 0;
       unsubscribe();
       doc.removeEventListener("visibilitychange", visibilityChanged);
-      release();
+      tracker.release();
     };
     signal.addEventListener("abort", stop, { once: true });
     settingsOf(core).then(
@@ -1647,27 +1646,6 @@ function drafting(options) {
         notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage3(error) });
       }
     );
-  }
-  function changed(tracker, change) {
-    if (!("delta" in change)) return;
-    if (tracker.clean && change.delta.undo === false) {
-      if (tracker.moving || tracker.timer !== void 0 || tracker.timing) return;
-      tracker.moving = true;
-      queueMicrotask(() => {
-        move(tracker);
-      });
-      return;
-    }
-    tracker.clean = false;
-    tracker.moving = false;
-    schedule(tracker);
-  }
-  function move(tracker) {
-    if (!tracker.moving) return;
-    tracker.moving = false;
-    if (!tracker.clean || current !== tracker) return;
-    tracker.kept = { board: tracker.core.store.board(), text: tracker.core.store.save() };
-    schedule(tracker);
   }
   function schedule(tracker) {
     if (tracker.timer !== void 0 || tracker.timing) return;
@@ -1703,23 +1681,16 @@ function drafting(options) {
     }
     if (read.seconds === false || current !== tracker) return false;
     const { store: boards } = tracker.core;
+    if (boards.lastUndoStep() === tracker.step) return clear(tracker);
     const board = boards.board();
-    if (board === tracker.kept?.board) {
-      tracker.clean = true;
-      return clear(tracker);
-    }
+    if (Object.keys(board.blocks).length === 0) return clear(tracker);
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (tracker.clean || text === tracker.kept?.text) {
-      tracker.kept = { board, text };
-      tracker.clean = true;
-      return clear(tracker);
-    }
-    if (Object.keys(board.blocks).length === 0) return clear(tracker);
     if (text === tracker.written && await holds(tracker)) return true;
     return write(tracker, board, text);
   }
   async function holds(tracker) {
+    if (tracker.id === void 0) return false;
     try {
       return await drafts().has(tracker.id);
     } catch {
@@ -1727,10 +1698,12 @@ function drafting(options) {
     }
   }
   async function write(tracker, board, text) {
-    const draft = { id: tracker.id, app: app(), record: record(), name: board.name, board: text, written: now().toISOString() };
+    const fields = { app: app(), record: record(), name: board.name, board: text };
     let failed;
     try {
-      await drafts().put(draft);
+      const id = tracker.id ?? await claim(tracker);
+      if (id === void 0) return false;
+      await drafts().put({ id, ...fields, written: now().toISOString() });
       tracker.written = text;
     } catch (error) {
       failed = unwritten(error);
@@ -1742,6 +1715,25 @@ function drafting(options) {
     }
     return failed === void 0;
   }
+  async function claim(tracker) {
+    const taken = new Set(await drafts().ids());
+    for (; ; ) {
+      const id = tracker.core.mintId((minted) => taken.has(minted));
+      const release = await holdLock(locks(), id, (error) => {
+        logDraftFailure(tracker.core, "The browser did not give the page a lock on its draft, so other pages count the draft as waiting.", error, id);
+      });
+      if (release === void 0) {
+        taken.add(id);
+      } else if (current !== tracker) {
+        release();
+        return void 0;
+      } else {
+        tracker.id = id;
+        tracker.release = release;
+        return id;
+      }
+    }
+  }
   function unwritten(error) {
     if (factory() === void 0) return NO_STORAGE;
     if (error instanceof DOMException && error.name === "QuotaExceededError") return "The browser's storage for this site is full.";
@@ -1752,7 +1744,7 @@ function drafting(options) {
       status = void 0;
       emit();
     }
-    if (tracker.written === void 0) return false;
+    if (tracker.written === void 0 || tracker.id === void 0) return false;
     try {
       await drafts().remove(tracker.id);
       tracker.written = void 0;
@@ -1780,11 +1772,10 @@ function drafting(options) {
       emit();
     }
   }
-  function saved(board, text) {
+  function saved(step) {
     const tracker = current;
     if (tracker === void 0) return;
-    tracker.kept = { board, text };
-    tracker.clean = tracker.core.store.board() === board;
+    tracker.step = step;
     void check(tracker);
   }
   async function refresh(options2 = {}) {
@@ -2121,6 +2112,7 @@ function recordStorage(options = {}) {
       return;
     }
     const board = at.store.board();
+    const step = at.store.lastUndoStep();
     if (last?.board === board) {
       notice("save", NO_CHANGES);
       return;
@@ -2128,6 +2120,7 @@ function recordStorage(options = {}) {
     const text = at.store.save();
     if (last?.text === text) {
       last = { board, text };
+      drafts.saved(step);
       notice("save", NO_CHANGES);
       return;
     }
@@ -2143,7 +2136,7 @@ function recordStorage(options = {}) {
       const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
       if (started === boards) {
         hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
-        drafts.saved(board, text);
+        drafts.saved(step);
       }
       notice("save", saved(record));
     } catch (error) {
@@ -2202,6 +2195,7 @@ function recordStorage(options = {}) {
   }
   async function create(made, at, key) {
     const board = at.store.board();
+    const step = at.store.lastUndoStep();
     const text = at.store.save();
     const started = boards;
     busy = "saving";
@@ -2211,7 +2205,7 @@ function recordStorage(options = {}) {
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) {
         hold(record, { board, text });
-        drafts.saved(board, text);
+        drafts.saved(step);
       }
       notice("save", saved(record));
     } catch (error) {

@@ -2,6 +2,7 @@
 // open, so that other pages tell a draft that a page still writes from one
 // that waits to be restored, as Drafts in the browser has it
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#the-drafts-button-and-its-dialog).
+// The page takes the lock before it first writes the draft.
 // The browser releases a page's locks once the page ends, a crash included.
 // The apps on one origin share one space of lock names, so each lock's name
 // is the prefix and the draft's id.
@@ -11,18 +12,31 @@
 const PREFIX = "blockr-storage-draft:";
 
 /**
- * Holds the lock of the draft of the id until the function that it returns
- * runs, or holds nothing without the Web Locks API. Where the browser refuses
- * the lock, it calls `refused` with why.
+ * Takes the lock of the draft of the id, unless another page holds it. Once
+ * the page holds the lock, it resolves with the function that releases the
+ * lock. It resolves with undefined if another page holds the lock. Without the
+ * Web Locks API, it resolves at once with a function that does nothing. If the
+ * browser refuses the lock, it calls `refused` with why, and resolves as
+ * without the API.
  */
-export function holdLock(locks: LockManager | undefined, id: string, refused: (error: unknown) => void): () => void {
-  if (locks === undefined) return () => undefined;
-  let release = (): void => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+export function holdLock(locks: LockManager | undefined, id: string, refused: (error: unknown) => void): Promise<(() => void) | undefined> {
+  const none = (): void => undefined;
+  if (locks === undefined) return Promise.resolve(none);
+  return new Promise((resolve) => {
+    let release = none;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    locks
+      .request(`${PREFIX}${id}`, { ifAvailable: true }, (lock) => {
+        resolve(lock === null ? undefined : release);
+        return lock === null ? undefined : held;
+      })
+      .catch((error: unknown) => {
+        refused(error);
+        resolve(none);
+      });
   });
-  locks.request(`${PREFIX}${id}`, () => held).catch(refused);
-  return release;
 }
 
 /**
