@@ -99,7 +99,7 @@
 // upload, raises a notification for each that failed.
 // Core withdraws them all as the next board opens.
 
-import type { Board, CoreApi, Json, JsonBoard, PluginClass, PluginClassId, Raised } from "@blockr/core";
+import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
 import { asError, download, errorMessage } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
@@ -1049,13 +1049,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Upload stores each file in turn as a new record, under the key that
   // suggest_key makes from the file's name without .json, so that an upload
   // never adds a version to another record. It stores a file only once
-  // core.store.check() passes the board in it, and skips any other, a file of
+  // core.store.read() reads the board in it, and skips any other, a file of
   // today's stack among them, with a notification that names the file and
   // why. It skips a file whose key the backend still refuses, as when another
   // page took the key in the meantime, in the same way.
-  // Each record takes the name of the board in its file. The upload reads that
-  // name from the file's text, since core.store.read() would tell the user
-  // what the board leaves out, while the record keeps the whole file.
+  // Each record takes the name of the board that read() gives. The record
+  // keeps the whole file, so the upload drops the notification of what this
+  // app would leave out of the board.
   async function upload(files: readonly File[]): Promise<void> {
     const made = client;
     if (made === undefined || files.length === 0) return;
@@ -1071,8 +1071,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         failures.push([what, failure(error, skipped)]);
         continue;
       }
+      let name: string;
       try {
-        await current().store.check(text);
+        ({ name } = (await current().store.read(text, { notifier: () => undefined })).board);
       } catch (error) {
         // The store refuses a board with a StoreError, which @blockr/core
         // exports as a type alone. Anything else is a fault, which only the
@@ -1085,8 +1086,6 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage(error)}` }]);
         continue;
       }
-      // The check refuses a board whose name is no string.
-      const { name } = (JSON.parse(text) as JsonBoard).board;
       let stored: Key;
       try {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });

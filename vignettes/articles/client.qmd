@@ -493,7 +493,7 @@ Deleting the open record leaves its board on the page, and the plugin drops the 
 Upload takes one or several files, and stores each in turn as a new record:
 
 1. Upload opens the browser's file picker within the user's click, since a browser opens a file picker only there.
-2. For each file, the plugin checks the board through `core.store.check()`, as the store would open it.
+2. For each file, the plugin reads the board through `core.store.read()`, which checks it as the store would open it.
    It skips a file that the store refuses, a file of today's stack among them.
 3. It asks `suggest_key` for a key from the file's name without `.json`, such as `sales-review-1` for `sales-review (1).json`.
    So an upload never adds a version to another record.
@@ -718,7 +718,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Entry point:** [`srcts/plugin/index.ts`][plugin-index], which offers `recordStorage()`.
 - **Data:** what outlives the opening of a board ([Record storage](#record-storage)).
 - **Calls:** the client of the storage API, the key chooser, the dialogs, the sharing settings, the labels, the zip file, the drafts, `CoreApi`, `download()`, `asLogical()` and `asNumber()` of `@blockr/core/util`, and the page's `location`, `history`, `document`, `indexedDB` and `navigator.locks`.
-  It calls these members of `CoreApi`: `request()`, `blockrOption()`, `mintId()`, `store.board()`, `store.save()`, `store.lastUndoStep()`, `store.open()`, `store.check()`, `store.subscribe()`, `notifications.notify()` and `log()`.
+  It calls these members of `CoreApi`: `request()`, `blockrOption()`, `mintId()`, `store.board()`, `store.save()`, `store.lastUndoStep()`, `store.open()`, `store.read()`, `store.subscribe()`, `notifications.notify()` and `log()`.
 - **Tests:** they start the plugin on core's `CoreApi` for tests, with R played from the fixtures of core's wire protocol and a backend in memory in the place of the client's.
   A stand-in for the key chooser picks keys as the user would, and a stand-in for the sharing settings keeps what the plugin passes them.
   [`plugin.test.ts`][plugin-test] covers the start and the controls.

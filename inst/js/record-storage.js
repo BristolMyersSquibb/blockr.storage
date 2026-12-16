@@ -2557,8 +2557,9 @@ function recordStorage(options = {}) {
         failures.push([what, failure2(error, skipped)]);
         continue;
       }
+      let name;
       try {
-        await current().store.check(text);
+        ({ name } = (await current().store.read(text, { notifier: () => void 0 })).board);
       } catch (error) {
         if (!(error instanceof Error && error.name === "StoreError")) {
           current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage4(error)}`, { cause: error }));
@@ -2566,7 +2567,6 @@ function recordStorage(options = {}) {
         failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage4(error)}` }]);
         continue;
       }
-      const { name } = JSON.parse(text).board;
       let stored;
       try {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });

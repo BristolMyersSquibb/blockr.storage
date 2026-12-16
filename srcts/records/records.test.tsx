@@ -7,7 +7,7 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago, which jane may open but not save to.
 
-import type { Notification } from "@blockr/core";
+import type { JsonBoard, Notification } from "@blockr/core";
 import { strFromU8, unzipSync } from "fflate";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -1197,6 +1197,21 @@ describe("Upload", () => {
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Uploaded" });
   });
 
+  test("stores the whole file if its board holds a block that this app lacks, and tells the user only that it uploaded the file", async () => {
+    const json = JSON.parse(boardText("Uploaded")) as JsonBoard;
+    const gone = { registry_id: { package: "blockr.core", id: "gone_block" }, version: 1, state: {}, name: "Gone", locked: null };
+    const text = JSON.stringify({ ...json, board: { ...json.board, blocks: { ...json.board.blocks, gone } } });
+    pickingFiles([file("gone.json", text)]);
+    const s = await browsing();
+    const before = s.stub.core.notifications.get().map((n) => n.message);
+
+    await pointerPress(button("Upload"));
+    await settle(s);
+
+    expect(s.backend.records.at(-1)).toMatchObject({ key: "gone", versions: [{ name: "Uploaded", board: text }] });
+    expect(s.stub.core.notifications.get().map((n) => n.message)).toEqual([...before, "Uploaded gone.json as gone"]);
+  });
+
   test("never adds a version to another record", async () => {
     pickingFiles([file("sales-review.json", boardText("Uploaded"))]);
     const s = await browsing();
@@ -1228,7 +1243,7 @@ describe("Upload", () => {
     const errors = expectedErrors(/The check of the board in the file iris\.json failed/);
     pickingFiles([file("iris.json", boardText("Iris"))]);
     const s = await browsing();
-    vi.spyOn(s.stub.core.store, "check").mockRejectedValue(new TypeError("The schema cannot be read."));
+    vi.spyOn(s.stub.core.store, "read").mockRejectedValue(new TypeError("The schema cannot be read."));
 
     await pointerPress(button("Upload"));
     await settle(s);
