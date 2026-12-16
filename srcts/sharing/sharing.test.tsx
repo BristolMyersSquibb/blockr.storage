@@ -18,7 +18,7 @@ import { fieldError, labelled, listNote, openDialog, optionFromLabel, optionLabe
 import { jsonEqual } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 import type { Access, FindUsersReply, StorageClient } from "../client/index.ts";
-import { KNOWN_GROUPS, KNOWN_USERS, memoryBackend, USER } from "../testing/index.ts";
+import { KNOWN_GROUPS, KNOWN_USERS, memoryBackend, seededRandom, USER } from "../testing/index.ts";
 import type { StoredRecord, StoredShare } from "../testing/index.ts";
 import { openSharing } from "./index.ts";
 import type { Sharing } from "./index.ts";
@@ -918,18 +918,6 @@ describe("the sharing settings leave out what the backend's capabilities do not 
   });
 });
 
-// A generator of numbers in [0, 1) from a seed, mulberry32, so that a run of
-// random changes repeats.
-function seeded(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 describe("the sharing settings under random runs of changes", () => {
   // Each run starts from a record of a random access, with a random part of
   // the shares, and takes twelve random steps that the settings offer: a pick
@@ -939,7 +927,7 @@ describe("the sharing settings under random runs of changes", () => {
   // stays in Restricted. They list the backend's shares under Restricted, and
   // only those that can edit under Logged-in and Public.
   test.each([1, 2, 3, 4])("show what the backend holds after each step, from seed %i", async (seed) => {
-    const random = seeded(seed);
+    const random = seededRandom(seed);
     const one = <T,>(items: readonly T[]): T => {
       const item = items[Math.floor(random() * items.length)];
       if (item === undefined) throw new Error("No item to pick from.");

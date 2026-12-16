@@ -29,9 +29,14 @@ export function openOverlay<T>(render: (close: (value: T) => void) => ReactEleme
       if (!open) return;
       open = false;
       signal?.removeEventListener("abort", abort);
-      root.unmount();
-      el.remove();
-      resolve(value);
+      // React refuses to unmount a root while it renders, as when the drafts
+      // dialog closes from an effect once no draft is left, so the root goes
+      // once React is done.
+      queueMicrotask(() => {
+        root.unmount();
+        el.remove();
+        resolve(value);
+      });
     };
     const abort = (): void => {
       close(aborted);

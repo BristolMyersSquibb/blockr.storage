@@ -22,8 +22,8 @@ import { TableLoadMoreItem } from "react-aria-components";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@blockr/ui";
 import type { Version } from "../client/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
-import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, StorageDialog, TABLE_BOX, TABLE_HEADER, usePages } from "./parts.tsx";
+import { openOverlay, StorageDialog, TABLE_BOX, TABLE_HEADER } from "../overlay/index.ts";
+import { Actions, ConfirmDelete, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import type { RecordsSource } from "./source.ts";
 

@@ -35,8 +35,8 @@ import { Button, Cell, Column, FileTrigger, Icon, Row, SearchField, Table, Table
 import type { Version } from "../client/index.ts";
 import { ChevronDown, ChevronRight, Upload } from "../icons/index.ts";
 import { ago, recordLabel } from "../labels/index.ts";
-import { openOverlay } from "../overlay/index.ts";
-import { Actions, ConfirmDelete, ICON_BUTTON, StorageDialog, TABLE_BOX, TABLE_HEADER, usePages } from "./parts.tsx";
+import { openOverlay, StorageDialog, TABLE_BOX, TABLE_HEADER } from "../overlay/index.ts";
+import { Actions, ConfirmDelete, ICON_BUTTON, usePages } from "./parts.tsx";
 import type { Deleting } from "./parts.tsx";
 import { sameRecord } from "./source.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "./source.ts";
