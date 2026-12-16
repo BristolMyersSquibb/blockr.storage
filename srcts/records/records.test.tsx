@@ -124,17 +124,29 @@ function title(): string | undefined {
   return document.getElementById(openDialog().getAttribute("aria-labelledby") ?? "")?.textContent;
 }
 
-// The rows of the table, each by the texts of its cells: the record's label
-// or its version, how long ago it was saved, and Load where the row has it.
-function shown(): string[][] {
-  return rows(openDialog()).map((row) =>
-    [...row.querySelectorAll('[role="rowheader"], [role="gridcell"]')].map((cell) => cell.textContent.trim()).filter((text) => text !== ""),
-  );
+// The texts of a cell, one for each element in it that holds text of its own,
+// in the order of the document, such as the name of a record's board and then
+// the record's key.
+function texts(cell: Element): string[] {
+  return [cell, ...cell.querySelectorAll("*")]
+    .map((el) => [...el.childNodes].map((node) => (node instanceof Text ? node.data : "")).join("").trim())
+    .filter((text) => text !== "");
 }
 
-// The row whose first cell says the text given.
+// The rows of the table, each by the texts of its cells: the name of the
+// record's board above the record's label, or the label alone if the record
+// has no name, or the version, then how long ago it was saved, and Load where
+// the row has it.
+function shown(): string[][] {
+  return rows(openDialog()).map((row) => [...row.querySelectorAll('[role="rowheader"], [role="gridcell"]')].flatMap(texts));
+}
+
+// The row whose first cell says the text given, such as a record's label.
 function row(text: string): HTMLElement {
-  const found = rows(openDialog()).find((el) => el.querySelector('[role="rowheader"]')?.textContent.trim() === text);
+  const found = rows(openDialog()).find((el) => {
+    const header = el.querySelector('[role="rowheader"]');
+    return header !== null && texts(header).includes(text);
+  });
   if (found === undefined) throw new Error(`The table holds no row ${text}.`);
   return found;
 }
@@ -251,9 +263,9 @@ describe("opening the dialog", () => {
     expect(title()).toBe("All workflows");
     expect(listed).toHaveBeenCalledTimes(1);
     expect(shown()).toEqual([
-      ["iris", "1 min ago", "Load"],
-      ["sales-review", "5 mins ago", "Load"],
-      ["john/q3-cohorts", "1 hour ago", "Load"],
+      ["Iris", "iris", "1 min ago", "Load"],
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
     ]);
   });
 
@@ -282,7 +294,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
 
     await step(() => {
       fail?.();
@@ -315,7 +327,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   test("says that it waits for the listing until the backend has answered as the plugin starts, and shows Upload from then on", async () => {
@@ -338,7 +350,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
     expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).toContain("Upload");
   });
 
@@ -427,19 +439,24 @@ describe("opening the dialog", () => {
 });
 
 describe("the search", () => {
-  test("filters the records by their key and their owner, ignoring case", async () => {
+  test("filters the records by the names of their boards, their keys and their owners, ignoring case", async () => {
     await browsing();
     const field = find(openDialog(), "input", HTMLInputElement);
 
     await step(() => {
-      type(field, "Q3");
+      type(field, "q3 C");
     });
-    expect(shown().map(([label]) => label)).toEqual(["john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
+
+    await step(() => {
+      type(field, "Q3-c");
+    });
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
 
     await step(() => {
       type(field, "JANE");
     });
-    expect(shown().map(([label]) => label)).toEqual(["sales-review"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review"]);
 
     await step(() => {
       type(field, "zzz");
@@ -450,7 +467,7 @@ describe("the search", () => {
     await step(() => {
       type(field, "");
     });
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   // Records of jane's, John's and jürgen's, the latest save first.
@@ -463,7 +480,7 @@ describe("the search", () => {
     ].map((record, i) => ({
       ...record,
       writable: record.owner === "jane",
-      versions: [{ version: "1", saved: before((i + 1) * 60), name: record.key, board: boardText(record.key) }],
+      versions: [{ version: "1", saved: before((i + 1) * 60), board: boardText(record.key) }],
     }));
 
   test.each([
@@ -485,11 +502,23 @@ describe("the search", () => {
       type(find(openDialog(), "input", HTMLInputElement), query);
     });
 
-    expect(shown().map(([label]) => label)).toEqual(labels);
+    expect(shown().map(([first]) => first)).toEqual(labels);
   });
 });
 
 describe("the rows", () => {
+  test("give the name of each record's board above the record's key, or the key alone if the listing gives no name", async () => {
+    const records = seeded();
+    records.push({ owner: "john", key: "untitled-pin", writable: false, versions: [{ version: "4", saved: before(7200), board: boardText("Untitled") }] });
+    await browsing({ records });
+
+    expect(shown()).toEqual([
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
+      ["john/untitled-pin", "2 hours ago", "Load"],
+    ]);
+  });
+
   test("show ten records, and ten more as the table scrolls to its end until every row shows, from the listing that the plugin holds", async () => {
     const s = await browsing({ records: many(25) });
     const listed = vi.spyOn(s.backend.client, "listRecords");
@@ -499,7 +528,7 @@ describe("the rows", () => {
     await scrollToEnd();
     expect(shown()).toHaveLength(20);
     await scrollToEnd();
-    expect(shown().map(([label]) => label)).toEqual(Array.from({ length: 25 }, (_, i) => `board-${String(i + 1)}`));
+    expect(shown().map(([first]) => first)).toEqual(Array.from({ length: 25 }, (_, i) => `Board ${String(i + 1)}`));
     expect(watching.size).toBe(0);
     expect(listed).not.toHaveBeenCalled();
   });
@@ -602,16 +631,16 @@ describe("the versions", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
     expect(shown()).toEqual([
-      ["sales-review", "5 mins ago", "Load"],
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
       ["Version 7", "5 mins ago", "Load"],
       ["Version 6", "2 days ago", "Load"],
-      ["john/q3-cohorts", "1 hour ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
     ]);
     expect(named("Hide the versions of sales-review").getAttribute("aria-expanded")).toBe("true");
 
     await pointerPress(named("Hide the versions of sales-review"));
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   test("give the open version no Load and no Delete, and the latest version no Delete", async () => {
@@ -723,7 +752,7 @@ describe("the versions", () => {
     await pointerPress(named("Show the versions of john/q3-cohorts"));
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "The versions did not load.", "john/q3-cohorts", "Version 3"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "The versions did not load.", "Q3 cohorts", "Version 3"]);
     expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 });
@@ -755,7 +784,7 @@ describe("deleting", () => {
     await settle(s);
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["q3-cohorts"]);
-    expect(shown().map(([label]) => label)).toEqual(["john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago" });
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
   });
@@ -794,7 +823,7 @@ describe("deleting", () => {
     await settle(s);
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
-    expect(shown().slice(1, 3).map(([label]) => label)).toEqual(["Version 7 (Current)", "Version 5"]);
+    expect(shown().slice(1, 3).map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
@@ -815,7 +844,7 @@ describe("deleting", () => {
     await pointerPress(button("Delete", dialog));
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
     expect(notices(s)).toEqual([
       { code: "forbidden", message: "The workflow sales-review was not deleted. You may not delete jane/sales-review.", severity: "error" },
     ]);
@@ -835,7 +864,7 @@ describe("deleting", () => {
     await pointerPress(button("Delete", dialog));
     await settle(s);
 
-    expect(shown().slice(1, 4).map(([label]) => label)).toEqual(["Version 7", "Version 6", "Version 5"]);
+    expect(shown().slice(1, 4).map(([first]) => first)).toEqual(["Version 7", "Version 6", "Version 5"]);
     expect(notices(s)).toEqual([
       { code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
     ]);
@@ -1154,7 +1183,7 @@ describe("Upload", () => {
     ]);
     expect(clicked[0]?.multiple).toBe(true);
     expect(notices(s)).toEqual([{ code: "uploaded", message: "Uploaded 2 workflows", severity: "message" }]);
-    expect(shown().map(([label]) => label)).toEqual(expect.arrayContaining(["sales-review-1", "iris"]) as unknown);
+    expect(shown().map(([first]) => first)).toEqual(expect.arrayContaining(["Uploaded", "Iris"]) as unknown);
   });
 
   test("names each record by the board in its file, which the workflows menu then shows", async () => {
@@ -1267,7 +1296,7 @@ describe("the dialog of versions", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["Version 8", "Version 7", "Version 6 (Current)"]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 8", "Version 7", "Version 6 (Current)"]);
     expect(actions(row("Version 8"))).toEqual(["Load version 8 of sales-review", "Open version 8 of sales-review in a new tab", "Download version 8 of sales-review"]);
     expect(actions(row("Version 7"))).toEqual([
       "Load version 7 of sales-review",
@@ -1331,7 +1360,7 @@ describe("the dialog of versions", () => {
     await settle(s);
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
-    expect(shown().map(([label]) => label)).toEqual(["Version 7 (Current)", "Version 5"]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
   });
 
@@ -1377,7 +1406,7 @@ describe("the dialog of versions", () => {
     await scrollToEnd();
     expect(shown()).toHaveLength(20);
     await scrollToEnd();
-    expect(shown().map(([label]) => label)).toEqual(["Version 25 (Current)", ...versions.slice(1).map((version) => `Version ${version.version}`)]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 25 (Current)", ...versions.slice(1).map((version) => `Version ${version.version}`)]);
   });
 
   test("closes when the next board opens", async () => {

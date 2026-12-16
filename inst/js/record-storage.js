@@ -493,7 +493,8 @@ function Records({ source, onClose }) {
   const matches = useMemo(() => {
     const all = records ?? [];
     const q = query.trim();
-    return q === "" ? all : all.filter((record) => contains(record.key, q) || contains(record.owner, q));
+    if (q === "") return all;
+    return all.filter((record) => record.name !== void 0 && contains(record.name, q) || contains(record.key, q) || contains(record.owner, q));
   }, [records, query, contains]);
   const pages = usePages(matches.length);
   const rows = matches.slice(0, pages.shown);
@@ -641,7 +642,10 @@ function Records({ source, onClose }) {
                     children: /* @__PURE__ */ jsx3(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
                   }
                 ) : null,
-                label2
+                /* @__PURE__ */ jsxs3("span", { style: LINES, children: [
+                  record2.name ?? label2,
+                  record2.name === void 0 ? null : /* @__PURE__ */ jsx3("span", { style: KEY, children: label2 })
+                ] })
               ] }) }),
               /* @__PURE__ */ jsx3(Cell, { children: ago(record2.saved, state.now) }),
               /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsx3(
@@ -713,6 +717,8 @@ function empty(state, query) {
 var BAR = { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" };
 var GROW = { flex: 1 };
 var NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var LINES = { display: "flex", flexDirection: "column" };
+var KEY = { fontSize: "0.75rem", color: "var(--bk-color-muted-foreground)" };
 var NESTED = { paddingLeft: "1.75rem" };
 
 // srcts/records/versions.tsx

@@ -449,10 +449,13 @@ The dialog closes when the next board opens.
 The dialog asks the plugin for all that it shows and does, through the `RecordsSource` that the plugin passes to `openRecords()`.
 So it knows no backend, and the plugin holds what the controls and the dialog share, such as the listing and the open record.
 
-- The search field filters the records by their key and their owner, ignoring case and accents, as core's searches do.
+- The search field filters the records by the names of their boards, their keys and their owners, ignoring case and accents, as core's searches do.
   The table shows ten rows, and ten more as it scrolls to its end.
   The backend neither searches nor pages.
-- Each row shows the record's key, with its owner before it if another user owns it, and how long ago it was saved.
+- Each row shows the name of the board in the record's latest version, with the record's key below it in a muted line, as the workflows menu does.
+  The key has its owner before it if another user owns the record.
+  If the listing gives no name for the record, as for a pin that another tool created, the row shows the key alone.
+  The row also shows how long ago the record was saved.
   It has Load, which closes the dialog and opens the record in place, a link that opens the record in a new tab, Download and Delete.
 - A row expands to the record's versions, which the plugin asks `record_versions` for.
   Each version has the same four, but the open version has no Load and no Delete, and the latest version has no Delete, since `delete_version` refuses it.

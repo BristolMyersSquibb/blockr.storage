@@ -96,13 +96,14 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
 
   const { records, user, open } = state;
   // The records that the search leaves, in the order of the listing: those
-  // whose key or owner holds the query, without the spaces around it, by
-  // React Aria's filter. An empty query leaves every record.
+  // whose name, key or owner holds the query, without the spaces around it,
+  // by React Aria's filter. An empty query leaves every record.
   const { contains } = useFilter({ sensitivity: "base" });
   const matches = useMemo(() => {
     const all = records ?? [];
     const q = query.trim();
-    return q === "" ? all : all.filter((record) => contains(record.key, q) || contains(record.owner, q));
+    if (q === "") return all;
+    return all.filter((record) => (record.name !== undefined && contains(record.name, q)) || contains(record.key, q) || contains(record.owner, q));
   }, [records, query, contains]);
   const pages = usePages(matches.length);
   const rows = matches.slice(0, pages.shown);
@@ -282,7 +283,10 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
                             <Icon icon={shows ? ChevronDown : ChevronRight} size={14} />
                           </Button>
                         ) : null}
-                        {label}
+                        <span style={LINES}>
+                          {record.name ?? label}
+                          {record.name === undefined ? null : <span style={KEY}>{label}</span>}
+                        </span>
                       </span>
                     </Cell>
                     <Cell>{ago(record.saved, state.now)}</Cell>
@@ -372,7 +376,13 @@ function empty(state: RecordsState, query: string): string {
 // The look of the dialog's own parts: the bars above the table, which hold
 // the search field and Upload, and what the selection does, the name of a
 // record with the button that expands its row, and the rows below a record's.
+// A record's row gives the name of its board above its key, which shows as a
+// muted line, as the workflows menu gives a row's tooltip in the dock and in
+// core's basic frontend. A record without a name shows its key alone, as for
+// a pin that another tool wrote.
 const BAR = { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" } as const;
 const GROW = { flex: 1 } as const;
 const NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" } as const;
+const LINES = { display: "flex", flexDirection: "column" } as const;
+const KEY = { fontSize: "0.75rem", color: "var(--bk-color-muted-foreground)" } as const;
 const NESTED = { paddingLeft: "1.75rem" } as const;
