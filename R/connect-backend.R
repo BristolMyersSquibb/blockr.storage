@@ -358,12 +358,7 @@ connect_create_record <- function(api_key, key, name, text, tag) {
       connect_deploy(api_key, guid, key, name, text)
     },
     error = function(e) {
-      connect_attempt(
-        httr2::req_method(
-          connect_request("v1", "content", guid, key = api_key),
-          "DELETE"
-        )
-      )
+      connect_discard(connect_request("v1", "content", guid, key = api_key))
       stop(e)
     }
   )
@@ -463,13 +458,10 @@ connect_deploy <- function(api_key, guid, key, name, text) {
 
   if (!identical(done[["code"]], 0L)) {
 
-    connect_attempt(
-      httr2::req_method(
-        connect_request(
-          "v1", "content", guid, "bundles", bundle[["id"]],
-          key = api_key
-        ),
-        "DELETE"
+    connect_discard(
+      connect_request(
+        "v1", "content", guid, "bundles", bundle[["id"]],
+        key = api_key
       )
     )
 
@@ -513,13 +505,14 @@ connect_task <- function(api_key, id, what) {
   }
 }
 
-# Makes the request `req`, which undoes what a failed save left, and gives
-# whether Connect took it.
-# A failure of the request does not end the operation, so that the operation
-# reports the failure of the save.
-connect_attempt <- function(req) {
-  resp <- tryCatch(httr2::req_perform(req), error = function(e) NULL)
-  not_null(resp) && httr2::resp_status(resp) < 300L
+# Deletes what the request `req` names, as R undoes what a failed save left,
+# whatever Connect answers, so that the failure of the save is the one that
+# the operation reports.
+connect_discard <- function(req) {
+  tryCatch(
+    httr2::req_perform(httr2::req_method(req, "DELETE")),
+    error = function(e) NULL
+  )
 }
 
 # Deletes a version of the record, but for the bundle that its content item
