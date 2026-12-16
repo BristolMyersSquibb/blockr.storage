@@ -150,9 +150,7 @@ folder_list_records <- function(board, listed) {
   mtimes <- as.numeric(file.mtime(file.path(board$path, keys)))
 
   read <- Map(
-    function(key, mtime) {
-
-      known <- listed$pins[[key]]
+    function(key, mtime, known) {
 
       if (not_null(known) && identical(known$mtime, mtime)) {
         return(known)
@@ -161,7 +159,8 @@ folder_list_records <- function(board, listed) {
       list(mtime = mtime, latest = latest_save(key, board))
     },
     keys,
-    mtimes
+    mtimes,
+    coal(listed$pins, list())[keys]
   )
 
   listed$pins <- read[!is.na(mtimes) & mtimes <= began - 4]
