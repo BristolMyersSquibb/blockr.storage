@@ -181,8 +181,8 @@ test_that("a listing reads again only the pins whose folder changed", {
     list(records = sort(chr_xtr(records, "key")), read = sort(read))
   }
 
-  # Sets the mtime of the pins' folders ten seconds back, as if each had last
-  # changed then.
+  # R keeps what a listing read about a pin only if the mtime of the pin's
+  # folder is four seconds or more before the listing began.
   age <- function(keys) {
     Sys.setFileTime(file.path(ctx$folder, keys), Sys.time() - 10)
   }
@@ -227,8 +227,11 @@ test_that("a listing keeps nothing about a pin whose folder just changed", {
 
   # The moment in the other process's save before pins has written the
   # metadata of the version: its folder holds no data.txt yet.
+  # On a disk that keeps mtimes to two seconds, the mtime of the pin's folder
+  # can be up to two seconds before the change that set it.
   meta <- file.path(ctx$folder, "sales-review", latest$version, "data.txt")
   file.rename(meta, paste0(meta, ".later"))
+  Sys.setFileTime(file.path(ctx$folder, "sales-review"), Sys.time() - 2)
 
   expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
 
