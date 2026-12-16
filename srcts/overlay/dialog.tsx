@@ -3,7 +3,8 @@
 // The dialog of records, the dialog of versions, the drafts dialog and the
 // sharing settings draw themselves with it.
 // The key chooser draws a modal of its own, since it ends with Cancel and Save
-// in a form, and takes the look of its title from here.
+// in a form.
+// It takes the look of its title from here.
 
 import type { ReactElement, ReactNode } from "react";
 import { Button, Dialog, Heading, Modal } from "@blockr/ui";
@@ -12,8 +13,10 @@ import { Button, Dialog, Heading, Modal } from "@blockr/ui";
  * A dialog of Record storage's own: a modal dialog of blockr.ui with the title
  * given, what it holds, and Close at its end. It calls `onClose` when the user
  * presses Close or Escape, or clicks outside the dialog.
+ * It keeps the same room below the title and above Close in every dialog, so
+ * what it holds does not need a margin of its own at either end.
  * It is as wide as blockr.ui's modal, unless it is `wide`: a wide dialog may
- * grow to 48rem, for the columns of a table.
+ * grow a third wider, for the columns of a table.
  */
 export function StorageDialog({ title, wide = false, onClose, children }: { readonly title: string; readonly wide?: boolean; readonly onClose: () => void; readonly children: ReactNode }): ReactElement {
   return (
@@ -26,7 +29,7 @@ export function StorageDialog({ title, wide = false, onClose, children }: { read
       }}
     >
       <Dialog>
-        <Heading slot="title" style={TITLE}>
+        <Heading slot="title" style={HEAD}>
           {title}
         </Heading>
         {children}
@@ -70,6 +73,13 @@ export const TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" } as co
 // The dialog's look.
 // The plugin does not build a stylesheet of its own, so the parts that
 // blockr.ui's components leave to their caller take inline styles.
-// A wide modal may grow beyond blockr.ui's default, for the tables' columns.
-const WIDE = { maxWidth: "48rem" } as const;
+// A top margin of a dialog's first part, such as that of the search bar in
+// the dialog of records, collapses into the margin below the title, so the
+// room is the larger of the two.
+// The modal of blockr.ui may grow to 144 times the theme variable
+// `--bk-spacing`, and a wide one to 192 times it.
+// So a wide modal is a third wider under any spacing that a theme sets, and
+// 48rem at the default.
+const HEAD = { ...TITLE, margin: "0 0 0.75rem" } as const;
+const WIDE = { maxWidth: "calc(var(--bk-spacing) * 192)" } as const;
 const FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" } as const;

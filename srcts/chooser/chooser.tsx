@@ -147,5 +147,4 @@ function KeyChooser({ choice, onClose }: { readonly choice: KeyChoice; readonly 
   );
 }
 
-// The buttons, in a row at the end of the dialog.
 const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;

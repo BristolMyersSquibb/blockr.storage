@@ -52,7 +52,7 @@ function StorageDialog({ title, wide = false, onClose, children }) {
         if (!isOpen) onClose();
       },
       children: /* @__PURE__ */ jsxs(Dialog, { children: [
-        /* @__PURE__ */ jsx(Heading, { slot: "title", style: TITLE, children: title }),
+        /* @__PURE__ */ jsx(Heading, { slot: "title", style: HEAD, children: title }),
         children,
         /* @__PURE__ */ jsx("div", { style: FOOT, children: /* @__PURE__ */ jsx(Button, { variant: "secondary", onPress: onClose, children: "Close" }) })
       ] })
@@ -62,7 +62,8 @@ function StorageDialog({ title, wide = false, onClose, children }) {
 var TITLE = { margin: 0, fontSize: "var(--bk-text-lg)", fontWeight: 600 };
 var TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
 var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
-var WIDE = { maxWidth: "48rem" };
+var HEAD = { ...TITLE, margin: "0 0 0.75rem" };
+var WIDE = { maxWidth: "calc(var(--bk-spacing) * 192)" };
 var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
 
 // srcts/chooser/chooser.tsx
@@ -1135,7 +1136,7 @@ function SharingSettings({ sharing, onClose }) {
     capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx7(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
     capabilities.visibility && shown2 !== void 0 ? /* @__PURE__ */ jsx7(RadioGroup, { label: "Who can open it", value: shown2, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx7(Radio, { value: choice, description, children: label }, choice)) }) : null,
     showsShares ? /* @__PURE__ */ jsxs7("div", { style: SECTION, children: [
-      /* @__PURE__ */ jsxs7("div", { style: HEAD, children: [
+      /* @__PURE__ */ jsxs7("div", { style: HEAD2, children: [
         /* @__PURE__ */ jsx7("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
         opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs7(Fragment, { children: [
           /* @__PURE__ */ jsxs7("span", { "aria-hidden": true, style: COLUMNS, children: [
@@ -1378,12 +1379,12 @@ function nothingFound({ user_discovery: users, group_discovery: groups }) {
   if (users && groups) return "No users or groups found.";
   return users ? "No users found." : "No groups found.";
 }
-var BODY = { display: "flex", flexDirection: "column", gap: "1rem", marginTop: "0.75rem" };
+var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
 var GAP = "0.5rem";
-var HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
+var HEAD2 = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
 var ROW = { gap: GAP, paddingRight: GAP };
 var SHARES = { gridTemplateColumns: "minmax(0, 1fr)" };
 var COLUMNS = { display: "grid", gridTemplateColumns: "repeat(2, 4rem)", justifyItems: "center", flexShrink: 0 };

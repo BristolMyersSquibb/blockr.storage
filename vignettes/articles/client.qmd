@@ -25,7 +25,7 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
 | [`records/`][records] | The dialog of records, which "All workflows…" opens, and the dialog of versions, which "All versions…" opens. |
 | [`sharing/`][sharing] | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
-| [`overlay/`][overlay] | How the plugin's dialogs open at the end of the page's body, and close, and the look that they share. |
+| [`overlay/`][overlay] | How the plugin's dialogs open at the end of the page's body and close, and the look that they share. |
 | [`labels/`][labels] | The text that the controls and the dialogs show, such as how long ago a version was saved. |
 | [`zip/`][zip] | The zip file in which the dialog of records downloads several records. |
 | [`icons/`][icons] | The icons of Lucide that the plugin draws, which the build bundles into the package's vendor file. |
@@ -776,12 +776,14 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`, `StorageDialog`, `TITLE`, `TABLE_BOX` and `TABLE_HEADER`.
   The key chooser, the dialogs and the sharing settings open through `openOverlay()`.
   The dialog of records, the dialog of versions, the drafts dialog and the sharing settings draw themselves with `StorageDialog`.
-  The dialog of records, the dialog of versions and the drafts dialog hold a table, so they are `wide`, and draw the table with `TABLE_BOX` and `TABLE_HEADER`.
-  The key chooser draws a modal of its own, since it ends with Cancel and Save in a form, and takes the look of its title from `TITLE`.
+  The dialog of records, the dialog of versions and the drafts dialog hold a table, so they are `wide`.
+  They draw the table with `TABLE_BOX` and `TABLE_HEADER`.
+  The key chooser draws a modal of its own, since it ends with Cancel and Save in a form.
+  It takes the look of its title from `TITLE`.
 - **Data:** while an overlay is open, the element at the end of the page's body in which React draws it.
 - **Calls:** React, and blockr.ui's `Modal`, `Dialog`, `Heading` and `Button`.
 - **Tests:** [`overlay.test.tsx`][overlay-test] opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.
-  [`dialog.test.tsx`][overlay-dialog-test] draws `StorageDialog` on happy-dom, and checks the size of its title and its width, with and without `wide`.
+  [`dialog.test.tsx`][overlay-dialog-test] draws `StorageDialog` on happy-dom, and checks the size of its title, the room below it, and the dialog's width, with and without `wide`.
 
 ### The labels
 

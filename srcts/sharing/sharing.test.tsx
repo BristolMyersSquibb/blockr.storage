@@ -263,7 +263,7 @@ describe("the sharing settings", () => {
     expect(radios()).toEqual(["Private", "Restricted", "Logged-in", "Public"]);
   });
 
-  test("keep the width of blockr.ui's modal, which holds them, since they hold no table", async () => {
+  test("keep the width of blockr.ui's modal, since they do not hold a table", async () => {
     await opened();
 
     expect(openDialog().parentElement?.style.maxWidth).toBe("");

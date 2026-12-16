@@ -580,12 +580,9 @@ function nothingFound({ user_discovery: users, group_discovery: groups }: Sharin
   return users ? "No users found." : "No groups found.";
 }
 
-// The parts of the dialog, one below the other.
-// They start as far below the title as the parts of the other dialogs do.
-// A part's own title takes the room that the names of the columns leave.
-// The failure's message takes the colour of an error.
-const BODY = { display: "flex", flexDirection: "column", gap: "1rem", marginTop: "0.75rem" } as const;
+const BODY = { display: "flex", flexDirection: "column", gap: "1rem" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" } as const;
+// A part's own title takes the room that the names of the columns leave.
 const SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
 const FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" } as const;
 
