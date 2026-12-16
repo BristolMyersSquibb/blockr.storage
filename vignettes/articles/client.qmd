@@ -270,9 +270,9 @@ They call a record a workflow, as today's do.
 
 | Id | Kind | What it holds |
 |---|---|---|
-| `workflows` | Menu | The menu "Open": the ten records of the latest saves other than the open one, each of which opens its record in place, then "All workflows…", "New workflow" and "New in a new tab". A record's row says the name of the board in the record's latest version, or the record's key if the listing gives no name, with the record's key and how long ago it was saved as its tooltip. Until the listing comes, and if it fails, the menu holds its last three rows alone. Under the load lock, the plugin leaves the menu out. |
+| `workflows` | Menu | The menu "Open": the ten records of the latest saves other than the open one, each of which opens its record in place, then "All workflows…", "New workflow" and "New in a new tab". A record's row says the record's name, which each save sets to the name of its board, or the record's key if the listing gives no name, with the record's key and how long ago it was saved as its tooltip. Until the listing comes, and if it fails, the menu holds its last three rows alone. Under the load lock, the plugin leaves the menu out. |
 | `drafts` | Button | "1 draft" or "3 drafts", with the tooltip "Unsaved work from an earlier session". The button opens the drafts dialog, and shows only while drafts wait ([Drafts](#drafts)). |
-| `status` | Status | The save status: "Saving…" while a save runs, "Saved as draft" once the plugin wrote the board's draft, "Autosave failed" if that write failed, "Not saved" while no record is open, and otherwise how long ago the open version was saved. While a record is open, the tooltip of that time and of "Saved as draft" names the record and gives the time of its latest save, as `sales-review · Saved at 14:32`, so that the user sees which record Save adds a version to. The tooltip of "Autosave failed" says why the write failed. |
+| `status` | Status | The save status: "Saving…" while a save runs, "Saved as draft" once the plugin wrote the board's draft, "Autosave failed" if that write failed, "Read-only" if the backend saves nothing, "Not saved" while no record is open, and otherwise how long ago the open version was saved. While a record is open, the tooltip of that time, of "Saved as draft" and of "Read-only" names the record and gives the time when the open version was saved, as `sales-review · Saved at 14:32`, so that the user sees which record is open. The tooltip of "Autosave failed" says why the write failed. |
 | `save-menu` | Menu | "Save…" alone while no record is open. Otherwise Save, "Save as new workflow…", Download, the menu "Version history", which holds the last three versions and "All versions…", and "Share…", which opens the sharing settings. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user's name as its tooltip. The folder backend gives none. |
 
@@ -288,7 +288,7 @@ The plugin's `subscribe()` calls back each minute, so that the save status says 
 
 Under the load lock, the controls leave out what opens a board: the workflows menu, the drafts button, and the version history of the Save menu.
 So the dialogs of records, of versions and of drafts do not open under that lock.
-The save status still names the open record in its tooltip, unless the backend saves nothing ([A backend that saves nothing](#a-backend-that-saves-nothing)).
+The save status still names the open record in its tooltip.
 
 If the plugin does not use the backend, the workflows menu lists no records, and Save is greyed out ([A backend that the plugin does not use](#a-backend-that-the-plugin-does-not-use)).
 If the backend saves nothing, Save and "Save as new workflow…" are greyed out ([A backend that saves nothing](#a-backend-that-saves-nothing)).
@@ -674,7 +674,8 @@ If R cannot reach Connect's pins with the visitor's key, the request `backend` f
 
 If the backend's capability `saving` is false, as on Connect for a visitor with the Viewer role, the controls list and open records as with a backend.
 Save and "Save as new workflow…" are greyed out, and the save status reads "Read-only".
-Its tooltip says that the user may open workflows here but not save them.
+While a record is open, its tooltip names the record and gives the time when the open version was saved, as the tooltip of that time does elsewhere.
+Then it says that the user may open workflows here but not save them.
 The dialogs leave out Upload and Delete.
 
 ### Notifications

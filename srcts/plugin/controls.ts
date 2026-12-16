@@ -25,6 +25,7 @@
 import type { StorageControl } from "@blockr/core";
 import type { Key, Owner, Time, UserReply, Version } from "../client/index.ts";
 import { ago, initials, recordLabel, savedAgo, savedAt } from "../labels/index.ts";
+import { sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion } from "../records/index.ts";
 import type { DraftStatus } from "./drafting.ts";
 
@@ -130,16 +131,16 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 // The workflows menu, labeled "Open", since each of its rows opens something.
 // It holds the ten records of the latest saves other than the open one, each
 // of which opens its record in place, then "All workflows…", "New workflow"
-// and "New in a new tab". A record's row says the name of the board in the
-// record's latest version, or the record's key if the listing gives no name,
-// as for a pin that another tool created. Two records may hold boards of the
-// same name, so the row's tooltip gives the record's key, with how long ago
-// the record was saved. Until the listing comes, and if it fails, the menu
-// holds its last three rows alone. The save status names the open record.
+// and "New in a new tab". A record's row says the record's name from the
+// listing, or the record's key if the listing gives no name, as for a pin that
+// another tool created. Two records may hold boards of the same name, so the
+// row's tooltip gives the record's key, with how long ago the record was
+// saved. Until the listing comes, and if it fails, the menu holds its last
+// three rows alone. The tooltip of the save status names the open record.
 function workflows(view: View, actions: Actions): StorageControl {
   const { open } = view;
   const opens = view.busy !== undefined;
-  const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
+  const others = (view.records ?? []).filter((record) => !sameRecord(open, record));
   const records = others.slice(0, RECORDS).map(
     (record, i): StorageControl => ({
       kind: "button",
@@ -185,18 +186,24 @@ function draftsOf(view: View, actions: Actions): StorageControl | undefined {
 // why as its tooltip, "Read-only" if the backend saves nothing, "Not saved" if
 // no record holds the board, and otherwise how long ago the open version was
 // saved.
-// While a record is open, the tooltip of that time and of "Saved as draft"
-// names the record, as the rows of the workflows menu name theirs, and gives
-// the time of the record's latest save, as "sales-review · Saved at 14:32".
-// So the user sees which record Save adds a version to, also while the edits
-// since that save sit in a draft.
+// While a record is open, the tooltip of that time, of "Saved as draft" and of
+// "Read-only" names the record, as the rows of the workflows menu name theirs,
+// and gives the time when the open version was saved, as
+// "sales-review · Saved at 14:32".
+// So the user sees which record is open, also while the edits since that
+// version sit in a draft, and if the backend saves nothing.
+// The tooltip of "Read-only" then says that the user may not save here.
 function saveStatus(view: View): StorageControl {
   const { open } = view;
-  const named = open === undefined ? {} : { tooltip: recordTooltip(open, savedAt(open.saved, view.now), view) };
+  const record = open === undefined ? undefined : recordTooltip(open, savedAt(open.saved, view.now), view);
+  const named = record === undefined ? {} : { tooltip: record };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving…" };
   if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft", ...named };
   if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
-  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
+  if (!view.saving) {
+    const why = "You may open workflows here but not save them.";
+    return { kind: "status", id: "status", text: "Read-only", tooltip: record === undefined ? why : `${record}. ${why}` };
+  }
   if (open === undefined) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(open.saved, view.now), ...named };
 }

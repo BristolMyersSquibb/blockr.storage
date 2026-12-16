@@ -1465,7 +1465,7 @@ function controlsOf(view, actions) {
 function workflows(view, actions) {
   const { open } = view;
   const opens = view.busy !== void 0;
-  const others = (view.records ?? []).filter((record) => record.owner !== open?.owner || record.key !== open.key);
+  const others = (view.records ?? []).filter((record) => !sameRecord(open, record));
   const records = others.slice(0, RECORDS).map(
     (record, i) => ({
       kind: "button",
@@ -1499,11 +1499,15 @@ function draftsOf(view, actions) {
 }
 function saveStatus(view) {
   const { open } = view;
-  const named = open === void 0 ? {} : { tooltip: recordTooltip(open, savedAt(open.saved, view.now), view) };
+  const record = open === void 0 ? void 0 : recordTooltip(open, savedAt(open.saved, view.now), view);
+  const named = record === void 0 ? {} : { tooltip: record };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
   if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft", ...named };
   if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
-  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
+  if (!view.saving) {
+    const why = "You may open workflows here but not save them.";
+    return { kind: "status", id: "status", text: "Read-only", tooltip: record === void 0 ? why : `${record}. ${why}` };
+  }
   if (open === void 0) return { kind: "status", id: "status", text: "Not saved" };
   return { kind: "status", id: "status", text: ago(open.saved, view.now), ...named };
 }

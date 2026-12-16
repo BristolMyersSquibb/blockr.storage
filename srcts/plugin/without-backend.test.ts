@@ -242,7 +242,12 @@ describe("a backend that saves nothing", () => {
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["save", "save-as", "download", "versions"]);
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save", disabled: true });
     expect(s.control("save-menu", "save-as")).toMatchObject({ disabled: true });
-    expect(s.control("status")).toMatchObject({ text: "Read-only" });
+    expect(s.control("status")).toEqual({
+      kind: "status",
+      id: "status",
+      text: "Read-only",
+      tooltip: "sales-review · Saved at 09:19. You may open workflows here but not save them.",
+    });
   });
 
   test("saves nothing and asks for no key, whichever record is open, although the shortcuts run both saves", async () => {
