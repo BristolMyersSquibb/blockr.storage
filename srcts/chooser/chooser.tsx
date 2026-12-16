@@ -21,7 +21,7 @@
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
-import { openOverlay } from "../overlay/index.ts";
+import { openOverlay, TITLE } from "../overlay/index.ts";
 
 /**
  * What the key chooser asks of the plugin: the key to start from, whether a
@@ -147,8 +147,5 @@ function KeyChooser({ choice, onClose }: { readonly choice: KeyChoice; readonly 
   );
 }
 
-// The title, without the margin of a heading, in the size and the weight of
-// the title of blockr.ui's AlertDialog, and the buttons, in a row at the end
-// of the dialog.
-const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
+// The buttons, in a row at the end of the dialog.
 const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;

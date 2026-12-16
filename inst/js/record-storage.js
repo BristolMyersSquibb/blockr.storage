@@ -41,13 +41,13 @@ function openOverlay(render, aborted, signal, doc = document) {
 // srcts/overlay/dialog.tsx
 import { Button, Dialog, Heading, Modal } from "@blockr/ui";
 import { jsx, jsxs } from "react/jsx-runtime";
-function StorageDialog({ title, onClose, children }) {
+function StorageDialog({ title, wide = false, onClose, children }) {
   return /* @__PURE__ */ jsx(
     Modal,
     {
       isOpen: true,
       isDismissable: true,
-      style: MODAL,
+      style: wide ? WIDE : void 0,
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
@@ -59,10 +59,10 @@ function StorageDialog({ title, onClose, children }) {
     }
   );
 }
+var TITLE = { margin: 0, fontSize: "var(--bk-text-lg)", fontWeight: 600 };
 var TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
 var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
-var MODAL = { maxWidth: "48rem" };
-var TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var WIDE = { maxWidth: "48rem" };
 var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
 
 // srcts/chooser/chooser.tsx
@@ -118,7 +118,7 @@ function KeyChooser({ choice, onClose }) {
             void save();
           },
           children: [
-            /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: "Choose a workflow ID" }),
+            /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE, children: "Choose a workflow ID" }),
             choice.note === void 0 ? null : /* @__PURE__ */ jsx2(Text, { elementType: "p", children: choice.note }),
             /* @__PURE__ */ jsx2(
               TextField,
@@ -154,7 +154,6 @@ function KeyChooser({ choice, onClose }) {
     }
   );
 }
-var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 
 // srcts/client/errors.ts
@@ -338,7 +337,7 @@ function DraftsDialog({ choice, onClose }) {
   useEffect2(() => {
     if (empty2) onClose();
   }, [empty2, onClose]);
-  return /* @__PURE__ */ jsxs3(StorageDialog, { title: "Recover drafts", onClose, children: [
+  return /* @__PURE__ */ jsxs3(StorageDialog, { title: "Recover drafts", wide: true, onClose, children: [
     /* @__PURE__ */ jsx3(Text2, { elementType: "p", children: "These boards hold changes that were never saved." }),
     /* @__PURE__ */ jsx3("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Drafts", children: [
       /* @__PURE__ */ jsxs3(TableHeader, { style: TABLE_HEADER, children: [
@@ -812,7 +811,7 @@ function Records({ source, onClose }) {
     }
   }
   const deletable = chosen.filter(owned);
-  return /* @__PURE__ */ jsxs5(StorageDialog, { title: "All workflows", onClose, children: [
+  return /* @__PURE__ */ jsxs5(StorageDialog, { title: "All workflows", wide: true, onClose, children: [
     /* @__PURE__ */ jsxs5("div", { style: BAR, children: [
       /* @__PURE__ */ jsx5(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
       saves ? /* @__PURE__ */ jsx5(
@@ -994,7 +993,7 @@ function Versions({ source, onClose }) {
     onClose();
     source.load(open, version);
   };
-  return /* @__PURE__ */ jsxs6(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
+  return /* @__PURE__ */ jsxs6(StorageDialog, { title: `All versions of ${label}`, wide: true, onClose, children: [
     /* @__PURE__ */ jsx6("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs6(Table3, { "aria-label": "Versions", children: [
       /* @__PURE__ */ jsxs6(TableHeader3, { style: TABLE_HEADER, children: [
         /* @__PURE__ */ jsx6(Column3, { isRowHeader: true, children: "Version" }),
@@ -1048,7 +1047,7 @@ function Versions({ source, onClose }) {
 // srcts/sharing/sharing.tsx
 import { useCallback as useCallback3, useEffect as useEffect5, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
-import { Button as Button6, ComboBox, ComboBoxItem, Dialog as Dialog3, GridList, GridListItem, Heading as Heading3, Icon as Icon3, Modal as Modal4, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
+import { Button as Button6, ComboBox, ComboBoxItem, GridList, GridListItem, Icon as Icon3, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
 import { errorMessage as errorMessage2 } from "@blockr/core/util";
 import { User, Users } from "./vendor-19dac78f.js";
 import { Fragment, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
@@ -1132,120 +1131,105 @@ function SharingSettings({ sharing, onClose }) {
     if (item === void 0) return;
     change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
   }
-  return /* @__PURE__ */ jsx7(
-    Modal4,
-    {
-      isOpen: true,
-      isDismissable: true,
-      onOpenChange: (isOpen) => {
-        if (!isOpen) onClose();
-      },
-      children: /* @__PURE__ */ jsx7(Dialog3, { children: /* @__PURE__ */ jsxs7("div", { style: BODY, children: [
-        /* @__PURE__ */ jsxs7(Heading3, { slot: "title", style: TITLE3, children: [
-          "Share ",
-          key
-        ] }),
-        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx7(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
-        capabilities.visibility && shown2 !== void 0 ? /* @__PURE__ */ jsx7(RadioGroup, { label: "Who can open it", value: shown2, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx7(Radio, { value: choice, description, children: label }, choice)) }) : null,
-        showsShares ? /* @__PURE__ */ jsxs7("div", { style: SECTION, children: [
-          /* @__PURE__ */ jsxs7("div", { style: HEAD, children: [
-            /* @__PURE__ */ jsx7("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
-            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs7(Fragment, { children: [
-              /* @__PURE__ */ jsxs7("span", { "aria-hidden": true, style: COLUMNS, children: [
-                /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can view" }),
-                /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can edit" })
-              ] }),
-              /* @__PURE__ */ jsx7("span", { style: REMOVE })
-            ] })
+  return /* @__PURE__ */ jsx7(StorageDialog, { title: `Share ${key}`, onClose, children: /* @__PURE__ */ jsxs7("div", { style: BODY, children: [
+    capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx7(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
+    capabilities.visibility && shown2 !== void 0 ? /* @__PURE__ */ jsx7(RadioGroup, { label: "Who can open it", value: shown2, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx7(Radio, { value: choice, description, children: label }, choice)) }) : null,
+    showsShares ? /* @__PURE__ */ jsxs7("div", { style: SECTION, children: [
+      /* @__PURE__ */ jsxs7("div", { style: HEAD, children: [
+        /* @__PURE__ */ jsx7("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
+        opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs7(Fragment, { children: [
+          /* @__PURE__ */ jsxs7("span", { "aria-hidden": true, style: COLUMNS, children: [
+            /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can view" }),
+            /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can edit" })
           ] }),
-          /* @__PURE__ */ jsx7(
-            GridList,
-            {
-              "aria-labelledby": sharesTitle,
-              keyboardNavigationBehavior: "tab",
-              style: SHARES,
-              renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
-              children: listed.map((share) => {
-                const username = usernameOf(share);
-                return /* @__PURE__ */ jsxs7(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
-                  /* @__PURE__ */ jsxs7("span", { style: WHO, children: [
-                    kindIcon(share.group),
-                    /* @__PURE__ */ jsx7("span", { style: NAME2, children: share.name }),
-                    username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: USERNAME, children: username })
-                  ] }),
-                  opensToEveryone ? null : /* @__PURE__ */ jsxs7(
-                    AriaRadioGroup,
-                    {
-                      "aria-label": `What ${share.name} can do`,
-                      orientation: "horizontal",
-                      style: COLUMNS,
-                      value: share.writable ? "edit" : "view",
-                      isReadOnly: pending,
-                      onChange: (picked) => {
-                        change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
-                      },
-                      children: [
-                        /* @__PURE__ */ jsx7(Radio, { value: "view", "aria-label": "Can view" }),
-                        /* @__PURE__ */ jsx7(Radio, { value: "edit", "aria-label": "Can edit" })
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ jsx7(
-                    Button6,
-                    {
-                      variant: "secondary",
-                      "aria-label": `Remove ${share.name}`,
-                      style: REMOVE,
-                      isPending: pending,
-                      onPress: () => {
-                        if (shown2 === "restricted") setRestricting(true);
-                        change(() => unshare(share));
-                      },
-                      children: "Remove"
-                    }
-                  )
-                ] }, share.principal);
-              })
-            }
-          )
-        ] }) : null,
-        showsSearch ? /* @__PURE__ */ jsx7(
-          ComboBox,
-          {
-            label: searchLabel(capabilities, opensToEveryone),
-            placeholder: "Type a name",
-            items: rows,
-            disabledKeys: rows.filter((row) => pending || row.listed).map((row) => row.principal),
-            inputValue: search.query,
-            onInputChange: search.type,
-            value: null,
-            onChange: add,
-            outdated: search.searching,
-            isInvalid: search.failure !== void 0,
-            errorMessage: search.failure,
-            allowsEmptyCollection: true,
-            renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
-            children: (row) => {
-              const username = usernameOf(row);
-              return /* @__PURE__ */ jsxs7(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
-                /* @__PURE__ */ jsxs7(Text3, { slot: "label", style: LABEL, children: [
-                  kindIcon(row.group),
-                  row.name
-                ] }),
-                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs7(Text3, { slot: "description", style: DETAILS, children: [
-                  username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: CUT, children: username }),
-                  " ",
-                  row.listed ? /* @__PURE__ */ jsx7("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
-                ] })
-              ] });
-            }
-          }
-        ) : null,
-        failure3 === void 0 ? null : /* @__PURE__ */ jsx7(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
-        /* @__PURE__ */ jsx7("div", { style: BUTTONS2, children: /* @__PURE__ */ jsx7(Button6, { variant: "secondary", onPress: onClose, children: "Close" }) })
-      ] }) })
-    }
-  );
+          /* @__PURE__ */ jsx7("span", { style: REMOVE })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx7(
+        GridList,
+        {
+          "aria-labelledby": sharesTitle,
+          keyboardNavigationBehavior: "tab",
+          style: SHARES,
+          renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
+          children: listed.map((share) => {
+            const username = usernameOf(share);
+            return /* @__PURE__ */ jsxs7(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
+              /* @__PURE__ */ jsxs7("span", { style: WHO, children: [
+                kindIcon(share.group),
+                /* @__PURE__ */ jsx7("span", { style: NAME2, children: share.name }),
+                username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: USERNAME, children: username })
+              ] }),
+              opensToEveryone ? null : /* @__PURE__ */ jsxs7(
+                AriaRadioGroup,
+                {
+                  "aria-label": `What ${share.name} can do`,
+                  orientation: "horizontal",
+                  style: COLUMNS,
+                  value: share.writable ? "edit" : "view",
+                  isReadOnly: pending,
+                  onChange: (picked) => {
+                    change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
+                  },
+                  children: [
+                    /* @__PURE__ */ jsx7(Radio, { value: "view", "aria-label": "Can view" }),
+                    /* @__PURE__ */ jsx7(Radio, { value: "edit", "aria-label": "Can edit" })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsx7(
+                Button6,
+                {
+                  variant: "secondary",
+                  "aria-label": `Remove ${share.name}`,
+                  style: REMOVE,
+                  isPending: pending,
+                  onPress: () => {
+                    if (shown2 === "restricted") setRestricting(true);
+                    change(() => unshare(share));
+                  },
+                  children: "Remove"
+                }
+              )
+            ] }, share.principal);
+          })
+        }
+      )
+    ] }) : null,
+    showsSearch ? /* @__PURE__ */ jsx7(
+      ComboBox,
+      {
+        label: searchLabel(capabilities, opensToEveryone),
+        placeholder: "Type a name",
+        items: rows,
+        disabledKeys: rows.filter((row) => pending || row.listed).map((row) => row.principal),
+        inputValue: search.query,
+        onInputChange: search.type,
+        value: null,
+        onChange: add,
+        outdated: search.searching,
+        isInvalid: search.failure !== void 0,
+        errorMessage: search.failure,
+        allowsEmptyCollection: true,
+        renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
+        children: (row) => {
+          const username = usernameOf(row);
+          return /* @__PURE__ */ jsxs7(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
+            /* @__PURE__ */ jsxs7(Text3, { slot: "label", style: LABEL, children: [
+              kindIcon(row.group),
+              row.name
+            ] }),
+            username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs7(Text3, { slot: "description", style: DETAILS, children: [
+              username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: CUT, children: username }),
+              " ",
+              row.listed ? /* @__PURE__ */ jsx7("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
+            ] })
+          ] });
+        }
+      }
+    ) : null,
+    failure3 === void 0 ? null : /* @__PURE__ */ jsx7(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 })
+  ] }) });
 }
 function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose }) {
   const reads = capabilities.visibility;
@@ -1394,12 +1378,10 @@ function nothingFound({ user_discovery: users, group_discovery: groups }) {
   if (users && groups) return "No users or groups found.";
   return users ? "No users found." : "No groups found.";
 }
-var TITLE3 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
-var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
+var BODY = { display: "flex", flexDirection: "column", gap: "1rem", marginTop: "0.75rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
-var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 var GAP = "0.5rem";
 var HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
 var ROW = { gap: GAP, paddingRight: GAP };
