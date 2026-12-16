@@ -6,9 +6,11 @@
 # It gives the JSON of its reply, or ends with a failure of the storage API.
 # A record is a pin, a content item of the category `pin`, named by the
 # record's key, which Connect keeps unique among its owner's content.
-# The item's title is the name of the board in the record's latest version,
-# which the client sends with each save.
-# Connect does not take every name as a title (see `connect_title_message()`).
+# Each save sets the item's title to the name of the board, which the client
+# sends with the save, and `list_records` gives the title as the record's name.
+# A deploy that fails keeps the new title, and an item that another tool
+# created may have none.
+# Connect does not take every name as a title (see `connect_title_message`).
 # Each version of a record is a bundle of the content item, named by the
 # bundle's id (see connect-bundle.R).
 # R calls Connect on the visitor's key alone, so that a visitor reaches only
@@ -344,7 +346,7 @@ connect_create_record <- function(api_key, key, name, text, tag) {
         "A content item of yours on Posit Connect has the name ", key,
         " already."
       ),
-      invalid = connect_title_message(key)
+      invalid = connect_title_message
     )
   )
 
@@ -379,7 +381,7 @@ connect_add_version <- function(api_key, owner, key, name, text) {
     connect_perform(
       connect_update_request(api_key, item[["guid"]], list(title = name)),
       paste0("save the workflow ", key),
-      invalid = connect_title_message(key)
+      invalid = connect_title_message
     )
   }
 
@@ -395,12 +397,12 @@ connect_add_version <- function(api_key, owner, key, name, text) {
 # error code 122, while a board's name may be shorter, as "Q3" is.
 # The save then fails, rather than give the item another title, so that the
 # user picks the name under which the record is listed.
-connect_title_message <- function(key) {
-  paste0(
-    "Posit Connect takes a board's name of 3 to 1024 characters, so it did ",
-    "not save the workflow ", key, ". Rename the board, then save again."
-  )
-}
+# The message names neither the record nor a save, since an upload sends the
+# name of the board in its file too, under a key that the user never saw.
+connect_title_message <- paste(
+  "Posit Connect did not take the board's name.",
+  "It takes names of 3 to 1024 characters."
+)
 
 # The request that sets the fields `fields` of the content item `guid`, by
 # name.

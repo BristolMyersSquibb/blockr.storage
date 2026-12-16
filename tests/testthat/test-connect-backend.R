@@ -603,8 +603,8 @@ test_that("create_record creates nothing if Connect refuses the name", {
     res,
     "invalid",
     paste(
-      "Posit Connect takes a board's name of 3 to 1024 characters, so it did",
-      "not save the workflow sales-review. Rename the board, then save again."
+      "Posit Connect did not take the board's name.",
+      "It takes names of 3 to 1024 characters."
     )
   )
 })
@@ -902,7 +902,7 @@ test_that("add_version keeps the title if the board's name is the same", {
 })
 
 # A record whose board's name Connect refused as a title, built from the
-# recorded save without its change of the title.
+# recorded save up to its change of the title, which Connect refuses here.
 test_that("add_version saves nothing if Connect refuses the name", {
 
   calls <- add_version_calls()[1:2]
@@ -918,8 +918,8 @@ test_that("add_version saves nothing if Connect refuses the name", {
     replay_connect_calls(calls, function(ctx) add_renamed(ctx, "Q3")),
     "invalid",
     paste(
-      "Posit Connect takes a board's name of 3 to 1024 characters, so it did",
-      "not save the workflow sales-review. Rename the board, then save again."
+      "Posit Connect did not take the board's name.",
+      "It takes names of 3 to 1024 characters."
     )
   )
 })
