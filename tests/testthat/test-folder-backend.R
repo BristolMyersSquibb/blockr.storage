@@ -256,12 +256,13 @@ test_that("after any changes, a listing gives what a first listing gives", {
   ctx <- local_endpoint()
   board <- pins::board_folder(ctx$folder)
   keys <- c("q3-cohorts", "sales-review", "vitals")
-  drafts <- 0L
+  names_used <- 0L
 
-  # A board's name that no save before used.
-  draft <- function() {
-    drafts <<- drafts + 1L
-    paste("Draft", drafts)
+  # A name that no save gave before, so that the name of a record in a
+  # listing shows which save the listing read.
+  unused_name <- function() {
+    names_used <<- names_used + 1L
+    paste("Board", names_used)
   }
 
   # The changes to the pin `key` from which the test draws: a save or a
@@ -270,12 +271,12 @@ test_that("after any changes, a listing gives what a first listing gives", {
   # to sixty seconds back.
   changes <- list(
     create = function(key) {
-      name <- draft()
+      name <- unused_name()
       storage_call(ctx, "create_record", key = key, name = name,
                    board = renamed_board(name))
     },
     add = function(key) {
-      name <- draft()
+      name <- unused_name()
       storage_call(ctx, "add_version", owner = "jane", key = key,
                    name = name, board = renamed_board(name))
     },
@@ -291,7 +292,7 @@ test_that("after any changes, a listing gives what a first listing gives", {
       storage_call(ctx, "delete_record", owner = "jane", key = key)
     },
     upload = function(key) {
-      upload_pin(ctx$folder, key, renamed_board(draft()),
+      upload_pin(ctx$folder, key, renamed_board(unused_name()),
                  sample(c(record_tag(), "other-data"), 1L))
     },
     age = function(key) {
