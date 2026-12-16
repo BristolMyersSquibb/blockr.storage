@@ -45,7 +45,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -83,6 +83,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -218,6 +231,29 @@
                   "value": [false]
                 },
                 {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
                   "type": "character",
                   "attributes": {},
                   "value": ["00000000-0000-4000-a000-000000000001"]
@@ -240,7 +276,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["100"]
+                  "value": ["101"]
                 },
                 {
                   "type": "list",
@@ -326,7 +362,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["id", "content_guid", "created_by", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "active", "previewable", "size", "metadata"]
+                  "value": ["id", "content_guid", "created_by", "created_by_name", "created_by_user", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "node_version", "active", "previewable", "published", "size", "deploy_failed_time", "metadata"]
                 }
               },
               "value": [
@@ -348,7 +384,17 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["User A"]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "NULL"
@@ -373,6 +419,14 @@
                 },
                 {
                   "type": "NULL"
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
                 },
                 {
                   "type": "logical",
@@ -387,7 +441,10 @@
                 {
                   "type": "integer",
                   "attributes": {},
-                  "value": [651]
+                  "value": [654]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "list",
@@ -402,12 +459,12 @@
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["bef71fd3b453b979596f13dced2db1ad"]
+                      "value": ["a12d8a60234dd8b7972902cc4994fd4c"]
                     },
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["2ae507861a99c04b2ec6a155be9169b7d3aec5f0"]
+                      "value": ["ad226262a8a1b10da4e10b91160e9c1186fecf9d"]
                     },
                     {
                       "type": "NULL"
@@ -431,14 +488,14 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["id", "content_guid", "created_by", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "active", "previewable", "size", "metadata"]
+                  "value": ["id", "content_guid", "created_by", "created_by_name", "created_by_user", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "node_version", "active", "previewable", "published", "size", "deploy_failed_time", "metadata"]
                 }
               },
               "value": [
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["101"]
+                  "value": ["102"]
                 },
                 {
                   "type": "character",
@@ -453,7 +510,20 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:01Z"]
+                  "value": ["User A"]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "NULL"
@@ -490,9 +560,17 @@
                   "value": [true]
                 },
                 {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
                   "type": "integer",
                   "attributes": {},
-                  "value": [641]
+                  "value": [644]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "list",
@@ -507,12 +585,12 @@
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["be15cc57ac03ed4b14d2903ce44d7a0a"]
+                      "value": ["174ac0d666c9ae5fd0fad868f9416479"]
                     },
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["3153a09a1477c77f5fff5c1695925d6b398a5f12"]
+                      "value": ["5f935af29544765d40a1544d790487bc906fa301"]
                     },
                     {
                       "type": "NULL"
