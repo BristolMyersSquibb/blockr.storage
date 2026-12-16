@@ -7,7 +7,7 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago, which jane may open but not save to.
 
-import type { Notification } from "@blockr/core";
+import type { JsonBoard, Notification } from "@blockr/core";
 import { strFromU8, unzipSync } from "fflate";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -65,11 +65,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -79,7 +79,7 @@ function many(n: number): StoredRecord[] {
     owner: "jane",
     key: `board-${String(i + 1)}`,
     writable: true,
-    versions: [{ version: "1", saved: before((i + 1) * 60), board: boardText(`Board ${String(i + 1)}`) }],
+    versions: [{ version: "1", saved: before((i + 1) * 60), name: `Board ${String(i + 1)}`, board: boardText(`Board ${String(i + 1)}`) }],
   }));
 }
 
@@ -124,17 +124,29 @@ function title(): string | undefined {
   return document.getElementById(openDialog().getAttribute("aria-labelledby") ?? "")?.textContent;
 }
 
-// The rows of the table, each by the texts of its cells: the record's label
-// or its version, how long ago it was saved, and Load where the row has it.
-function shown(): string[][] {
-  return rows(openDialog()).map((row) =>
-    [...row.querySelectorAll('[role="rowheader"], [role="gridcell"]')].map((cell) => cell.textContent.trim()).filter((text) => text !== ""),
-  );
+// The texts of a cell, one for each element in it that holds text of its own,
+// in the order of the document, such as the name of a record's board and then
+// the record's key.
+function texts(cell: Element): string[] {
+  return [cell, ...cell.querySelectorAll("*")]
+    .map((el) => [...el.childNodes].map((node) => (node instanceof Text ? node.data : "")).join("").trim())
+    .filter((text) => text !== "");
 }
 
-// The row whose first cell says the text given.
+// The rows of the table, each by the texts of its cells: the name of the
+// record's board above the record's label, or the label alone if the record
+// has no name, or the version, then how long ago it was saved, and Load where
+// the row has it.
+function shown(): string[][] {
+  return rows(openDialog()).map((row) => [...row.querySelectorAll('[role="rowheader"], [role="gridcell"]')].flatMap(texts));
+}
+
+// The row whose first cell says the text given, such as a record's label.
 function row(text: string): HTMLElement {
-  const found = rows(openDialog()).find((el) => el.querySelector('[role="rowheader"]')?.textContent.trim() === text);
+  const found = rows(openDialog()).find((el) => {
+    const header = el.querySelector('[role="rowheader"]');
+    return header !== null && texts(header).includes(text);
+  });
   if (found === undefined) throw new Error(`The table holds no row ${text}.`);
   return found;
 }
@@ -241,7 +253,7 @@ describe("opening the dialog", () => {
   test("All workflows… opens the dialog of records, which lists the records again", async () => {
     const s = await started({ records: seeded() });
     const listed = vi.spyOn(s.backend.client, "listRecords");
-    s.backend.records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(60), board: boardText("Iris") }] });
+    s.backend.records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(60), name: "Iris", board: boardText("Iris") }] });
 
     await step(() => {
       void s.run("workflows", "all");
@@ -251,9 +263,9 @@ describe("opening the dialog", () => {
     expect(title()).toBe("All workflows");
     expect(listed).toHaveBeenCalledTimes(1);
     expect(shown()).toEqual([
-      ["iris", "1 min ago", "Load"],
-      ["sales-review", "5 mins ago", "Load"],
-      ["john/q3-cohorts", "1 hour ago", "Load"],
+      ["Iris", "iris", "1 min ago", "Load"],
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
     ]);
   });
 
@@ -282,7 +294,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
 
     await step(() => {
       fail?.();
@@ -315,7 +327,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   test("says that it waits for the listing until the backend has answered as the plugin starts, and shows Upload from then on", async () => {
@@ -338,7 +350,7 @@ describe("opening the dialog", () => {
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
     expect([...openDialog().querySelectorAll("button")].map((el) => el.textContent.trim())).toContain("Upload");
   });
 
@@ -427,19 +439,24 @@ describe("opening the dialog", () => {
 });
 
 describe("the search", () => {
-  test("filters the records by their key and their owner, ignoring case", async () => {
+  test("filters the records by the names of their boards, their keys and their owners, ignoring case", async () => {
     await browsing();
     const field = find(openDialog(), "input", HTMLInputElement);
 
     await step(() => {
-      type(field, "Q3");
+      type(field, "q3 C");
     });
-    expect(shown().map(([label]) => label)).toEqual(["john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
+
+    await step(() => {
+      type(field, "Q3-c");
+    });
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
 
     await step(() => {
       type(field, "JANE");
     });
-    expect(shown().map(([label]) => label)).toEqual(["sales-review"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review"]);
 
     await step(() => {
       type(field, "zzz");
@@ -450,7 +467,7 @@ describe("the search", () => {
     await step(() => {
       type(field, "");
     });
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   // Records of jane's, John's and jürgen's, the latest save first.
@@ -485,11 +502,23 @@ describe("the search", () => {
       type(find(openDialog(), "input", HTMLInputElement), query);
     });
 
-    expect(shown().map(([label]) => label)).toEqual(labels);
+    expect(shown().map(([first]) => first)).toEqual(labels);
   });
 });
 
 describe("the rows", () => {
+  test("give the name of each record's board above the record's key, or the key alone if the listing gives no name", async () => {
+    const records = seeded();
+    records.push({ owner: "john", key: "untitled-pin", writable: false, versions: [{ version: "4", saved: before(7200), board: boardText("Untitled") }] });
+    await browsing({ records });
+
+    expect(shown()).toEqual([
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
+      ["john/untitled-pin", "2 hours ago", "Load"],
+    ]);
+  });
+
   test("show ten records, and ten more as the table scrolls to its end until every row shows, from the listing that the plugin holds", async () => {
     const s = await browsing({ records: many(25) });
     const listed = vi.spyOn(s.backend.client, "listRecords");
@@ -499,7 +528,7 @@ describe("the rows", () => {
     await scrollToEnd();
     expect(shown()).toHaveLength(20);
     await scrollToEnd();
-    expect(shown().map(([label]) => label)).toEqual(Array.from({ length: 25 }, (_, i) => `board-${String(i + 1)}`));
+    expect(shown().map(([first]) => first)).toEqual(Array.from({ length: 25 }, (_, i) => `Board ${String(i + 1)}`));
     expect(watching.size).toBe(0);
     expect(listed).not.toHaveBeenCalled();
   });
@@ -562,7 +591,7 @@ describe("the rows", () => {
 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(s.stub.core.store.board().name).toBe("Q3 cohorts");
-    expect(s.control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(s.control("status")).toMatchObject({ tooltip: "john/q3-cohorts · Saved at 08:24" });
   });
 
   test("grey Load out while the plugin opens a board", async () => {
@@ -602,16 +631,16 @@ describe("the versions", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
     expect(shown()).toEqual([
-      ["sales-review", "5 mins ago", "Load"],
+      ["Sales review", "sales-review", "5 mins ago", "Load"],
       ["Version 7", "5 mins ago", "Load"],
       ["Version 6", "2 days ago", "Load"],
-      ["john/q3-cohorts", "1 hour ago", "Load"],
+      ["Q3 cohorts", "john/q3-cohorts", "1 hour ago", "Load"],
     ]);
     expect(named("Hide the versions of sales-review").getAttribute("aria-expanded")).toBe("true");
 
     await pointerPress(named("Hide the versions of sales-review"));
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
   });
 
   test("give the open version no Load and no Delete, and the latest version no Delete", async () => {
@@ -620,7 +649,7 @@ describe("the versions", () => {
     await s.settle();
     await s.run("save-menu", "versions", "version-2");
     await s.settle();
-    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
+    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), name: "Sales review, later", board: boardText("Sales review, later") });
     await step(() => {
       void s.run("workflows", "all");
     });
@@ -645,7 +674,7 @@ describe("the versions", () => {
 
   test("of another user's record have no Delete", async () => {
     const records = seeded();
-    records[1]?.versions.push({ version: "2", saved: before(86400), board: boardText("Q3 cohorts, first draft") });
+    records[1]?.versions.push({ version: "2", saved: before(86400), name: "Q3 cohorts, first draft", board: boardText("Q3 cohorts, first draft") });
     await browsing({ records });
 
     await pointerPress(named("Show the versions of john/q3-cohorts"));
@@ -723,7 +752,7 @@ describe("the versions", () => {
     await pointerPress(named("Show the versions of john/q3-cohorts"));
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "The versions did not load.", "john/q3-cohorts", "Version 3"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "The versions did not load.", "Q3 cohorts", "Version 3"]);
     expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 });
@@ -755,8 +784,8 @@ describe("deleting", () => {
     await settle(s);
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["q3-cohorts"]);
-    expect(shown().map(([label]) => label)).toEqual(["john/q3-cohorts"]);
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago" });
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
   });
 
@@ -770,7 +799,6 @@ describe("deleting", () => {
     await settle(s);
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
 
     await pointerPress(button("Close"));
@@ -782,7 +810,7 @@ describe("deleting", () => {
 
   test("asks first for a version, naming it, and lists the versions again once it is deleted", async () => {
     const records = seeded();
-    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
+    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), name: "Sales review, outline", board: boardText("Sales review, outline") });
     const s = await browsing({ records }, "open-1");
     await pointerPress(named("Show the versions of sales-review"));
     await settle(s);
@@ -795,7 +823,7 @@ describe("deleting", () => {
     await settle(s);
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
-    expect(shown().slice(1, 3).map(([label]) => label)).toEqual(["Version 7 (Current)", "Version 5"]);
+    expect(shown().slice(1, 3).map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
@@ -816,7 +844,7 @@ describe("deleting", () => {
     await pointerPress(button("Delete", dialog));
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["sales-review", "john/q3-cohorts"]);
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
     expect(notices(s)).toEqual([
       { code: "forbidden", message: "The workflow sales-review was not deleted. You may not delete jane/sales-review.", severity: "error" },
     ]);
@@ -826,7 +854,7 @@ describe("deleting", () => {
     const s = await browsing({
       client: (backend) => ({ ...backend.client, deleteVersion: () => Promise.reject(new StorageError("failed", "The folder could not be written.")) }),
     });
-    s.backend.records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
+    s.backend.records[0]?.versions.push({ version: "5", saved: before(3 * 86400), name: "Sales review, outline", board: boardText("Sales review, outline") });
     await pointerPress(named("Show the versions of sales-review"));
     await settle(s);
 
@@ -836,7 +864,7 @@ describe("deleting", () => {
     await pointerPress(button("Delete", dialog));
     await settle(s);
 
-    expect(shown().slice(1, 4).map(([label]) => label)).toEqual(["Version 7", "Version 6", "Version 5"]);
+    expect(shown().slice(1, 4).map(([first]) => first)).toEqual(["Version 7", "Version 6", "Version 5"]);
     expect(notices(s)).toEqual([
       { code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
     ]);
@@ -845,7 +873,7 @@ describe("deleting", () => {
   test("keeps why a record was not deleted while another record is deleted, until that record is deleted", async () => {
     let refuses = true;
     const records = seeded();
-    records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(7200), board: boardText("Iris") }] });
+    records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(7200), name: "Iris", board: boardText("Iris") }] });
     const s = await browsing({
       records,
       client: (backend) => ({
@@ -910,7 +938,7 @@ describe("the selection", () => {
 
   test("downloads the records that it holds, and deletes those of them that the user owns, asking first with how many", async () => {
     const records = seeded();
-    records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(7200), board: boardText("Iris") }] });
+    records.push({ owner: "jane", key: "iris", writable: true, versions: [{ version: "1", saved: before(7200), name: "Iris", board: boardText("Iris") }] });
     const s = await browsing({ records });
 
     await step(() => {
@@ -1155,7 +1183,33 @@ describe("Upload", () => {
     ]);
     expect(clicked[0]?.multiple).toBe(true);
     expect(notices(s)).toEqual([{ code: "uploaded", message: "Uploaded 2 workflows", severity: "message" }]);
-    expect(shown().map(([label]) => label)).toEqual(expect.arrayContaining(["sales-review-1", "iris"]) as unknown);
+    expect(shown().map(([first]) => first)).toEqual(expect.arrayContaining(["Uploaded", "Iris"]) as unknown);
+  });
+
+  test("names each record by the board in its file, which the workflows menu then shows", async () => {
+    pickingFiles([file("sales-review (1).json", boardText("Uploaded"))]);
+    const s = await browsing();
+
+    await pointerPress(button("Upload"));
+    await settle(s);
+
+    expect(s.backend.records.at(-1)).toMatchObject({ key: "sales-review-1", versions: [{ name: "Uploaded" }] });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Uploaded" });
+  });
+
+  test("stores the whole file if its board holds a block that this app lacks, and tells the user only that it uploaded the file", async () => {
+    const json = JSON.parse(boardText("Uploaded")) as JsonBoard;
+    const gone = { registry_id: { package: "blockr.core", id: "gone_block" }, version: 1, state: {}, name: "Gone", locked: null };
+    const text = JSON.stringify({ ...json, board: { ...json.board, blocks: { ...json.board.blocks, gone } } });
+    pickingFiles([file("gone.json", text)]);
+    const s = await browsing();
+    const before = s.stub.core.notifications.get().map((n) => n.message);
+
+    await pointerPress(button("Upload"));
+    await settle(s);
+
+    expect(s.backend.records.at(-1)).toMatchObject({ key: "gone", versions: [{ name: "Uploaded", board: text }] });
+    expect(s.stub.core.notifications.get().map((n) => n.message)).toEqual([...before, "Uploaded gone.json as gone"]);
   });
 
   test("never adds a version to another record", async () => {
@@ -1189,7 +1243,7 @@ describe("Upload", () => {
     const errors = expectedErrors(/The check of the board in the file iris\.json failed/);
     pickingFiles([file("iris.json", boardText("Iris"))]);
     const s = await browsing();
-    vi.spyOn(s.stub.core.store, "check").mockRejectedValue(new TypeError("The schema cannot be read."));
+    vi.spyOn(s.stub.core.store, "read").mockRejectedValue(new TypeError("The schema cannot be read."));
 
     await pointerPress(button("Upload"));
     await settle(s);
@@ -1228,7 +1282,7 @@ describe("the dialog of versions", () => {
     const s = await started({ records: seeded() });
     await s.run("workflows", "open-1");
     await s.settle();
-    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
+    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), name: "Sales review, later", board: boardText("Sales review, later") });
     const listed = vi.spyOn(s.backend.client, "recordVersions");
 
     await step(() => {
@@ -1251,13 +1305,13 @@ describe("the dialog of versions", () => {
     await s.settle();
     await s.run("save-menu", "versions", "version-2");
     await s.settle();
-    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), board: boardText("Sales review, later") });
+    s.backend.records[0]?.versions.unshift({ version: "8", saved: before(60), name: "Sales review, later", board: boardText("Sales review, later") });
     await step(() => {
       void s.run("save-menu", "versions", "all-versions");
     });
     await settle(s);
 
-    expect(shown().map(([label]) => label)).toEqual(["Version 8", "Version 7", "Version 6 (Current)"]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 8", "Version 7", "Version 6 (Current)"]);
     expect(actions(row("Version 8"))).toEqual(["Load version 8 of sales-review", "Open version 8 of sales-review in a new tab", "Download version 8 of sales-review"]);
     expect(actions(row("Version 7"))).toEqual([
       "Load version 7 of sales-review",
@@ -1270,7 +1324,7 @@ describe("the dialog of versions", () => {
 
   test("gives the versions of another user's record no Delete", async () => {
     const records = seeded();
-    records[1]?.versions.push({ version: "2", saved: before(86400), board: boardText("Q3 cohorts, first draft") });
+    records[1]?.versions.push({ version: "2", saved: before(86400), name: "Q3 cohorts, first draft", board: boardText("Q3 cohorts, first draft") });
     await browsingVersions({ records }, "open-2");
 
     expect(title()).toBe("All versions of john/q3-cohorts");
@@ -1310,7 +1364,7 @@ describe("the dialog of versions", () => {
 
   test("asks first for a version, naming it, and shows the versions that the plugin lists again once it is deleted", async () => {
     const records = seeded();
-    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), board: boardText("Sales review, outline") });
+    records[0]?.versions.push({ version: "5", saved: before(3 * 86400), name: "Sales review, outline", board: boardText("Sales review, outline") });
     const s = await browsingVersions({ records });
 
     await pointerPress(named("Delete version 6 of sales-review"));
@@ -1321,7 +1375,7 @@ describe("the dialog of versions", () => {
     await settle(s);
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
-    expect(shown().map(([label]) => label)).toEqual(["Version 7 (Current)", "Version 5"]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
     expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
   });
 
@@ -1360,14 +1414,14 @@ describe("the dialog of versions", () => {
   });
 
   test("shows ten versions, and ten more as the table scrolls to its end", async () => {
-    const versions = Array.from({ length: 25 }, (_, i) => ({ version: String(25 - i), saved: before((i + 1) * 60), board: boardText(`Board, version ${String(25 - i)}`) }));
+    const versions = Array.from({ length: 25 }, (_, i) => ({ version: String(25 - i), saved: before((i + 1) * 60), name: `Board, version ${String(25 - i)}`, board: boardText(`Board, version ${String(25 - i)}`) }));
     await browsingVersions({ records: [{ owner: "jane", key: "board", writable: true, versions }] });
 
     expect(shown()).toHaveLength(10);
     await scrollToEnd();
     expect(shown()).toHaveLength(20);
     await scrollToEnd();
-    expect(shown().map(([label]) => label)).toEqual(["Version 25 (Current)", ...versions.slice(1).map((version) => `Version ${version.version}`)]);
+    expect(shown().map(([first]) => first)).toEqual(["Version 25 (Current)", ...versions.slice(1).map((version) => `Version ${version.version}`)]);
   });
 
   test("closes when the next board opens", async () => {

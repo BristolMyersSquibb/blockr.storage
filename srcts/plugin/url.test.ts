@@ -89,11 +89,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -126,12 +126,13 @@ describe("the URL as a record opens", () => {
     await press(s, "workflows", "open-1");
     expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
 
-    await press(s, "workflows", "open-2");
+    // The menu leaves the open record out, so q3-cohorts is now its first row.
+    await press(s, "workflows", "open-1");
     expect(s.url()).toBe(`${APP}?view=main&id=q3-cohorts&user=john`);
     expect(s.replaced).toEqual([`${APP}?view=main&id=sales-review`, `${APP}?view=main&id=q3-cohorts&user=john`]);
   });
 
-  test("names the version that the user picked in the version history, and drops it when the user opens the record from the menu", async () => {
+  test("names the version that the user picked in the version history, and drops it when the user opens a record from the menu", async () => {
     const s = await startedAt();
     await press(s, "workflows", "open-1");
 
@@ -141,8 +142,9 @@ describe("the URL as a record opens", () => {
     await press(s, "save-menu", "versions", "version-1");
     expect(s.url()).toBe(`${APP}?view=main&id=sales-review&version=7`);
 
+    // The menu leaves the open record out, so its first row is q3-cohorts.
     await press(s, "workflows", "open-1");
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
+    expect(s.url()).toBe(`${APP}?view=main&id=q3-cohorts&user=john`);
   });
 
   test("names no owner if the user owns the record that the URL names with an owner", async () => {
@@ -157,7 +159,7 @@ describe("the URL as a record opens", () => {
     await press(s, "workflows", "open-1");
     s.backend.records.splice(1, 1);
 
-    await press(s, "workflows", "open-2");
+    await press(s, "workflows", "open-1");
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
@@ -281,7 +283,8 @@ describe("the URL under the load lock", () => {
     s.stub.core.store.apply({ name: "Fixed board, revised" });
     await press(s, "save-menu", "save");
 
-    expect(s.control("workflows")).toEqual({ kind: "status", id: "workflows", text: "fixed-board" });
+    expect(s.has("workflows")).toBe(false);
+    expect(s.control("status")).toMatchObject({ tooltip: "fixed-board · Saved at 09:24" });
     expect(s.url()).toBe(`${APP}?id=q3-cohorts&user=john&view=main`);
     expect(s.replaced).toEqual([]);
   });

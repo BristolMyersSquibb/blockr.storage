@@ -729,7 +729,8 @@ function Records({ source, onClose }) {
   const matches = useMemo(() => {
     const all = records ?? [];
     const q = query.trim();
-    return q === "" ? all : all.filter((record) => contains(record.key, q) || contains(record.owner, q));
+    if (q === "") return all;
+    return all.filter((record) => record.name !== void 0 && contains(record.name, q) || contains(record.key, q) || contains(record.owner, q));
   }, [records, query, contains]);
   const pages = usePages(matches.length);
   const rows = matches.slice(0, pages.shown);
@@ -877,7 +878,10 @@ function Records({ source, onClose }) {
                     children: /* @__PURE__ */ jsx5(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
                   }
                 ) : null,
-                label2
+                /* @__PURE__ */ jsxs5("span", { style: LINES, children: [
+                  record2.name ?? label2,
+                  record2.name === void 0 ? null : /* @__PURE__ */ jsx5("span", { style: KEY, children: label2 })
+                ] })
               ] }) }),
               /* @__PURE__ */ jsx5(Cell2, { children: ago(record2.saved, state.now) }),
               /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsx5(
@@ -949,6 +953,8 @@ function empty(state, query) {
 var BAR = { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" };
 var GROW = { flex: 1 };
 var NAME = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
+var LINES = { display: "flex", flexDirection: "column" };
+var KEY = { fontSize: "0.75rem", color: "var(--bk-color-muted-foreground)" };
 var NESTED = { paddingLeft: "1.75rem" };
 
 // srcts/records/versions.tsx
@@ -1445,10 +1451,11 @@ function only(value) {
 var RECORDS = 10;
 var VERSIONS = 3;
 function controlsOf(view, actions) {
+  const menu = view.lock ? [] : [workflows(view, actions)];
   const drafts = draftsOf(view, actions);
   const avatar = avatarOf(view);
   return [
-    workflows(view, actions),
+    ...menu,
     ...drafts === void 0 ? [] : [drafts],
     saveStatus(view),
     saveMenu(view, actions),
@@ -1456,15 +1463,15 @@ function controlsOf(view, actions) {
   ];
 }
 function workflows(view, actions) {
-  const label = view.open === void 0 ? "Untitled workflow" : recordLabel(view.open, view.user?.owner);
-  if (view.lock) return { kind: "status", id: "workflows", text: label };
+  const { open } = view;
   const opens = view.busy !== void 0;
-  const records = (view.records ?? []).slice(0, RECORDS).map(
+  const others = (view.records ?? []).filter((record) => !sameRecord(open, record));
+  const records = others.slice(0, RECORDS).map(
     (record, i) => ({
       kind: "button",
       id: `open-${String(i + 1)}`,
-      label: recordLabel(record, view.user?.owner),
-      ...tooltip(savedAgo(record.saved, view.now)),
+      label: record.name ?? recordLabel(record, view.user?.owner),
+      tooltip: recordTooltip(record, savedAgo(record.saved, view.now), view),
       disabled: opens,
       run: () => actions.open(record.owner, record.key)
     })
@@ -1472,7 +1479,7 @@ function workflows(view, actions) {
   return {
     kind: "menu",
     id: "workflows",
-    label,
+    label: "Open",
     items: [
       ...records,
       { kind: "button", id: "all", label: "All workflows\u2026", run: actions.all },
@@ -1481,18 +1488,28 @@ function workflows(view, actions) {
     ]
   };
 }
+function recordTooltip(record, saved, view) {
+  const label = recordLabel(record, view.user?.owner);
+  return saved === void 0 ? label : `${label} \xB7 ${saved}`;
+}
 function draftsOf(view, actions) {
   if (view.drafts === 0) return void 0;
   const label = view.drafts === 1 ? "1 draft" : `${String(view.drafts)} drafts`;
   return { kind: "button", id: "drafts", label, tooltip: "Unsaved work from an earlier session", run: actions.drafts };
 }
 function saveStatus(view) {
+  const { open } = view;
+  const record = open === void 0 ? void 0 : recordTooltip(open, savedAt(open.saved, view.now), view);
+  const named = record === void 0 ? {} : { tooltip: record };
   if (view.busy === "saving") return { kind: "status", id: "status", text: "Saving\u2026" };
-  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft" };
+  if (view.draft?.kind === "drafted") return { kind: "status", id: "status", text: "Saved as draft", ...named };
   if (view.draft?.kind === "failed") return { kind: "status", id: "status", text: "Autosave failed", tooltip: view.draft.why };
-  if (!view.saving) return { kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." };
-  if (view.open === void 0) return { kind: "status", id: "status", text: "Not saved" };
-  return { kind: "status", id: "status", text: ago(view.open.saved, view.now), ...tooltip(savedAt(view.open.saved, view.now)) };
+  if (!view.saving) {
+    const why = "You may open workflows here but not save them.";
+    return { kind: "status", id: "status", text: "Read-only", tooltip: record === void 0 ? why : `${record}. ${why}` };
+  }
+  if (open === void 0) return { kind: "status", id: "status", text: "Not saved" };
+  return { kind: "status", id: "status", text: ago(open.saved, view.now), ...named };
 }
 function saveMenu(view, actions) {
   const blocked = !view.ready || !view.saving || view.busy !== void 0;
@@ -2142,7 +2159,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
+      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
       if (started === boards) {
         hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
         drafts.saved(step);
@@ -2210,7 +2227,7 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, board: text });
+      const reply = await made.createRecord({ key, name: board.name, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) {
         hold(record, { board, text });
@@ -2540,8 +2557,9 @@ function recordStorage(options = {}) {
         failures.push([what, failure2(error, skipped)]);
         continue;
       }
+      let name;
       try {
-        await current().store.check(text);
+        ({ name } = (await current().store.read(text, { notifier: () => void 0 })).board);
       } catch (error) {
         if (!(error instanceof Error && error.name === "StoreError")) {
           current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage4(error)}`, { cause: error }));
@@ -2552,7 +2570,7 @@ function recordStorage(options = {}) {
       let stored;
       try {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
-        stored = (await made.createRecord({ key, board: text })).key;
+        stored = (await made.createRecord({ key, name, board: text })).key;
       } catch (error) {
         failures.push([what, failure2(error, skipped)]);
         continue;

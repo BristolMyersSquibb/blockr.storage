@@ -58,6 +58,8 @@ connect_perform <- function(req, what, ...) {
 #   already.
 # - A 400 with Connect's code 5 gives `invalid_key`: Connect does not take the
 #   name.
+# - A 400 with Connect's code 122 gives `invalid`: Connect does not take the
+#   title.
 # - Any other answer gives `failed`.
 # The args `...` give the message of a code by name, such as `not_found`.
 # Otherwise the message says what R asked of Connect, in `what`, such as "list
@@ -77,6 +79,8 @@ connect_fail <- function(resp, what, ...) {
     "key_taken"
   } else if (status == 400L && identical(error$code, 5L)) {
     "invalid_key"
+  } else if (status == 400L && identical(error$code, 122L)) {
+    "invalid"
   }
 
   answer <- connect_failure(resp)

@@ -831,6 +831,41 @@ connect_calls <- function(name) {
   jsonlite::unserializeJSON(readLines(path, warn = FALSE))
 }
 
+# The calls of the fixture add_version, up to the end of the deploy of its
+# version, without those of the record_versions that follows it.
+add_version_calls <- function() {
+  calls <- connect_calls("add_version")
+  tasks <- startsWith(call_paths(calls), "GET /__api__/v1/tasks/")
+  calls[seq_len(max(which(tasks)))]
+}
+
+# The calls of an add_version, as `add_renamed()` makes them, whose deploy
+# fails after R set the title: Connect's task of the deploy fails, and R
+# deletes the bundle.
+failed_deploy_calls <- function() {
+
+  recorded <- add_version_calls()
+  item <- recorded[[1L]]$reply[[1L]]
+  bundle <- recorded[[3L]]$reply$id
+
+  calls <- change_reply(recorded, length(recorded), function(x) {
+    x$code <- 1L
+    x$error <- "The bundle holds no index.html."
+    x
+  })
+
+  c(
+    calls,
+    list(
+      built_call(
+        "DELETE",
+        paste0("/__api__/v1/content/", item$guid, "/bundles/", bundle),
+        status = 204L
+      )
+    )
+  )
+}
+
 # Runs `run` with the context `ctx` against the server, and gives each call
 # that R made, with Connect's reply.
 # The replies that list content items keep only the records of the keys

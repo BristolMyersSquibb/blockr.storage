@@ -47,11 +47,11 @@ function seeded(): StoredRecord[] {
       key: "sales-review",
       writable: true,
       versions: [
-        { version: "7", saved: before(300), board: boardText("Sales review") },
-        { version: "6", saved: before(2 * 86400), board: boardText("Sales review, first draft") },
+        { version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") },
+        { version: "6", saved: before(2 * 86400), name: "Sales review, first draft", board: boardText("Sales review, first draft") },
       ],
     },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -112,7 +112,7 @@ const UNUSED = [
   {
     kind: "menu",
     id: "workflows",
-    label: "Untitled workflow",
+    label: "Open",
     items: [
       { kind: "button", id: "all", label: "All workflows…" },
       { kind: "button", id: "new", label: "New workflow", disabled: false },
@@ -174,7 +174,7 @@ describe("a service that refuses the user", () => {
     expect(replies).toBe(3);
     expect(svc.calls.slice(4)).toEqual(["capabilities", "user", "listRecords"]);
     expect(notices(s)).toEqual([]);
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
     expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
     expect(s.control("avatar")).toMatchObject({ text: "JD" });
   });
@@ -230,19 +230,24 @@ describe("a backend that saves nothing", () => {
   test("lists and opens records as with a backend, says that the user may open them but not save them, and greys out both saves", async () => {
     const s = await readOnly();
 
-    expect(s.control("workflows", "open-1")).toMatchObject({ label: "sales-review" });
+    expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Read-only", tooltip: "You may open workflows here but not save them." });
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save…", disabled: true });
 
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(s.stub.core.store.board().name).toBe("Sales review");
     const menu = s.control("save-menu");
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["save", "save-as", "download", "versions"]);
     expect(s.control("save-menu", "save")).toMatchObject({ label: "Save", disabled: true });
     expect(s.control("save-menu", "save-as")).toMatchObject({ disabled: true });
-    expect(s.control("status")).toMatchObject({ text: "Read-only" });
+    expect(s.control("status")).toEqual({
+      kind: "status",
+      id: "status",
+      text: "Read-only",
+      tooltip: "sales-review · Saved at 09:19. You may open workflows here but not save them.",
+    });
   });
 
   test("saves nothing and asks for no key, whichever record is open, although the shortcuts run both saves", async () => {

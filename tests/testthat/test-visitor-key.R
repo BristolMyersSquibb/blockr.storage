@@ -188,7 +188,7 @@ test_that("backend fails where Connect gives no key, and keeps none", {
   associations <- reply_associations_visitor_key()
   refused <- reply_exchange_refused()
 
-  expect_identical(refused$status, 500L)
+  expect_identical(refused$status, 400L)
 
   local_storage_options(pins = "connect", connect = TRUE)
   local_visitor_keys()
@@ -206,7 +206,7 @@ test_that("backend fails where Connect gives no key, and keeps none", {
     conditionMessage(err),
     paste(
       "Posit Connect gave no key for the visitor's session token, and",
-      "answered with the status 500."
+      "answered with the status 400: Invalid subject_token."
     )
   )
   expect_length(sent$requests, 2L)
