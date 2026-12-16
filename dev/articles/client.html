@@ -86,7 +86,7 @@
 
 
     <p>The client of blockr.storage is the TypeScript in <code>srcts/</code>, which the package runs in the browser. It holds the package’s storage plugin, Record storage, and the client of the storage API, through which the plugin reaches every backend. The plugin’s controls, its key chooser, its dialog of records, its dialog of versions and its sharing settings call that client alone, so that they know no backend. R serves the storage API at an endpoint of the page’s Shiny session, which the plugin’s one request, <code>backend</code>, names (<a href="#what-r-serves">What R serves</a>).</p>
-<p>This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialogs and shares a record (<a href="#record-storage">Record storage</a>). For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves. The <a href="typescript/index.html">TypeScript reference</a> holds the signatures.</p>
+<p>This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialogs and shares a record (<a href="#record-storage">Record storage</a>). It also follows the drafts of unsaved work that the plugin keeps in the browser’s own storage (<a href="#drafts">Drafts</a>). For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves. The <a href="typescript/index.html">TypeScript reference</a> holds the signatures.</p>
 <section class="level2"><h2 id="the-source">The source<a class="anchor" aria-label="anchor" href="#the-source"></a>
 </h2>
 <p>Each directory of <code>srcts/</code> is a module. A lint rule in <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/eslint.config.ts" class="external-link"><code>eslint.config.ts</code></a> has every file outside a module import it through its <code>index.ts</code>, so the <code>index.ts</code> of a module names what it offers.</p>
@@ -102,49 +102,53 @@
 </tr>
 <tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/plugin" class="external-link"><code>plugin/</code></a></td>
-<td>Record storage: its storage controls, saving, opening and New, what the dialogs do, and what outlives the opening of a board.</td>
+<td>Record storage: its storage controls, saving, opening and New, what the dialogs do, drafts, and what outlives the opening of a board.</td>
 </tr>
 <tr class="odd">
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/drafts" class="external-link"><code>drafts/</code></a></td>
+<td>The drafts in the browser’s IndexedDB, the Web Locks that tell which page still writes each draft, and the drafts dialog.</td>
+</tr>
+<tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser" class="external-link"><code>chooser/</code></a></td>
 <td>The key chooser, the dialog in which the user picks the key of the record that a save creates.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records" class="external-link"><code>records/</code></a></td>
 <td>The dialog of records, which “All workflows…” opens, and the dialog of versions, which “All versions…” opens.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/sharing" class="external-link"><code>sharing/</code></a></td>
 <td>The sharing settings, the dialog in which the user sets who may open a record of theirs.</td>
 </tr>
-<tr class="even">
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay" class="external-link"><code>overlay/</code></a></td>
-<td>How the key chooser, the dialogs and the sharing settings open at the end of the page’s body, and close.</td>
-</tr>
 <tr class="odd">
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay" class="external-link"><code>overlay/</code></a></td>
+<td>How the key chooser, the dialogs and the sharing settings open at the end of the page’s body, and close, and the look that three dialogs share: the dialog of records, the dialog of versions and the drafts dialog.</td>
+</tr>
+<tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels" class="external-link"><code>labels/</code></a></td>
 <td>The text that the controls and the dialogs show, such as how long ago a version was saved.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip" class="external-link"><code>zip/</code></a></td>
 <td>The zip file in which the dialog of records downloads several records.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons" class="external-link"><code>icons/</code></a></td>
 <td>The icons of Lucide that the plugin draws, which the build bundles into the package’s vendor file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client" class="external-link"><code>client/</code></a></td>
 <td>The client of the storage API, with a method for each operation, which sends the operation to a service or to R.</td>
 </tr>
-<tr class="odd">
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing" class="external-link"><code>testing/</code></a></td>
-<td>What the tests of the plugin share: a backend in memory, and the plugin started on core’s <code>CoreApi</code> for tests.</td>
-</tr>
 <tr class="even">
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/testing" class="external-link"><code>testing/</code></a></td>
+<td>What the tests of the plugin share: a backend in memory, a stand-in for the Web Locks API, the plugin started on core’s <code>CoreApi</code> for tests, and a generator of random numbers from a seed.</td>
+</tr>
+<tr class="odd">
 <td><code>api/</code></td>
 <td>The types of the storage API, which Hey API writes from its description, and which git ignores.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/build" class="external-link"><code>build/</code></a></td>
 <td>The build, which bundles the modules, and the script that copies the files of the site’s page of the storage API.</td>
 </tr>
@@ -373,6 +377,7 @@
 <li>The listing, which <code>list_records</code> gives.</li>
 <li>The open record, with its versions, and whether the user picked its version.</li>
 <li>The board object and the board’s text that the plugin opened or saved last.</li>
+<li>The blockr options of drafts, the drafts that wait, and whether the last write of a draft failed.</li>
 </ul>
 <p>The function <code>recordStorage()</code> makes the class with that state, and the module calls it once.</p>
 <section class="level3"><h3 id="starting">Starting<a class="anchor" aria-label="anchor" href="#starting"></a>
@@ -383,16 +388,11 @@
 <li>The plugin asks the backend’s <code>capabilities</code> and <code>user</code>.</li>
 <li>Once both replies have come, the plugin lists the records. As each reply comes, the plugin calls back through <code>subscribe()</code>, and the frontend draws the controls again.</li>
 </ol>
-<p>Under the load lock, core calls no <code>storage.load()</code>, so the plugin sends <code>backend</code> as its <code>start</code> first runs. Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens. Until the backend has answered <code>capabilities</code> and <code>user</code>, Save is greyed out, since the capabilities say whether the backend saves records.</p>
+<p>Under the load lock, core calls no <code>storage.load()</code>, so the plugin sends <code>backend</code> as its <code>start</code> first runs. Where the request fails, core tells the user why, and the plugin sends the request again as the next board opens. Until the backend has answered <code>capabilities</code> and <code>user</code>, Save is greyed out, since the capabilities say whether the backend saves records. Drafts do not wait for any of these replies, since the plugin starts its work on drafts when each board opens (<a href="#drafts">Drafts</a>).</p>
 </section><section class="level3"><h3 id="the-controls">The controls<a class="anchor" aria-label="anchor" href="#the-controls"></a>
 </h3>
 <p>The controls are those of today’s piece of the navbar, in today’s order, each one of core’s three kinds. They call a record a workflow, as today’s do.</p>
 <table class="table caption-top">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
 <thead><tr class="header">
 <th>Id</th>
 <th>Kind</th>
@@ -405,16 +405,21 @@
 <td>The ten records of the latest saves, each of which opens its record in place, then “All workflows…”, “New workflow” and “New in a new tab”. Until the listing comes, and where it fails, the menu holds those three alone. The menu is named after the open record’s key, or “Untitled workflow” while no record is open.</td>
 </tr>
 <tr class="even">
-<td><code>status</code></td>
-<td>Status</td>
-<td>The save status: “Not saved” while no record is open, “Saving…” while a save runs, and otherwise how long ago the open version was saved, with the time of the save as its tooltip.</td>
+<td><code>drafts</code></td>
+<td>Button</td>
+<td>“1 draft” or “3 drafts”, with the tooltip “Unsaved work from an earlier session”. The button opens the drafts dialog, and shows only while drafts wait (<a href="#drafts">Drafts</a>).</td>
 </tr>
 <tr class="odd">
+<td><code>status</code></td>
+<td>Status</td>
+<td>The save status: “Saving…” while a save runs, “Saved as draft” once the plugin wrote the board’s draft, “Autosave failed” if that write failed, “Not saved” while no record is open, and otherwise how long ago the open version was saved, with the time of the save as its tooltip.</td>
+</tr>
+<tr class="even">
 <td><code>save-menu</code></td>
 <td>Menu</td>
 <td>“Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download, the menu “Version history”, which holds the last three versions and “All versions…”, and “Share…”, which opens the sharing settings.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>avatar</code></td>
 <td>Status</td>
 <td>The initials of the user whom a service or Connect knows, with the user’s name as its tooltip. The folder backend gives none.</td>
@@ -422,7 +427,7 @@
 </tbody>
 </table>
 <p>A record of another user shows the owner before the key, as <code>jane/q3-cohorts</code>. The rows of the version history mark the open version “(Current)”, and grey it out. Save and “Save as new workflow…” carry the shortcuts <code>Mod+S</code> and <code>Mod+Shift+S</code>, which every frontend binds. “Share…” shows only on the user’s own records. It shows only where the backend’s capabilities give <code>sharing</code> or <code>visibility</code>, and the folder backend’s give neither. The plugin’s <code>subscribe()</code> calls back each minute, so that the save status says how long ago anew.</p>
-<p>Under the load lock, the controls leave out what opens a board. A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history. So neither the dialog of records nor the dialog of versions opens under that lock.</p>
+<p>Under the load lock, the controls leave out what opens a board, the drafts button included. A status in the place of the workflows menu names the record, under the same id, and the Save menu holds no version history. So neither the dialog of records nor the dialog of versions opens under that lock.</p>
 <p>If the plugin does not use the backend, the workflows menu lists no records, and Save is greyed out (<a href="#a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use</a>). If the backend saves nothing, Save and “Save as new workflow…” are greyed out (<a href="#a-backend-that-saves-nothing">A backend that saves nothing</a>).</p>
 </section><section class="level3"><h3 id="saving">Saving<a class="anchor" aria-label="anchor" href="#saving"></a>
 </h3>
@@ -430,7 +435,7 @@
 <ol type="1">
 <li>Where no record holds the board, Save opens the key chooser.</li>
 <li>Where the store still holds the board object that the plugin opened or saved last, Save reports “No changes to save”.</li>
-<li>Where the object is new, but <code>core.store.save()</code> writes the same text, Save reports the same. This catches an edit that an undo took back.</li>
+<li>Where the object is new, but <code>core.store.save()</code> writes the same text, Save reports the same. This catches an edit that an undo took back. For drafts, the plugin then takes the board as saved, as when a save lands.</li>
 <li>Where the listing says that the user may only open another user’s record, Save opens the key chooser, with a line that says so.</li>
 <li>Otherwise Save adds a version through <code>add_version</code>. Where <code>add_version</code> refuses with <code>forbidden</code>, Save opens the key chooser in the same way. Where it refuses with <code>not_found</code>, the plugin drops the record, and Save opens the key chooser with a line saying that the record no longer exists.</li>
 </ol>
@@ -444,16 +449,18 @@
 </ol>
 <p>The chooser checks no form of a key, since each backend takes the keys that it can keep. It closes as the next board opens.</p>
 <p>The plugin saves or opens one board at a time. While it does, Save, “Save as new workflow…” and every control that opens a board grey out.</p>
+<p>Once a save lands, the plugin keeps the board that it saved, for Save. For drafts, it records the number of the undo list’s last step that Save read with the board. It then checks the board on the page. So the plugin deletes the board’s draft, or writes what changed while the save ran (<a href="#drafts">Drafts</a>).</p>
 </section><section class="level3"><h3 id="opening-and-new">Opening and New<a class="anchor" aria-label="anchor" href="#opening-and-new"></a>
 </h3>
 <p>A row of the workflows menu, or of the version history, opens its version in these steps:</p>
 <ol type="1">
 <li>The plugin reads the version through <code>read_version</code>.</li>
+<li>It checks the board on the page, so that the board’s unsaved work waits in a draft (<a href="#drafts">Drafts</a>). It waits for that check for 2 seconds at most.</li>
 <li>It opens the board’s text through <code>core.store.open()</code>, with no reload.</li>
 <li>It holds the record as open, with the board that the store opened as the one that the plugin opened last.</li>
 </ol>
 <p>A record that does not open leaves the board as it was. Where the backend fails, the plugin tells the user why. Where the store refuses the board, core does.</p>
-<p>“New workflow” opens the board that R sent, through <code>core.store.open()</code> given no text, and drops the record. Opening a board drops the requests that R still holds, so New waits for R’s reply to <code>backend</code> first. “New in a new tab” opens the page’s URL in a new tab, without the query parameters <code>id</code>, <code>user</code> and <code>version</code>. It opens the tab before it awaits anything, since a browser opens a tab only within the user’s click. A board that opens without the plugin’s call, as where another plugin calls <code>core.store.open()</code>, holds no record, so the plugin drops the record then too.</p>
+<p>“New workflow” checks the board in the same way, then opens the board that R sent, through <code>core.store.open()</code> given no text, and drops the record. Opening a board drops the requests that R still holds, so New waits for R’s reply to <code>backend</code> first. “New in a new tab” opens the page’s URL in a new tab, without the query parameters <code>id</code>, <code>user</code> and <code>version</code>. It opens the tab before it awaits anything, since a browser opens a tab only within the user’s click. A board that opens without the plugin’s call, as where another plugin calls <code>core.store.open()</code>, holds no record, so the plugin drops the record then too.</p>
 <p>Download gives the open version as the backend stores it, in a file named after the key, as <code>sales-review.json</code>.</p>
 </section><section class="level3"><h3 id="the-sharing-settings">The sharing settings<a class="anchor" aria-label="anchor" href="#the-sharing-settings"></a>
 </h3>
@@ -549,7 +556,83 @@
 <li>Delete shows only if the user owns the record, and asks first. After a delete, the plugin lists the versions again.</li>
 </ul>
 <p>If the backend’s capability <code>saving</code> is false, the dialog leaves out Delete.</p>
-</section><section class="level3"><h3 id="a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use<a class="anchor" aria-label="anchor" href="#a-backend-that-the-plugin-does-not-use"></a>
+</section><section class="level3"><h3 id="drafts">Drafts<a class="anchor" aria-label="anchor" href="#drafts"></a>
+</h3>
+<p>The plugin writes drafts of unsaved work to the browser’s own storage, so that the work outlives a page that closes or crashes before the user saves. The plugin writes a draft without calling a backend, so drafts work with every backend, and also if the request <code>backend</code> fails. The plugin reads the two blockr options of drafts through <code>core.blockrOption()</code>, and R neither reads nor checks them:</p>
+<ul>
+<li>The blockr option <code>storage_drafts</code> says when the plugin checks the board after a change. With its default, <code>TRUE</code>, the plugin checks 5 seconds after the first change, and with a number, that many seconds after it. With <code>0</code>, the plugin checks once the task that took the step ends. The value <code>FALSE</code> turns drafts off: the plugin does not write drafts, and the controls leave out the drafts button. Once the plugin has read the value, it stops following the board.</li>
+<li>The blockr option <code>storage_draft_ttl</code> is the number of days that a draft lasts, 7 by default.</li>
+</ul>
+<p>Core gives each value as R sent it, so the value of an environment variable comes as a string. The plugin reads such a string as R’s <code>as.logical()</code> would, or else as R’s <code>as.numeric()</code> would. If a value is one that the plugin does not take, the plugin raises an error of the code <code>blockr_option_invalid</code> that names the value, does not write drafts, and stops following the board. If R does not send the values, the plugin raises an error of the same code that says why, and logs the failure at error. It does not write drafts of that board either, and reads the values again as the next board opens. Under the load lock, the plugin does not write drafts either, and the controls leave out the drafts button, since the user cannot open a draft’s board there.</p>
+<p>A draft is a value in the database <code>blockr-storage</code> of the browser’s IndexedDB, in its object store <code>drafts</code>, under the draft’s id:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Property</th>
+<th>What it holds</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td>The id that the page minted through <code>core.mintId()</code> as it first wrote the draft, in the shape that the blockr option <code>rand_id</code> names, such as <code>calm_heron</code> by default.</td>
+</tr>
+<tr class="even">
+<td><code>app</code></td>
+<td>The path of the page’s URL, so that two apps on one server keep their drafts apart.</td>
+</tr>
+<tr class="odd">
+<td><code>record</code></td>
+<td>The open record’s <code>owner</code>, <code>key</code> and <code>version</code>, and when that version was <code>saved</code>, or null for a board that no record holds.</td>
+</tr>
+<tr class="even">
+<td><code>name</code></td>
+<td>The board’s name.</td>
+</tr>
+<tr class="odd">
+<td><code>board</code></td>
+<td>The board’s text, as <code>core.store.save()</code> writes it.</td>
+</tr>
+<tr class="even">
+<td><code>written</code></td>
+<td>When the plugin last wrote the draft, in ISO 8601. An index of the object store orders the drafts by it.</td>
+</tr>
+</tbody>
+</table>
+<p>The browser keeps one such database for each origin, so the apps on one server share it. The plugin does not ask the browser to keep its storage through <code>navigator.storage.persist()</code>, so a browser that runs short of space may delete drafts. If the browser closes the plugin’s connection to the database, as when the user clears the site’s data, the plugin opens the database again when it next needs it. When the plugin catches a failure of the browser, it logs the failure at error, with what the browser threw as the cause.</p>
+<section class="level4"><h4 id="when-the-plugin-writes-a-draft">When the plugin writes a draft<a class="anchor" aria-label="anchor" href="#when-the-plugin-writes-a-draft"></a>
+</h4>
+<p>Unsaved work is what undo can take back. When a board opens, the plugin waits until every plugin’s <code>start</code> has run on it. It then records the number that <code>core.store.lastUndoStep()</code> gives, the number of the undo list’s last step, since the board holds no unsaved work yet. When a save lands, the plugin records the number that Save read with the board. It does so too when Save finds that the board’s text is the one saved last. The board holds unsaved work while the store gives another number than the one that the plugin recorded.</p>
+<p>A step that undo does not take back leaves the number as it is. The dock takes such a step when it switches the view, the DAG when it lays out a board that holds no positions, and the assistant when it adds a message. So the plugin does not write a draft of a board that only such steps changed. After an undo back to where the plugin recorded the number, the two numbers are the same again, and the plugin deletes the board’s draft. In two cases, the numbers differ although the board holds no unsaved work, and the plugin keeps a draft that it does not need:</p>
+<ul>
+<li>The user changes the board back by hand, as by typing an old value again. The draft then stays until the user saves, when Save finds no changes.</li>
+<li>Undos of two different origins take steps out of the middle of the undo list. The list can then come back to the steps that it held when the plugin recorded the number, but under another number.</li>
+</ul>
+<p>Save compares the board with the one that it opened or saved last, not the numbers. So Save still adds a version after steps that undo does not take back, such as a switch of views.</p>
+<p>The first change after a check starts a timer of the seconds that <code>storage_drafts</code> gives, and later changes do not restart it. The plugin checks the board when the timer runs out, when the page hides or shows, and before it opens another board. When the plugin checks the board, it compares the numbers first. So it calls <code>core.store.save()</code> only for a board that holds unsaved work, however many messages a long conversation with the assistant adds. Then:</p>
+<ul>
+<li>If the board holds no unsaved work, or no block, the plugin deletes the board’s draft.</li>
+<li>If the draft holds the board’s text already, the plugin writes nothing. It writes the draft again only if another page deleted it, or if the browser does not say whether it still holds the draft.</li>
+<li>Otherwise the plugin writes the board’s text as the board’s draft.</li>
+</ul>
+<p>The checks of one board run one after the other. After a write, the save status says “Saved as draft”, or “Autosave failed” if the write failed, and no toast shows. The tooltip of “Autosave failed” says why: the browser does not let the page store drafts, the browser’s storage for the site is full, or the browser did not write the draft.</p>
+<p>Before the plugin opens another board, it waits for the check of the board on the page for 2 seconds at most, since IndexedDB hangs in some browsers. If that check fails or takes longer, the plugin opens the next board anyway. The save status of the next board then says “Autosave failed” until the plugin checks that board. Its tooltip says that the browser did not write the draft of the previous board. If the check took longer, the tooltip says that the browser did not write that draft within 2 seconds. If the store refuses the next board after a check that took longer, the board on the page stays. Its save status then says “Autosave failed” as well, with a tooltip that says the browser did not write the board’s draft within 2 seconds. If another plugin opens a board through <code>core.store.open()</code>, the plugin does not check the board on the page first. So the draft of the board before holds that board as the plugin last checked it.</p>
+</section><section class="level4"><h4 id="the-drafts-button-and-its-dialog">The drafts button and its dialog<a class="anchor" aria-label="anchor" href="#the-drafts-button-and-its-dialog"></a>
+</h4>
+<p>Before the plugin first writes a board’s draft, it mints the draft’s id through <code>core.mintId()</code>, so that the id takes the shape that the blockr option <code>rand_id</code> names, as the app’s other ids do. The id is one that no draft in the browser holds, those of every app on the server included. The page then takes the Web Lock named <code>blockr-storage-draft:</code> followed by the id, and holds it until the next board opens or the page closes. If another page holds that lock, as when that page minted the same id and has not written its draft yet, the plugin mints another id. So once no page holds a draft’s lock, no page writes that draft any more: its page closed, crashed or opened another board. The drafts button counts the app’s drafts whose locks no page holds, as “1 draft” or “3 drafts”. A browser offers the Web Locks API only to a secure page, such as one served over HTTPS. Without it, the button counts every draft of the app but the page’s own, those of the app’s other open pages included. The plugin reads the drafts and the locks when each board opens, when the page shows, and before the drafts dialog opens. If the browser does not read them, the plugin keeps the drafts that it read last, and raises a warning of the code <code>drafts_read_failed</code>, which holds until a later read works. If a later read fails too, the plugin does not raise the warning again, so that a frontend does not show it anew each time the page shows. If the read fails when the user presses the drafts button, the plugin does not open the dialog, and raises the warning again, so that the user sees why. Core withdraws the warning with every other notification when the next board opens, so the plugin raises it again if that board’s read fails too.</p>
+<p>The drafts button opens the drafts dialog, “Recover drafts”, a modal dialog of blockr.ui’s components that looks as the dialog of records does. It lists the drafts that wait, the latest first, in a table whose rows scroll under its header. Each row names the draft’s record by its key, with the owner before it if another user owns the record, or else the board’s name. The row also says how long ago the plugin wrote the draft, and holds the buttons Restore and Discard. The dialog closes when the user presses Close or Escape or clicks outside it, and when the next board opens. The plugin opens one dialog at a time. So while the drafts dialog, the dialog of records or the dialog of versions is open, the buttons that open the other two do nothing. The drafts dialog opens once the plugin has read the drafts, and during that read, “All workflows…” and “All versions…” do nothing as well.</p>
+<p>Restore takes these steps:</p>
+<ol type="1">
+<li>It closes the dialog, and reads the draft again, since another page may have restored or discarded it meanwhile.</li>
+<li>It checks the board on the page, as before every opening, and opens the draft’s board through <code>core.store.open()</code>, with no reload.</li>
+<li>It holds the draft’s record as open, so that the URL names it, or drops the record if the draft names none. The plugin does not record a number of the undo list for drafts, and does not keep a board for Save, since the work that the board holds is saved nowhere else. So the board holds unsaved work, and the next Save adds a version, even if the user changes nothing.</li>
+<li>It checks the board at once, so that the page’s own draft holds the work. Once that write worked, it deletes the restored draft.</li>
+</ol>
+<p>Restore greys out while the plugin saves or opens a board. A draft that does not open leaves the board as it was, and stays. If another page restored or discarded the draft meanwhile, the plugin says so through an error of the code <code>board_open_failed</code>. If the browser does not read the draft, the same error says so, and names the draft as its row does. If the store refuses the draft’s board, core says why. Discard deletes the draft, and the dialog closes once no draft is left. If the browser does not delete the draft, the draft stays, and an error of the code <code>draft_discard_failed</code> names it as its row does.</p>
+<p>When the first board of a page opens, the plugin deletes the drafts of the app that were last written longer ago than <code>storage_draft_ttl</code> gives. It keeps those whose lock a page holds, since a page still writes them.</p>
+</section></section><section class="level3"><h3 id="a-backend-that-the-plugin-does-not-use">A backend that the plugin does not use<a class="anchor" aria-label="anchor" href="#a-backend-that-the-plugin-does-not-use"></a>
 </h3>
 <p>The plugin does not use the backend that R’s reply names in two cases:</p>
 <ul>
@@ -599,7 +682,7 @@
 <tr class="odd">
 <td><code>board_open_failed</code></td>
 <td>Error</td>
-<td>A record whose version the backend could not read, with the failure’s message, or a file that Upload skipped since the store refused it, with the store’s message.</td>
+<td>A record whose version the backend could not read, with the failure’s message, a file that Upload skipped since the store refused it, with the store’s message, or a draft that the browser no longer holds or could not read.</td>
 </tr>
 <tr class="even">
 <td><code>api_mismatch</code></td>
@@ -607,6 +690,21 @@
 <td>A backend that speaks another version of the storage API than the client, naming both versions.</td>
 </tr>
 <tr class="odd">
+<td><code>blockr_option_invalid</code></td>
+<td>Error</td>
+<td>A blockr option of drafts whose value the plugin does not take, naming the value, or values of these options that R did not send, saying why.</td>
+</tr>
+<tr class="even">
+<td><code>drafts_read_failed</code></td>
+<td>Warning</td>
+<td>Drafts that the browser did not read, so that the drafts button may be out of date, or a browser that does not let the page store drafts.</td>
+</tr>
+<tr class="odd">
+<td><code>draft_discard_failed</code></td>
+<td>Error</td>
+<td>A draft that the browser did not delete, named as its row in the drafts dialog names it.</td>
+</tr>
+<tr class="even">
 <td>The failure’s code, such as <code>forbidden</code> or <code>failed</code>
 </td>
 <td>Error</td>
@@ -614,7 +712,7 @@
 </tr>
 </tbody>
 </table>
-<p>Each notification holds until the plugin next does the same, such as the next save for a save’s. So a save that works takes back why the save before it failed. A failure that concerns one record, one version of a record or one file holds until the plugin next does the same to that record, version or file. So deleting one record does not take back why another was not deleted. Deleting a record also takes back why one of its versions was not deleted. Core withdraws every notification as the next board opens. A failure that the key chooser or the sharing settings show raises no notification. A change that fails after the user closed the sharing settings raises one, with a sentence that names the record before the failure’s message.</p>
+<p>Each notification holds until the plugin next does the same, such as the next save for a save’s. So a save that works takes back why the save before it failed. A failure that concerns one record, one version of a record, one file or one draft holds until the plugin next does the same to that record, version, file or draft. So deleting one record does not take back why another was not deleted, and discarding one draft does not take back why another was not discarded. Deleting a record also takes back why one of its versions was not deleted. Core withdraws every notification as the next board opens. A failure that the key chooser or the sharing settings show raises no notification. A change that fails after the user closed the sharing settings raises one, with a sentence that names the record before the failure’s message.</p>
 </section></section><section class="level2"><h2 id="the-modules">The modules<a class="anchor" aria-label="anchor" href="#the-modules"></a>
 </h2>
 <section class="level3"><h3 id="the-plugins-class">The plugin’s class<a class="anchor" aria-label="anchor" href="#the-plugins-class"></a>
@@ -636,9 +734,20 @@
 <li>
 <strong>Data:</strong> what outlives the opening of a board (<a href="#record-storage">Record storage</a>).</li>
 <li>
-<strong>Calls:</strong> the client of the storage API, the key chooser, the dialogs, the sharing settings, the labels, the zip file, <code>CoreApi</code>, <code>download()</code> of <code>@blockr/core/util</code>, and the page’s <code>location</code> and <code>history</code>. It calls these members of <code>CoreApi</code>: <code>request()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.open()</code>, <code>store.check()</code>, <code>notifications.notify()</code> and <code>log()</code>.</li>
+<strong>Calls:</strong> the client of the storage API, the key chooser, the dialogs, the sharing settings, the labels, the zip file, the drafts, <code>CoreApi</code>, <code>download()</code>, <code>asLogical()</code> and <code>asNumber()</code> of <code>@blockr/core/util</code>, and the page’s <code>location</code>, <code>history</code>, <code>document</code>, <code>indexedDB</code> and <code>navigator.locks</code>. It calls these members of <code>CoreApi</code>: <code>request()</code>, <code>blockrOption()</code>, <code>mintId()</code>, <code>store.board()</code>, <code>store.save()</code>, <code>store.lastUndoStep()</code>, <code>store.open()</code>, <code>store.check()</code>, <code>store.subscribe()</code>, <code>notifications.notify()</code> and <code>log()</code>.</li>
 <li>
-<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would, and a stand-in for the sharing settings keeps what the plugin passes them. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/sharing.test.ts" class="external-link"><code>sharing.test.ts</code></a> covers where “Share…” shows, what the plugin passes the sharing settings, and the notification of a change that fails after they closed. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts" class="external-link"><code>without-backend.test.ts</code></a> covers a backend that the plugin does not use, in each case, and one that saves nothing. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/loading.test.ts" class="external-link"><code>loading.test.ts</code></a> covers <code>storage.load()</code>, for a URL that names a record, one that names none, and a record that does not load. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts" class="external-link"><code>url.test.ts</code></a> covers what a URL names, and how the plugin keeps the URL in step with the open record. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> covers R’s reply to <code>backend</code>. The tests of the dialogs cover what the plugin does for them, the URLs of their links among it.</li>
+<strong>Tests:</strong> they start the plugin on core’s <code>CoreApi</code> for tests, with R played from the fixtures of core’s wire protocol and a backend in memory in the place of the client’s. A stand-in for the key chooser picks keys as the user would, and a stand-in for the sharing settings keeps what the plugin passes them. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/plugin.test.ts" class="external-link"><code>plugin.test.ts</code></a> covers the start and the controls. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/saving.test.ts" class="external-link"><code>saving.test.ts</code></a> covers Save, the key chooser’s part in it and “Save as new workflow…”. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/opening.test.ts" class="external-link"><code>opening.test.ts</code></a> covers opening, New and Download. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/sharing.test.ts" class="external-link"><code>sharing.test.ts</code></a> covers where “Share…” shows, what the plugin passes the sharing settings, and the notification of a change that fails after they closed. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/without-backend.test.ts" class="external-link"><code>without-backend.test.ts</code></a> covers a backend that the plugin does not use, in each case, and one that saves nothing. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/loading.test.ts" class="external-link"><code>loading.test.ts</code></a> covers <code>storage.load()</code>, for a URL that names a record, one that names none, and a record that does not load. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/url.test.ts" class="external-link"><code>url.test.ts</code></a> covers what a URL names, and how the plugin keeps the URL in step with the open record. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/backend.test.ts" class="external-link"><code>backend.test.ts</code></a> covers R’s reply to <code>backend</code>. The tests of the dialogs cover what the plugin does for them, the URLs of their links among it. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/plugin/drafts.test.ts" class="external-link"><code>drafts.test.ts</code></a> covers drafts, with an IndexedDB in memory from fake-indexeddb, a stand-in for the Web Locks API and a stand-in for the drafts dialog. It covers the blockr options of drafts, when the plugin writes and deletes a draft, steps that undo does not take back, the drafts button, Restore, Discard and expiry, and what the plugin does when the browser fails. It also checks the board after steps in random orders, Save among them, against a model of the undo list that tells whether the board holds unsaved work. A second test reads the drafts in random orders, when the page shows, when the user presses the drafts button and when a board opens, against a model of the warning that the drafts button may be out of date.</li>
+</ul></section><section class="level3"><h3 id="the-drafts">The drafts<a class="anchor" aria-label="anchor" href="#the-drafts"></a>
+</h3>
+<ul>
+<li>
+<strong>Entry point:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/drafts/index.ts" class="external-link"><code>srcts/drafts/index.ts</code></a>, which offers <code>draftStore()</code>, <code>holdLock()</code>, <code>lockedDrafts()</code> and <code>showDrafts()</code>.</li>
+<li>
+<strong>Data:</strong> none. The browser’s IndexedDB holds the drafts, and its Web Locks tell which page writes each draft.</li>
+<li>
+<strong>Calls:</strong> IndexedDB, the Web Locks API, React, <code>openOverlay()</code> and <code>StorageDialog</code>, and blockr.ui’s <code>Table</code>, <code>Text</code> and <code>Button</code>.</li>
+<li>
+<strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/drafts/store.test.ts" class="external-link"><code>store.test.ts</code></a> covers the database of drafts on an IndexedDB in memory, from fake-indexeddb. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/drafts/dialog.test.tsx" class="external-link"><code>dialog.test.tsx</code></a> draws the drafts dialog on happy-dom through blockr.ui’s stubs, and drives it as the user would.</li>
 </ul></section><section class="level3"><h3 id="the-key-chooser">The key chooser<a class="anchor" aria-label="anchor" href="#the-key-chooser"></a>
 </h3>
 <ul>
@@ -658,7 +767,7 @@
 <li>
 <strong>Data:</strong> while the dialog of records is open, the search, how many rows the table shows, the selection, the rows that are expanded and the versions that came for them. While the dialog of versions is open, how many rows its table shows. Each dialog takes the rest from the plugin, through the <code>RecordsSource</code>.</li>
 <li>
-<strong>Calls:</strong> React, the labels, <code>openOverlay()</code>, blockr.ui’s <code>Modal</code>, <code>Dialog</code>, <code>AlertDialog</code>, <code>SearchField</code>, <code>FileTrigger</code>, <code>Table</code>, <code>Link</code>, <code>Button</code>, <code>Tooltip</code> and <code>useFilter()</code>, and React Aria’s <code>TableLoadMoreItem</code>, which calls back as a table scrolls to its end.</li>
+<strong>Calls:</strong> React, the labels, <code>openOverlay()</code> and <code>StorageDialog</code>, blockr.ui’s <code>Modal</code>, <code>AlertDialog</code>, <code>SearchField</code>, <code>FileTrigger</code>, <code>Table</code>, <code>Link</code>, <code>Button</code>, <code>Tooltip</code> and <code>useFilter()</code>, and React Aria’s <code>TableLoadMoreItem</code>, which calls back as a table scrolls to its end.</li>
 <li>
 <strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/records/records.test.tsx" class="external-link"><code>records.test.tsx</code></a> starts the plugin as the plugin’s tests do, opens the dialogs through “All workflows…” and “All versions…”, and drives them as the user would, through blockr.ui’s stubs. It plays the browser’s downloads and its file picker. It also plays the browser’s <code>IntersectionObserver</code>, which happy-dom leaves out, and through which <code>TableLoadMoreItem</code> watches the end of a table’s rows.</li>
 </ul></section><section class="level3"><h3 id="the-sharing-settings-1">The sharing settings<a class="anchor" aria-label="anchor" href="#the-sharing-settings-1"></a>
@@ -676,11 +785,11 @@
 </h3>
 <ul>
 <li>
-<strong>Entry point:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts" class="external-link"><code>srcts/overlay/index.ts</code></a>, which offers <code>openOverlay()</code>. The key chooser, the dialogs and the sharing settings open through it.</li>
+<strong>Entry point:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts" class="external-link"><code>srcts/overlay/index.ts</code></a>, which offers <code>openOverlay()</code>, <code>StorageDialog</code>, <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>. The key chooser, the dialogs and the sharing settings open through <code>openOverlay()</code>. The dialog of records, the dialog of versions and the drafts dialog draw themselves with <code>StorageDialog</code>, and their tables with <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>.</li>
 <li>
 <strong>Data:</strong> while an overlay is open, the element at the end of the page’s body in which React draws it.</li>
 <li>
-<strong>Calls:</strong> React.</li>
+<strong>Calls:</strong> React, and blockr.ui’s <code>Modal</code>, <code>Dialog</code>, <code>Heading</code> and <code>Button</code>.</li>
 <li>
 <strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx" class="external-link"><code>overlay.test.tsx</code></a> opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.</li>
 </ul></section><section class="level3"><h3 id="the-labels">The labels<a class="anchor" aria-label="anchor" href="#the-labels"></a>

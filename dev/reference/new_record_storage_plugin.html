@@ -124,9 +124,13 @@ A script that keeps core's storage plugin leaves blockr.storage's out of the
 rows that it passes to <code><a href="https://bristolmyerssquibb.github.io/blockr.core/reference/serve.html" class="external-link">blockr.core::serve()</a></code> in <code>plugins</code>, as in
 <code>subset(available_plugins(), package != "blockr.storage")</code>.
 The module gives the plugin's storage controls, which every frontend draws:
-the workflows menu, which opens records and starts a new board, the save
-status, the Save menu and, for a user who signed in to the backend, an
-avatar.</p>
+the workflows menu, which opens records and starts a new board, the drafts
+button, the save status, the Save menu and, for a user who signed in to the
+backend, an avatar.
+The drafts button shows when the browser holds drafts of unsaved work from
+an earlier session, and lets the user restore or discard them.
+The plugin writes those drafts to the browser's own storage, so drafts need
+no backend.</p>
 <p>The plugin reaches every backend through the storage API, whose description
 ships with the package as <code>storage-api.json</code>.
 A deployment's own service speaks the API over HTTP, and so does R, which
@@ -186,6 +190,24 @@ serves on Posit Connect.
 R refuses it where <code>pins_backend</code> is not <code>"connect"</code>.</p></li>
 </ul><p>Where <code>pins_backend</code> is unset, R creates the folder of
 <code><a href="https://pins.rstudio.com/reference/board_folder.html" class="external-link">pins::board_local()</a></code> once an operation needs it.</p>
+<p>The plugin reads two more blockr options in the browser, through
+blockr.core's client, so that drafts work even if the request <code>backend</code>
+fails.
+R neither reads nor checks them:</p><ul><li><p>The blockr option <code>storage_drafts</code> says when the plugin checks the board
+for unsaved work after a change, and writes a draft if it finds some:</p><ul><li><p>With its default, <code>TRUE</code>, the plugin checks 5 seconds after the first
+change.</p></li>
+<li><p>With a number, the plugin checks that many seconds after the first
+change, and with <code>0</code>, after every step.</p></li>
+<li><p>The value <code>FALSE</code> turns drafts off: the plugin does not write drafts,
+and leaves out the drafts button.</p></li>
+</ul></li>
+<li><p>The blockr option <code>storage_draft_ttl</code> is the number of days that a draft
+lasts, 7 by default.
+When the first board of a page opens, the plugin deletes the drafts of
+the app that were last written more than that many days ago.</p></li>
+</ul><p>If one of the two has a value that the plugin does not take, the plugin
+raises an error notification that names the value, and does not write
+drafts.</p>
     </div>
     <div class="section level2">
     <h2 id="the-folder-backend">The folder backend<a class="anchor" aria-label="anchor" href="#the-folder-backend"></a></h2>
