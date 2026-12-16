@@ -108,7 +108,7 @@ folder_user <- function() {
 }
 
 # Every record in the folder, the latest save first: each pin whose latest
-# version carries the record tag, with the name of the board in that version.
+# version carries the record tag, with that version's title as its name.
 folder_list_records <- function(board) {
 
   keys <- as.character(pins::pin_list(board))
@@ -140,8 +140,8 @@ folder_list_records <- function(board) {
 }
 
 # The latest version of the pin `key`, as the time of its save, `saved`, and
-# the name of its board, `name`, which R wrote as the pin's title, or `NULL`
-# if the pin holds no record.
+# its title, `name`, which each save from R sets to the name of the board, or
+# `NULL` if the pin holds no record.
 latest_save <- function(key, board) {
 
   versions <- latest_first(board, key)

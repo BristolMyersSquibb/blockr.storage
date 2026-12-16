@@ -234,9 +234,10 @@ storage_call <- function(ctx, operation, ..., board = NULL, method = "POST",
   )
 }
 
-# The text `x` as the client's URLSearchParams writes it into a URL's query:
-# a space as `+`, and every other byte of its UTF-8 but letters, digits and
-# `-._~` as `%` and the byte's hex.
+# The text `x` as a value of a URL's query: a space as `+`, and every other
+# byte of its UTF-8 but letters, digits and `-._~` as `%` and the byte's hex.
+# The client's URLSearchParams writes `~` as `%7E` and `*` as it is, and the
+# endpoint decodes either form to the same text.
 query_value <- function(x) {
   gsub(
     "%20",

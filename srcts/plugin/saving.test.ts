@@ -53,7 +53,6 @@ async function withOpen(row: string, records = seeded()): Promise<Started> {
   return s;
 }
 
-// The version that the backend keeps last of a record.
 function latestVersion(s: Started, owner: string, key: string): StoredVersion | undefined {
   return s.backend.records.find((record) => record.owner === owner && record.key === key)?.versions[0];
 }

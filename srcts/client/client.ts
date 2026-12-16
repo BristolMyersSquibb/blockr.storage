@@ -180,8 +180,9 @@ export interface StorageClient {
   user(): Promise<UserReply>;
   /**
    * Sends `list_records`, which every backend gives: every record that the
-   * user may open, the latest save first, each with the name of the board in
-   * its latest version.
+   * user may open, the latest save first, each with the name that the backend
+   * holds for it, which each save sets to the name of the board.
+   * A record that another tool made may come without a name.
    */
   listRecords(): Promise<ListRecordsReply>;
   /**

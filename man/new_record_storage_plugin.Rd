@@ -242,9 +242,9 @@ Connect's API, on the visitor's own key, so that a visitor reaches only
 what that key reaches.
 A record is a pin, a content item of the category \code{pin}, named by the
 record's key, which Connect keeps unique among its owner's content.
-The content item's title is the name of the board in the record's latest
-version, which the client sends with each save, and which \code{list_records}
-gives.
+Each save sets the content item's title to the name of the board, which the
+client sends with the save, and \code{list_records} gives the title as the
+record's name.
 Connect takes a title of 3 to 1024 characters, so the backend does not save
 a board whose name has any other length, such as "Q3", until the user
 renames it.
