@@ -101,15 +101,16 @@
 #'
 #' * The blockr option `storage_drafts` says when the plugin checks the board
 #'   for unsaved work after a change, and writes a draft if it finds some:
-#'   * Its default, `TRUE`, checks 5 seconds after the first change.
-#'   * A number checks that many seconds after the first change, and `0`
-#'     after every step.
+#'   * With its default, `TRUE`, the plugin checks 5 seconds after the first
+#'     change.
+#'   * With a number, the plugin checks that many seconds after the first
+#'     change, and with `0`, after every step.
 #'   * The value `FALSE` turns drafts off: the plugin does not write drafts,
 #'     and leaves out the drafts button.
 #' * The blockr option `storage_draft_ttl` is the number of days that a draft
 #'   lasts, 7 by default.
 #'   When the first board of a page opens, the plugin deletes the drafts of
-#'   the app that were last written longer ago.
+#'   the app that were last written more than that many days ago.
 #'
 #' If one of the two has a value that the plugin does not take, the plugin
 #' raises an error notification that names the value, and does not write

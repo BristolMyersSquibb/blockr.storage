@@ -8,10 +8,11 @@
 // a key or closes the chooser, and restores or discards a draft. The sharing
 // settings are a stand-in too, which records what the plugin opened them with.
 // The page's window is a stand-in as well, whose URL the test gives, and whose
-// history records each URL that the plugin puts in its place. Its IndexedDB
-// lives in memory, through fake-indexeddb, and its Web Locks API is a stand-in
-// (./locks.ts), each of its own unless the test gives one, as two pages of one
-// origin share theirs.
+// history records each URL that the plugin puts in its place.
+// Its IndexedDB lives in memory, through fake-indexeddb, and its Web Locks API
+// is a stand-in (./locks.ts).
+// Each page gets an IndexedDB and a stand-in of its own, unless the test gives
+// them, so that two pages can share theirs, as two pages of one origin do.
 
 import type { Json, JsonBoard, PluginClassId, StorageControl } from "@blockr/core";
 import { HELLO, stubCore } from "@blockr/core/stubs";
@@ -182,8 +183,6 @@ export interface Started {
   readonly draftsDialogs: DraftsDialogs;
   /** The page's IndexedDB, or undefined if it has none. */
   readonly indexedDB: IDBFactory | undefined;
-  /** The page's Web Locks API, or undefined if it lacks it. */
-  readonly locks: StandInLocks | undefined;
   /** Each time the plugin opened the sharing settings, in order. */
   readonly sharings: readonly OpenSharing[];
   /** The plugin's class without its id, as its module gives it. */
@@ -310,7 +309,6 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     chooser,
     draftsDialogs,
     indexedDB,
-    locks,
     sharings,
     made,
     plugin,

@@ -41,10 +41,10 @@ export function holdLock(locks: LockManager | undefined, id: string, refused: (e
 
 /**
  * The ids of the drafts whose lock a page holds, as the browser reports them,
- * or undefined without the Web Locks API.
+ * or none without the Web Locks API.
  */
-export async function lockedDrafts(locks: LockManager | undefined): Promise<ReadonlySet<string> | undefined> {
-  if (locks === undefined) return undefined;
+export async function lockedDrafts(locks: LockManager | undefined): Promise<ReadonlySet<string>> {
+  if (locks === undefined) return new Set();
   const { held = [] } = await locks.query();
   return new Set(held.flatMap(({ name }) => (name?.startsWith(PREFIX) === true ? [name.slice(PREFIX.length)] : [])));
 }

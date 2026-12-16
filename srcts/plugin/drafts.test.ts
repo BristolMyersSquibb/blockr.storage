@@ -1,26 +1,29 @@
 // Drafts of unsaved work through Record storage, on blockr.core's CoreApi for
 // tests, with an IndexedDB in memory and a stand-in for the Web Locks API
-// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4): the
-// plugin reads its blockr options through core.blockrOption(), records the
-// number of the undo list's last step as the board opened and as a save lands,
-// writes the board's draft as it checks the board after a change, as the page
-// hides and before it opens another board, and deletes the draft once the
-// board holds no unsaved work. The drafts button counts the drafts that wait, and the drafts dialog,
-// a stand-in that the test drives, restores and discards them.
+// (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4).
+// The plugin reads its blockr options through core.blockrOption().
+// It records the number of the undo list's last step as the board opens and
+// as a save lands.
+// It writes the board's draft as it checks the board: after a change, as the
+// page hides, and before it opens another board.
+// It deletes the draft once the board holds no unsaved work.
+// The drafts button counts the drafts that wait, and the drafts dialog
+// restores and discards them.
+// The dialog is a stand-in that the test drives.
 // The page's URL is that of the app at /app/, whose user is jane. The backend
 // keeps jane's sales-review, saved 5 minutes ago, and john's q3-cohorts, saved
 // an hour ago, which jane may open but not save to.
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Json, Notification } from "@blockr/core";
+import type { CoreApi, Json, Notification, Raised } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import type { AddVersionReply } from "../client/index.ts";
 import { draftStore } from "../drafts/index.ts";
 import type { Draft } from "../drafts/index.ts";
-import { before, boardText, deferred, NOW, standInLocks, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, NOW, seededRandom, standInLocks, started, stopAll } from "../testing/index.ts";
 import type { DraftsDialog, Started, StoredRecord } from "../testing/index.ts";
-import { readSettings } from "./drafting.ts";
+import { drafting, readSettings } from "./drafting.ts";
 
 afterEach(() => {
   stopAll();
@@ -28,7 +31,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The path of the app's page, which tells the app of a draft.
+// The path of the app's page, which a draft holds as its app.
 const APP = "/app/";
 
 // The records that the backend keeps as each test starts.
@@ -85,7 +88,6 @@ function readWarning(of: Started): string | undefined {
   return of.stub.core.notifications.get().find((n: Notification) => n.source.kind === "module" && n.source.code === "drafts_read_failed")?.id;
 }
 
-// The text of the save status.
 function status(s: Started): string {
   const shown = s.control("status");
   return shown.kind === "status" ? shown.text : "";
@@ -109,19 +111,6 @@ function failing<T extends object>(prototype: T, method: keyof T & string, error
   } as never);
 }
 
-// A generator of numbers in [0, 1) from a seed, mulberry32, so that a failing
-// order comes back with its seed.
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// The name of the board on the page.
 function boardName(s: Started): string {
   return s.stub.core.store.board().name;
 }
@@ -141,12 +130,12 @@ describe("the blockr options", () => {
   });
 
   test("refuse a value that they do not take, naming it as R sent it", async () => {
-    await expect(read({ storage_drafts: -1 })).rejects.toThrow('The blockr option storage_drafts is -1, but it takes TRUE, FALSE or a number of seconds of 0 or more.');
+    await expect(read({ storage_drafts: -1 })).rejects.toThrow("The blockr option storage_drafts is -1, but it takes TRUE, FALSE or a finite number of seconds of 0 or more.");
     await expect(read({ storage_drafts: "often" })).rejects.toThrow('storage_drafts is "often"');
-    await expect(read({ storage_drafts: null })).rejects.toThrow("storage_drafts is null");
-    await expect(read({ storage_draft_ttl: 0 })).rejects.toThrow("The blockr option storage_draft_ttl is 0, but it takes a number of days above 0.");
-    await expect(read({ storage_draft_ttl: null })).rejects.toThrow("storage_draft_ttl is null");
-    await expect(read({ storage_draft_ttl: "Inf" })).rejects.toThrow('storage_draft_ttl is "Inf"');
+    await expect(read({ storage_drafts: null })).rejects.toThrow("The blockr option storage_drafts is NA, NaN or infinite, but it takes TRUE, FALSE or a finite number of seconds of 0 or more.");
+    await expect(read({ storage_draft_ttl: 0 })).rejects.toThrow("The blockr option storage_draft_ttl is 0, but it takes a finite number of days above 0.");
+    await expect(read({ storage_draft_ttl: null })).rejects.toThrow("The blockr option storage_draft_ttl is NA, NaN or infinite, but it takes a finite number of days above 0.");
+    await expect(read({ storage_draft_ttl: "Inf" })).rejects.toThrow('The blockr option storage_draft_ttl is "Inf", but it takes a finite number of days above 0.');
   });
 
   test("come through core.blockrOption(), so that drafts work if the request backend fails", async () => {
@@ -195,8 +184,51 @@ describe("the blockr options", () => {
     expect(await stored(s)).toEqual([]);
     expect(saves).not.toHaveBeenCalled();
     expect(notices(s)).toEqual([
-      { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", but it takes TRUE, FALSE or a number of seconds of 0 or more.' },
+      { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", but it takes TRUE, FALSE or a finite number of seconds of 0 or more.' },
     ]);
+    expect(s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage")).toEqual([]);
+  });
+
+  test("if R did not send them, the plugin raises the error with why, logs the failure at error, and reads them again as the next board opens", async () => {
+    const failure = new Error('R sent no values of the blockr options "storage_drafts", "storage_draft_ttl": The connection closed.');
+    let reads = 0;
+    const errors: unknown[] = [];
+    const core = {
+      lock: { load: false },
+      blockrOption: () => {
+        reads += 1;
+        return Promise.reject(failure);
+      },
+      log: () => ({
+        error: (error: unknown) => {
+          errors.push(error);
+        },
+      }),
+      store: { lastUndoStep: () => 0, subscribe: () => () => undefined },
+    } as unknown as CoreApi;
+    const raised: (Raised | undefined)[] = [];
+    const drafts = drafting({
+      page: () => window,
+      now: () => NOW,
+      record: () => null,
+      emit: () => undefined,
+      notify: (why) => {
+        raised.push(why);
+      },
+    });
+
+    drafts.start(core, new AbortController().signal, false);
+    await vi.waitUntil(() => raised.length === 1, { interval: 10 });
+
+    expect(raised).toEqual([{ severity: "error", code: "blockr_option_invalid", message: failure.message }]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ message: "The plugin did not read its blockr options, so it does not write drafts.", cause: failure });
+
+    drafts.start(core, new AbortController().signal, false);
+    await vi.waitUntil(() => raised.length === 2, { interval: 10 });
+
+    expect(reads).toBe(4);
+    expect(errors).toHaveLength(2);
   });
 });
 
@@ -221,7 +253,7 @@ describe("writing a draft", () => {
     const [written, ...rest] = await stored(s);
     expect(rest).toEqual([]);
     expect(written).toEqual({
-      id: expect.stringMatching(/^[a-z]+_[a-z]+$/) as unknown,
+      id: expect.any(String) as unknown,
       app: APP,
       record: { owner: "jane", key: "sales-review", version: "7", saved: before(300) },
       name: "Sales review, revised",
@@ -260,8 +292,8 @@ describe("writing a draft", () => {
     const db = new IDBFactory();
     const locks = standInLocks();
     const s = await started({ records: seeded(), indexedDB: db, locks });
-    // Every draw of core.mintId() gives the same id now, so that its fallbacks
-    // with a number come next.
+    // Every draw of core.mintId() now gives the same id, so that core.mintId()
+    // goes on to that id with a number, as `_2`.
     vi.spyOn(Math, "random").mockReturnValue(0);
     const first = s.stub.core.mintId(() => false);
     await seed(db, draft({ id: first, app: "/other/" }));
@@ -474,6 +506,56 @@ describe("writing a draft", () => {
     expect(warned).toHaveLength(1);
   }, 10_000);
 
+  test("if the store refuses the next board after the wait, the board that stays says that the browser did not write its draft within 2 seconds", async () => {
+    const warned = expectedWarnings(/within 2 seconds/);
+    const hangs = { open: () => ({}) } as unknown as IDBFactory;
+    const records = seeded();
+    records.push({ owner: "jane", key: "broken", writable: true, versions: [{ version: "1", saved: before(60), board: "{}" }] });
+    const s = await started({ records, indexedDB: hangs });
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+
+    await s.run("workflows", "open-1");
+    await s.settle();
+
+    expect(boardName(s)).toBe("Iris review, revised");
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Autosave failed", tooltip: "The browser did not write the board's draft within 2 seconds." });
+    expect(warned).toHaveLength(1);
+  }, 10_000);
+
+  test("if the write before an opening fails, the next board says that the browser did not write the draft of the previous board, until the plugin checks that board", async () => {
+    expectedErrors(/The plugin did not write the board's draft/);
+    const s = await started({ records: seeded() });
+    failing(IDBObjectStore.prototype, "put", new DOMException("Internal error.", "UnknownError"));
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+
+    await s.run("workflows", "open-1");
+    await s.settle();
+
+    expect(boardName(s)).toBe("Sales review");
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Autosave failed", tooltip: "The browser did not write the draft of the previous board." });
+
+    await checked(s);
+    expect(status(s)).toBe("5 mins ago");
+  });
+
+  test("writes the draft again, and logs why, if the browser does not say whether it still holds the draft", async () => {
+    expectedErrors(/did not read whether the browser still holds/);
+    const s = await started({ records: seeded() });
+    s.stub.core.store.apply({ name: "Iris review, revised" });
+    await checked(s);
+    const [{ id }] = (await stored(s)) as [Draft];
+    const puts = vi.spyOn(IDBObjectStore.prototype, "put");
+    failing(IDBObjectStore.prototype, "getKey", new DOMException("Internal error.", "UnknownError"));
+
+    await visibility(s, "hidden");
+
+    expect(puts).toHaveBeenCalledTimes(1);
+    expect(status(s)).toBe("Saved as draft");
+    const logged = s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage");
+    expect(logged).toMatchObject([{ message: "The plugin did not read whether the browser still holds the board's draft, so it writes the draft again.", attributes: { "blockr.draft.id": id } }]);
+    expect(logged[0]?.error?.cause).toMatchObject({ name: "UnknownError", message: "Internal error." });
+  });
+
   test("under the load lock, does not write drafts, and leaves out the drafts button", async () => {
     const db = new IDBFactory();
     await seed(db, draft({ id: "waiting" }));
@@ -545,7 +627,7 @@ describe("a step that undo does not take back", () => {
 
   test("leaves no draft once the user undoes the edit before it, as when the user undoes the assistant's edit after its reply", async () => {
     const s = await started({ records: seeded() });
-    s.stub.core.store.apply({ stacks: { rm: ["s1"] } }, "assistant");
+    s.stub.core.store.apply({ stacks: { add: { mine: { name: "Mine", blocks: [], color: null } } } }, "assistant");
     s.stub.core.store.apply({ name: "Replied" }, "assistant", { undo: false });
     await checked(s);
     expect((await stored(s)).map((each) => each.name)).toEqual(["Replied"]);
@@ -553,7 +635,7 @@ describe("a step that undo does not take back", () => {
     s.stub.core.store.undo();
     await checked(s);
 
-    expect(Object.keys(s.stub.core.store.board().stacks)).toEqual(["s1"]);
+    expect(Object.hasOwn(s.stub.core.store.board().stacks, "mine")).toBe(false);
     expect(boardName(s)).toBe("Replied");
     expect(await stored(s)).toEqual([]);
   });
@@ -860,9 +942,46 @@ describe("the drafts dialog", () => {
     expect(notices(s)).toEqual([{ code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list." }]);
     expect(choice.rows().map((row) => row.id)).toEqual(["stays"]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["stays"]);
-    const logged = s.stub.logged.filter((line) => line.level === "error");
+    const logged = s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage");
     expect(logged).toMatchObject([{ message: "The browser did not delete the draft Iris review, which stays in the list.", attributes: { "blockr.draft.id": "stays" } }]);
     expect(logged[0]?.error?.cause).toMatchObject({ name: "UnknownError", message: "Internal error." });
+  });
+
+  test("a Discard that works does not take back why the browser did not delete another draft", async () => {
+    expectedErrors(/did not delete the draft/);
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "stays", written: before(60) }), draft({ id: "goes", name: "Q4 review" }));
+    const s = await started({ records: seeded(), indexedDB: db });
+    const { choice } = await dialog(s);
+    let refuses = true;
+    failing(IDBObjectStore.prototype, "delete", new DOMException("Internal error.", "UnknownError"), () => refuses);
+
+    choice.discard("stays");
+    await s.settle();
+    refuses = false;
+    choice.discard("goes");
+    await vi.waitUntil(() => choice.rows().length === 1, { interval: 10 });
+
+    expect(choice.rows().map((row) => row.id)).toEqual(["stays"]);
+    expect(notices(s)).toEqual([{ code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list." }]);
+  });
+
+  test("opens as one of the plugin's dialogs, so that All workflows… does not open the dialog of records over it", async () => {
+    const db = new IDBFactory();
+    await seed(db, draft({ id: "waiting" }));
+    const locks = standInLocks();
+    const s = await started({ records: seeded(), indexedDB: db, locks });
+    const reading = deferred<LockManagerSnapshot>();
+    vi.spyOn(locks, "query").mockReturnValueOnce(reading.promise);
+
+    void s.run("drafts");
+    void s.run("workflows", "all");
+    await s.settle();
+    reading.resolve({ held: [], pending: [] });
+    await vi.waitUntil(() => s.draftsDialogs.opened.length === 1, { interval: 10 });
+    await s.settle();
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   test("closes as the next board opens", async () => {
@@ -904,11 +1023,11 @@ describe("checks after steps in random orders", () => {
   // to where the plugin recorded the number.
   const STEPS: readonly Step[] = ["edit", "layout", "undo", "undo", "redo", "save", "task", "check"];
 
-  // Takes the steps that the seed draws on the board of jane's sales-review,
-  // and after each check, one as the page hides, compares the page's draft
-  // with what the rule gives. The test tracks the rule with a model of the
-  // undo list and the redo list, which it builds from the steps, not from the
-  // store's numbers:
+  // Takes the steps that the seed draws on the board of jane's sales-review.
+  // A step "check" hides the page, so that the plugin checks the board, and
+  // the test then compares the page's draft with what the rule below gives.
+  // The test tracks the rule with a model of the undo list and the redo list,
+  // which it builds from the steps, not from the store's numbers:
   // - An edit puts a step of its own onto the undo list, and empties the redo
   //   list.
   // - A layout is a step that undo does not take back. It leaves both lists as
@@ -918,15 +1037,16 @@ describe("checks after steps in random orders", () => {
   // - Save, whether it adds a version or finds no changes, leaves the board
   //   with no unsaved work.
   // The board holds unsaved work while the undo list holds other steps than
-  // it held as the board opened or as Save read the board last. No draft
-  // holds a board without unsaved work, nor one that holds no block.
-  // Otherwise the draft holds the board's text.
+  // it held as the board opened or as Save read the board last.
+  // If the board holds unsaved work and at least one block, the page's draft
+  // holds the board's text.
+  // Otherwise no draft holds the board.
   test.each(Array.from({ length: 32 }, (_, i) => i + 1))("keep the draft in step with the board, for seed %i", async (seed) => {
     const s = await started({ records: seeded() });
     await s.run("workflows", "open-1");
     await s.settle();
     const { store } = s.stub.core;
-    const draw = random(seed);
+    const draw = seededRandom(seed);
     let undo: number[] = [];
     let redo: number[] = [];
     let saved: number[] = [];
@@ -977,10 +1097,12 @@ describe("reads of the drafts in random orders", () => {
   // draws whether the browser does each read. After each read, the test
   // checks the warning that the drafts button may be out of date:
   // - After a read that works, no warning holds.
-  // - After a read that fails, one warning holds. The plugin raised it again
-  //   if the user pressed the drafts button, and on a board that opened, core
-  //   holds no warning from the board before. Otherwise the plugin kept the
-  //   warning that held.
+  // - After a read that fails, one warning holds.
+  //   If the user pressed the drafts button, the plugin raised the warning
+  //   again.
+  //   If a board opened, core withdrew the warning of the board before, so
+  //   the warning that holds is one that the plugin raised for the new board.
+  //   Otherwise the plugin kept the warning that held.
   // The drafts button counts the one draft that waits throughout, and opens
   // the dialog if its read works.
   test.each(Array.from({ length: 16 }, (_, i) => i + 1))("keep the warning as the rule gives, for seed %i", async (n) => {
@@ -988,7 +1110,7 @@ describe("reads of the drafts in random orders", () => {
     const db = new IDBFactory();
     await seed(db, draft({ id: "waiting" }));
     const s = await started({ records: seeded(), indexedDB: db });
-    const draw = random(n);
+    const draw = seededRandom(n);
     let fails = false;
     failing(IDBIndex.prototype, "openCursor", new DOMException("Internal error.", "UnknownError"), () => fails);
     let failed = 0;

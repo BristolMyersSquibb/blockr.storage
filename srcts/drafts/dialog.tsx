@@ -2,18 +2,20 @@
 // that wait, the latest first, each with Restore and Discard, as Drafts in
 // the browser has it
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#the-drafts-button-and-its-dialog).
-// It is a modal dialog of blockr.ui, "Recover drafts", as today's is, with a
-// table whose rows name each draft and say how long ago it was written:
+// It is a dialog of the plugin's own (../overlay/), titled "Recover drafts" as
+// in today's stack.
+// Its table has a row for each draft, which names the draft and says how long
+// ago the plugin wrote it:
 // - Restore closes the dialog, and the plugin opens the draft's board.
 //   Restore greys out while the plugin saves or opens a board.
 // - Discard deletes the draft, and the dialog closes once no draft is left.
-// It closes as the user presses Close or Escape, and as the board that it was
-// opened for ends.
+// It closes as the user presses Close or Escape or clicks outside it, and as
+// the board that it was opened for ends.
 
 import type { ReactElement } from "react";
 import { useEffect, useReducer } from "react";
-import { Button, Cell, Column, Dialog, Heading, Modal, Row, Table, TableBody, TableHeader, Text } from "@blockr/ui";
-import { openOverlay } from "../overlay/index.ts";
+import { Button, Cell, Column, Row, Table, TableBody, TableHeader, Text } from "@blockr/ui";
+import { openOverlay, StorageDialog, TABLE_BOX, TABLE_HEADER } from "../overlay/index.ts";
 
 /** A row of the drafts dialog. */
 export interface DraftRow {
@@ -51,8 +53,8 @@ export interface DraftsChoice {
  * or as the signal aborts.
  */
 export function showDrafts(choice: DraftsChoice, signal?: AbortSignal, doc: Document = document): Promise<void> {
-  // The dialog's Close button passes its press event to `onClose`, which the
-  // promise must not resolve with.
+  // The dialog's Close button passes its press event to `onClose`.
+  // The promise must not resolve with that event.
   return openOverlay<undefined>(
     (close) => (
       <DraftsDialog
@@ -68,7 +70,6 @@ export function showDrafts(choice: DraftsChoice, signal?: AbortSignal, doc: Docu
   );
 }
 
-// The dialog, which calls `onClose` as it closes.
 function DraftsDialog({ choice, onClose }: { readonly choice: DraftsChoice; readonly onClose: () => void }): ReactElement {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   useEffect(() => choice.subscribe(redraw), [choice]);
@@ -81,19 +82,11 @@ function DraftsDialog({ choice, onClose }: { readonly choice: DraftsChoice; read
   }, [empty, onClose]);
 
   return (
-    <Modal
-      isOpen
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
-      }}
-    >
-      <Dialog>
-        <Heading slot="title" style={TITLE}>
-          Recover drafts
-        </Heading>
-        <Text elementType="p">These boards hold changes that were never saved.</Text>
+    <StorageDialog title="Recover drafts" onClose={onClose}>
+      <Text elementType="p">These boards hold changes that were never saved.</Text>
+      <div style={TABLE_BOX}>
         <Table aria-label="Drafts">
-          <TableHeader>
+          <TableHeader style={TABLE_HEADER}>
             <Column isRowHeader>Name</Column>
             <Column>Last modified</Column>
             <Column textValue="Actions">{""}</Column>
@@ -130,18 +123,10 @@ function DraftsDialog({ choice, onClose }: { readonly choice: DraftsChoice; read
             )}
           </TableBody>
         </Table>
-        <div style={BUTTONS}>
-          <Button variant="secondary" onPress={onClose}>
-            Close
-          </Button>
-        </div>
-      </Dialog>
-    </Modal>
+      </div>
+    </StorageDialog>
   );
 }
 
-// The title, as the key chooser draws its title, the buttons of a row, side by
-// side, and the button that closes the dialog, at its end.
-const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
+// The buttons of a row, side by side.
 const ACTIONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;
-const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" } as const;

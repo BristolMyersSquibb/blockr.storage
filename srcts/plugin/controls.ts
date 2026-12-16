@@ -74,8 +74,8 @@ export interface View {
   readonly visibility: boolean;
   // How many drafts wait to be restored, which the drafts button counts.
   readonly drafts: number;
-  // Whether the plugin wrote the board's draft, or a write failed and why,
-  // since the board last held no unsaved work.
+  // What the save status says of the board's draft: that the plugin wrote it,
+  // or that a write failed, and why.
   readonly draft: DraftStatus;
   // The time now.
   readonly now: Date;
@@ -158,8 +158,8 @@ function workflows(view: View, actions: Actions): StorageControl {
   };
 }
 
-// The drafts button, such as "2 drafts", while any draft waits, which opens
-// the drafts dialog. Under the load lock, and if the app turns drafts off, no
+// The drafts button, such as "2 drafts", which shows while any draft waits and
+// opens the drafts dialog. Under the load lock, and if the app turns drafts off, no
 // draft waits.
 function draftsOf(view: View, actions: Actions): StorageControl | undefined {
   if (view.drafts === 0) return undefined;

@@ -1,9 +1,10 @@
 // A stand-in for the Web Locks API of an origin, whose pages share it, as
 // the pages of one origin share the browser's locks. It grants each lock in
 // the order of the requests for its name, and reports every lock that a page
-// holds or waits for as held, which is all that the plugin reads. A request
-// with `ifAvailable` gets no lock while a page holds or waits for one of the
-// name, as the browser gives it none while a page holds one.
+// holds or waits for as held, which is all that the plugin reads.
+// A request with `ifAvailable` does not get a lock while a page holds or waits
+// for a lock of the same name, as the browser does not grant one while a page
+// holds a lock of that name.
 
 /** The stand-in, with the names of the locks that it holds. */
 export interface StandInLocks extends LockManager {

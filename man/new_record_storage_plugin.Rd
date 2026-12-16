@@ -127,16 +127,17 @@ R neither reads nor checks them:
 \item The blockr option \code{storage_drafts} says when the plugin checks the board
 for unsaved work after a change, and writes a draft if it finds some:
 \itemize{
-\item Its default, \code{TRUE}, checks 5 seconds after the first change.
-\item A number checks that many seconds after the first change, and \code{0}
-after every step.
+\item With its default, \code{TRUE}, the plugin checks 5 seconds after the first
+change.
+\item With a number, the plugin checks that many seconds after the first
+change, and with \code{0}, after every step.
 \item The value \code{FALSE} turns drafts off: the plugin does not write drafts,
 and leaves out the drafts button.
 }
 \item The blockr option \code{storage_draft_ttl} is the number of days that a draft
 lasts, 7 by default.
 When the first board of a page opens, the plugin deletes the drafts of
-the app that were last written longer ago.
+the app that were last written more than that many days ago.
 }
 
 If one of the two has a value that the plugin does not take, the plugin

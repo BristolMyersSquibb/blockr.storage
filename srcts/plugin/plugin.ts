@@ -10,7 +10,8 @@
 // client of the storage API, the backend's capabilities and user, the
 // listing, the open record with its versions, the board object and the
 // board's text that the plugin opened or saved last, and the drafts of
-// unsaved work, which work without a backend (./drafting.ts).
+// unsaved work (./drafting.ts).
+// The drafts work without a backend.
 // "All workflows…" opens the dialog of records, and "All versions…" the
 // dialog of versions. Through them the plugin opens, downloads, deletes and
 // uploads records too.
@@ -67,8 +68,10 @@
 // record, with the URL moved to it
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#the-drafts-button-and-its-dialog).
 // The plugin does not keep the text of the restored board, so Save then adds
-// a version. It checks the restored board at once, which writes the board's own
-// draft, and deletes the draft that it restored once that write has worked,
+// a version.
+// The plugin checks the restored board at once, so that the board's own draft
+// holds the work.
+// Once that write has worked, the plugin deletes the draft that it restored,
 // so that the work stays in a draft throughout.
 //
 // The URL follows the open record
@@ -87,8 +90,9 @@
 // the same, such as the next save for a save's, so that a save that works
 // takes back why the save before it failed
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#notifications).
-// A failure that concerns one record, one version of a record or one file
-// holds until the plugin next does the same to that record, version or file.
+// A failure that concerns one record, one version of a record, one file or
+// one draft holds until the plugin next does the same to that record,
+// version, file or draft.
 // So deleting one record does not take back why another was not deleted.
 // Deleting a record also takes back why one of its versions was not deleted.
 // What the plugin does to several records or files at once, such as an
@@ -240,14 +244,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   let picked = false;
   let last: { readonly board: Board; readonly text: string } | undefined;
   // What the plugin does, where it saves or opens a board, and whether the
-  // key chooser or the drafts dialog is open.
+  // key chooser is open.
   let busy: "saving" | "opening" | undefined;
   let choosing = false;
-  let draftsDialogOpen = false;
 
-  // Whether the dialog of records or the dialog of versions is open, and what
-  // the dialogs show, which the plugin makes anew as it calls back through
-  // subscribe().
+  // Whether the dialog of records, the dialog of versions or the drafts
+  // dialog is open, and what the dialog of records and the dialog of versions
+  // show, which the plugin makes anew as it calls back through subscribe().
   let browsing = false;
   let shown: RecordsState | undefined;
 
@@ -440,9 +443,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     );
   }
 
-  // Holds the record as open, with the board object and the board's text that
-  // the plugin opened or saved last, or none for a restored draft, and whether
-  // the user picked its version, and has the URL name it.
+  // Holds the record as open, and has the URL name it.
+  // With the record, the plugin keeps whether the user picked its version, and
+  // the board object and the board's text that it opened or saved last, or
+  // none for a restored draft.
   function hold(record: OpenVersion, kept: { readonly board: Board; readonly text: string } | undefined, chosen = false): void {
     if (open?.owner !== record.owner || open.key !== record.key) {
       versions = undefined;
@@ -719,15 +723,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // The drafts button opens the drafts dialog, once it has read the drafts
-  // and the locks again. It does not open the dialog if the browser did not
-  // read them, and the plugin then raises the warning about the read again.
-  // It does not open the dialog either if no draft waits by then. The dialog
-  // closes when the next board opens.
-  async function openDraftsDialog(): Promise<void> {
-    if (signal === undefined || draftsDialogOpen) return;
-    const closes = signal;
-    draftsDialogOpen = true;
-    try {
+  // and the locks again, as one of the dialogs that browse() opens one at a
+  // time. It does not open the dialog if the browser did not read them, and
+  // the plugin then raises the warning about the read again. It does not
+  // open the dialog either if no draft waits by then. The dialog closes when
+  // the next board opens.
+  function openDraftsDialog(): Promise<void> {
+    return browse(async (closes) => {
       if (!(await drafts.refresh({ asked: true })) || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
@@ -748,9 +750,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         },
         closes,
       );
-    } finally {
-      draftsDialogOpen = false;
-    }
+    });
   }
 
   // The label of a draft's row in the drafts dialog: the label of the draft's
@@ -812,13 +812,14 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     const at = core;
     if (at === undefined) return;
     const named = theDraft(id);
+    const what = heldFor("discard", id);
     try {
       await drafts.discard(id);
-      notice("discard");
+      notice(what);
     } catch (error) {
       const message = `The browser did not delete ${named}, which stays in the list.`;
       logDraftFailure(at, message, error, id);
-      notice("discard", { severity: "error", code: "draft_discard_failed", message });
+      notice(what, { severity: "error", code: "draft_discard_failed", message });
     }
   }
 
@@ -911,10 +912,11 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     return core;
   }
 
-  // "All workflows…" opens the dialog of records, and "All versions…" the
-  // dialog of versions, one dialog at a time. The plugin lists the records, or
-  // the versions of the open record, again when the dialog opens. Each dialog
-  // closes when the next board opens, as the signal given to `opens` aborts.
+  // "All workflows…" opens the dialog of records, "All versions…" the dialog
+  // of versions, and the drafts button the drafts dialog, one dialog at a
+  // time. The plugin lists the records, the versions of the open record or
+  // the drafts again when the dialog opens. Each dialog closes when the next
+  // board opens, as the signal given to `opens` aborts.
   async function browse(opens: (aborts: AbortSignal) => Promise<void>): Promise<void> {
     if (signal === undefined || browsing) return;
     browsing = true;
@@ -1222,8 +1224,8 @@ function failure(error: unknown, said?: string): Raised {
 }
 
 // What notifications hold for: what the plugin did, and the parts of the
-// record, the version of a record or the file that it did it to, if they
-// concern one, as a record's owner and key, and a version's too.
+// record, the version of a record, the file or the draft that it did it to,
+// if they concern one, as a record's owner and key, and a version's too.
 // Each part is quoted, so that no two parts make the same text.
 function heldFor(doing: Doing, ...to: readonly string[]): Held {
   return to.length === 0 ? doing : `${doing} ${to.map((part) => JSON.stringify(part)).join(" ")}`;

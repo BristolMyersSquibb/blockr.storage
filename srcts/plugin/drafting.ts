@@ -13,27 +13,32 @@
 // holds unsaved work while the store gives another number than the one that
 // the plugin recorded. A step that undo does not take back leaves the number
 // as it is.
-// A switch of the dock's view is such a step, and so are the DAG's layout of a
-// board that holds no positions and a message of the assistant. After an undo
-// back to where the plugin recorded the number, the two numbers are the same
-// again. The plugin records no number for a restored draft, since the work
-// that the draft holds is saved nowhere else. It stops following the board
-// once the blockr options turn drafts off, or hold a value that the plugin
-// does not take.
+// The dock takes such a step when it switches the view, the DAG when it lays
+// out a board that holds no positions, and the assistant when it adds a
+// message.
+// After an undo back to where the plugin recorded the number, the two numbers
+// are the same again.
+// The plugin does not record a number for a restored draft, since the work
+// that the draft holds is saved nowhere else.
+// It stops following the board once the blockr options turn drafts off, or
+// hold a value that the plugin does not take.
 //
 // The first change since the plugin last checked the board starts a timer of
 // the seconds that `storage_drafts` gives, and later changes do not restart
 // it. The plugin checks the board once the timer runs out, as the page hides
-// or shows, and before it opens another board. A check compares the numbers
-// first. So the plugin calls `core.store.save()` only for a board that holds
-// unsaved work, however many steps that undo does not take back come, as in a
-// long conversation with the assistant. Then:
+// or shows, and before it opens another board.
+// When the plugin checks the board, it compares the numbers first.
+// So it calls `core.store.save()` only for a board that holds unsaved work,
+// even after many steps that undo does not take back, as in a long
+// conversation with the assistant.
+// Then:
 // - If the board holds no unsaved work, or no block, the plugin deletes the
 //   board's draft.
-// - If the draft holds the board's text already, it only checks that the
-//   draft is still in the browser, and writes it again if another page
-//   deleted it.
-// - Otherwise it writes the board's text as the board's draft.
+// - If the draft holds the board's text already, the plugin only checks that
+//   the draft is still in the browser.
+//   It writes the draft again if another page deleted it, or if the browser
+//   does not say whether the draft is still there.
+// - Otherwise the plugin writes the board's text as the board's draft.
 // The checks of a board run one after the other.
 //
 // The plugin mints the id of the board's draft through `core.mintId()` when it
@@ -45,7 +50,7 @@
 // id, as when that page minted the same id and has not written its draft yet,
 // the plugin mints another id.
 //
-// The drafts button counts the drafts of the app whose lock no page holds, or,
+// The drafts button counts the app's drafts whose locks no page holds, or,
 // without the Web Locks API, every draft of the app but the page's own. The
 // plugin reads them when each board opens, when the page shows, and before the
 // dialog opens. If the browser does not read them, the plugin keeps the drafts
@@ -61,8 +66,8 @@
 // that were written longer ago than `storage_draft_ttl` gives, but for those
 // whose lock a page holds.
 //
-// The plugin logs each failure of the browser that it catches at error, with
-// what the browser threw as the cause.
+// When the plugin catches a failure of the browser, it logs the failure at
+// error, with what the browser threw as the cause.
 
 import type { Board, CoreApi, Json, Raised } from "@blockr/core";
 import { asLogical, asNumber, errorMessage } from "@blockr/core/util";
@@ -82,7 +87,7 @@ export interface DraftSettings {
 
 /** What `drafting()` takes from the plugin. */
 export interface DraftingOptions {
-  /** The page's window, whose IndexedDB, Web Locks, document and URL the drafts use. */
+  /** The page's window. The drafts use its IndexedDB, Web Locks, document and URL. */
   readonly page: () => Window;
   /** The time now. */
   readonly now: () => Date;
@@ -91,10 +96,10 @@ export interface DraftingOptions {
   /** Draws the controls again. */
   readonly emit: () => void;
   /**
-   * Tells the user what keeps drafts from working: a blockr option that holds
-   * a value that the plugin does not take, or a read of the drafts that the
-   * browser did not do. Called without a notification, it withdraws the one
-   * that it raised.
+   * Tells the user what keeps drafts from working: that a blockr option holds
+   * a value that the plugin does not take, that R did not send the values of
+   * the blockr options, or that the browser did not read the drafts.
+   * Called without a notification, it withdraws the one that it raised.
    */
   readonly notify: (why?: Raised) => void;
 }
@@ -120,8 +125,12 @@ export interface Drafting {
   check(): Promise<boolean>;
   /**
    * Checks the board before the plugin opens another, so that the board's
-   * draft holds all of its work. It waits for the check 2 seconds at most, and
-   * the save status then says that the write failed.
+   * draft holds all of its work. It waits for the check 2 seconds at most.
+   * If the check fails or takes longer, the save status of the next board
+   * says that the browser did not write the draft of the previous board,
+   * until the plugin checks the next board. If the check takes longer and the
+   * board stays, as when the store refuses the next board, the board's own
+   * save status says so.
    */
   beforeOpening(): Promise<void>;
   /**
@@ -175,14 +184,17 @@ interface Tracker {
   timing: boolean;
   // The board object that the last check read, with its text.
   checked: Kept | undefined;
-  // The text that the board's draft holds, as this page wrote it, or
-  // undefined if the browser holds no draft of this page's.
+  // The text that this page last wrote as the board's draft, or undefined if
+  // it has written none since it last deleted the draft. Another page may
+  // have deleted the draft since, which holds() checks.
   written: string | undefined;
+  // What the save status says of the board's draft.
+  status: DraftStatus;
   // The checks, which run one after the other.
   queue: Promise<unknown>;
 }
 
-// The checks after a change, 5 seconds after it by default.
+// By default, the plugin checks the board 5 seconds after a change.
 const SECONDS = 5;
 // How many days a draft lives after its last write by default.
 const TTL = 7;
@@ -208,7 +220,10 @@ export function drafting(options: DraftingOptions): Drafting {
   let known: DraftSettings | undefined;
   let expired = false;
   let current: Tracker | undefined;
-  let status: DraftStatus;
+  // Why the browser did not write the draft of the board that was open before
+  // the plugin last opened another board.
+  // The next board's save status says why.
+  let previous: string | undefined;
   let waiting: readonly Draft[] = [];
   // The count of the reads of the drafts, so that only the latest counts.
   let reads = 0;
@@ -221,11 +236,24 @@ export function drafting(options: DraftingOptions): Drafting {
   const app = (): string => new URL(page().location.href).pathname;
   const active = (): boolean => current !== undefined && known !== undefined && known.seconds !== false;
 
+  // A value that the plugin does not take is the app's to change, and the
+  // plugin's notification names the value.
+  // If R did not send the values, the plugin logs the failure as well, and
+  // reads the values again as the next board opens.
   function settingsOf(core: CoreApi): Promise<DraftSettings> {
-    settings ??= readSettings(core).then((read) => {
-      known = read;
-      return read;
-    });
+    settings ??= readSettings(core).then(
+      (read) => {
+        known = read;
+        return read;
+      },
+      (error: unknown) => {
+        if (!(error instanceof RangeError)) {
+          settings = undefined;
+          core.log("blockr.storage").error(new Error("The plugin did not read its blockr options, so it does not write drafts.", { cause: error }));
+        }
+        throw error;
+      },
+    );
     return settings;
   }
 
@@ -234,7 +262,8 @@ export function drafting(options: DraftingOptions): Drafting {
     // Core withdrew the warning with every other notification of the board
     // before.
     warned = undefined;
-    if (status?.kind === "drafted") status = undefined;
+    const failed = previous;
+    previous = undefined;
     if (core.lock.load || known?.seconds === false) return;
     const tracker: Tracker = {
       core,
@@ -245,13 +274,15 @@ export function drafting(options: DraftingOptions): Drafting {
       timing: false,
       checked: undefined,
       written: undefined,
+      status: failed === undefined ? undefined : { kind: "failed", why: failed },
       queue: Promise.resolve(),
     };
     current = tracker;
     const doc = page().document;
     // The plugin checks the board as the page hides, since the browser may end
-    // a hidden page without warning, and as it shows. As the page shows, the
-    // plugin reads the drafts again too, since another page may have closed.
+    // a hidden page without warning.
+    // It also checks the board as the page shows, and reads the drafts again
+    // then, since another page may have closed.
     const visibilityChanged = (): void => {
       void check(tracker);
       if (doc.visibilityState === "visible") void refresh();
@@ -259,7 +290,8 @@ export function drafting(options: DraftingOptions): Drafting {
     doc.addEventListener("visibilitychange", visibilityChanged);
     let unsubscribe = (): void => undefined;
     // Every plugin's start runs on the board before this task ends, so the
-    // number that the plugin records is that of the board that they leave.
+    // number that the plugin records is that of the board once every start
+    // has run on it.
     // A change that opens a board is not one of this board's, since the next
     // board's start follows that one.
     queueMicrotask(() => {
@@ -343,20 +375,32 @@ export function drafting(options: DraftingOptions): Drafting {
     if (Object.keys(board.blocks).length === 0) return clear(tracker);
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (text === tracker.written && (await holds(tracker))) return true;
+    if (text === tracker.written && (await holds(tracker))) {
+      setStatus(tracker, { kind: "drafted" });
+      return true;
+    }
     return write(tracker, board, text);
   }
 
   // Whether the browser still holds the board's draft, which another page
   // without the Web Locks API may have deleted. A read that fails counts as
-  // none, so that the plugin writes the draft again.
+  // none, so that the plugin writes the draft again, and the plugin logs it.
   async function holds(tracker: Tracker): Promise<boolean> {
     if (tracker.id === undefined) return false;
     try {
       return await drafts().has(tracker.id);
-    } catch {
+    } catch (error) {
+      logDraftFailure(tracker.core, "The plugin did not read whether the browser still holds the board's draft, so it writes the draft again.", error, tracker.id);
       return false;
     }
+  }
+
+  // Sets what the save status says of the board's draft, and draws the
+  // controls again if that changed and the board is the one on the page.
+  function setStatus(tracker: Tracker, status: DraftStatus): void {
+    const changed = JSON.stringify(tracker.status) !== JSON.stringify(status);
+    tracker.status = status;
+    if (changed && current === tracker) emit();
   }
 
   // Writes the board's text as its draft, and resolves with whether the write
@@ -374,10 +418,7 @@ export function drafting(options: DraftingOptions): Drafting {
       failed = unwritten(error);
       logDraftFailure(tracker.core, "The plugin did not write the board's draft.", error, tracker.id);
     }
-    if (current === tracker) {
-      status = failed === undefined ? { kind: "drafted" } : { kind: "failed", why: failed };
-      emit();
-    }
+    setStatus(tracker, failed === undefined ? { kind: "drafted" } : { kind: "failed", why: failed });
     return failed === undefined;
   }
 
@@ -415,13 +456,11 @@ export function drafting(options: DraftingOptions): Drafting {
   }
 
   // Deletes the board's draft, if the page wrote one, since the board holds
-  // no unsaved work, and has the save status say again how long ago the open
-  // version was saved. It resolves with false, since no draft holds the board.
+  // no unsaved work, or no block, which leaves nothing to restore. It has the
+  // save status say again how long ago the open version was saved, and
+  // resolves with false, since no draft holds the board.
   async function clear(tracker: Tracker): Promise<boolean> {
-    if (current === tracker && status !== undefined) {
-      status = undefined;
-      emit();
-    }
+    setStatus(tracker, undefined);
     if (tracker.written === undefined || tracker.id === undefined) return false;
     try {
       await drafts().remove(tracker.id);
@@ -433,6 +472,7 @@ export function drafting(options: DraftingOptions): Drafting {
   }
 
   async function beforeOpening(): Promise<void> {
+    previous = undefined;
     const tracker = current;
     if (tracker === undefined) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -443,13 +483,14 @@ export function drafting(options: DraftingOptions): Drafting {
     });
     const outcome = await Promise.race([check(tracker), late]);
     clearTimeout(timer);
-    if (outcome !== "late") return;
+    if (outcome !== "late") {
+      if (tracker.status?.kind === "failed") previous = "The browser did not write the draft of the previous board.";
+      return;
+    }
     const seconds = String(WAIT / 1000);
     tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${seconds} seconds, so the plugin opens the next board without it.`);
-    if (current === tracker) {
-      status = { kind: "failed", why: `The browser did not write the draft of the previous board within ${seconds} seconds.` };
-      emit();
-    }
+    previous = `The browser did not write the draft of the previous board within ${seconds} seconds.`;
+    setStatus(tracker, { kind: "failed", why: `The browser did not write the board's draft within ${seconds} seconds.` });
   }
 
   function saved(step: number): void {
@@ -466,7 +507,7 @@ export function drafting(options: DraftingOptions): Drafting {
     let found: readonly Draft[];
     try {
       const [listed, locked] = await Promise.all([drafts().list(app()), lockedDrafts(locks())]);
-      found = listed.filter((draft) => draft.id !== current?.id && locked?.has(draft.id) !== true);
+      found = listed.filter((draft) => draft.id !== current?.id && !locked.has(draft.id));
     } catch (error) {
       logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
       if (call === reads) {
@@ -490,7 +531,7 @@ export function drafting(options: DraftingOptions): Drafting {
     const before = new Date(now().getTime() - read.ttl * DAY).toISOString();
     try {
       const locked = await lockedDrafts(locks());
-      await drafts().expire(app(), before, (id) => id === current?.id || locked?.has(id) === true);
+      await drafts().expire(app(), before, (id) => id === current?.id || locked.has(id));
     } catch (error) {
       logDraftFailure(tracker.core, "The plugin did not delete the drafts that expired.", error);
     }
@@ -501,7 +542,7 @@ export function drafting(options: DraftingOptions): Drafting {
     check: () => check(),
     beforeOpening,
     saved,
-    status: () => (active() ? status : undefined),
+    status: () => (active() ? current?.status : undefined),
     waiting: () => (active() ? waiting : []),
     refresh,
     read: (id) => drafts().get(id),
@@ -531,17 +572,20 @@ export async function readSettings(core: Pick<CoreApi, "blockrOption">): Promise
   return { seconds: draftSeconds(drafts), ttl: draftTtl(ttl) };
 }
 
-// The blockr option storage_drafts: TRUE, its default, checks the board 5
-// seconds after a change, a number of 0 or more gives those seconds, and FALSE
-// turns drafts off. A string, as an environment variable gives, reads as R's
-// as.logical() reads it, or else as the number that it holds.
+// The blockr option storage_drafts.
+// With TRUE, its default, the plugin checks the board 5 seconds after a
+// change.
+// A finite number of 0 or more gives the seconds instead, and FALSE turns
+// drafts off.
+// A string, as an environment variable gives, reads as R's as.logical() reads
+// it, or else as the number that it holds.
 function draftSeconds(sent: Json | undefined): number | false {
   if (sent === undefined) return SECONDS;
   const value = typeof sent === "string" ? (asLogical(sent) ?? asNumber(sent)) : sent;
   if (value === true) return SECONDS;
   if (value === false) return false;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
-  throw new RangeError(`The blockr option storage_drafts is ${JSON.stringify(sent)}, but it takes TRUE, FALSE or a number of seconds of 0 or more.`);
+  throw new RangeError(`The blockr option storage_drafts is ${shown(sent)}, but it takes TRUE, FALSE or a finite number of seconds of 0 or more.`);
 }
 
 // The blockr option storage_draft_ttl: the days that a draft lives after its
@@ -551,5 +595,11 @@ function draftTtl(sent: Json | undefined): number {
   if (sent === undefined) return TTL;
   const value = typeof sent === "string" ? asNumber(sent) : sent;
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
-  throw new RangeError(`The blockr option storage_draft_ttl is ${JSON.stringify(sent)}, but it takes a number of days above 0.`);
+  throw new RangeError(`The blockr option storage_draft_ttl is ${shown(sent)}, but it takes a finite number of days above 0.`);
+}
+
+// A value of a blockr option as R sent it, for a message to the user. R sends
+// NA, NaN and Inf as null.
+function shown(sent: Json): string {
+  return sent === null ? "NA, NaN or infinite" : JSON.stringify(sent);
 }

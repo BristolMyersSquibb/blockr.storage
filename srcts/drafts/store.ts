@@ -1,8 +1,9 @@
 // The drafts of unsaved work, which Record storage keeps in the browser's own
 // storage, as Drafts in the browser has them
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.4#where-drafts-live).
-// They live in IndexedDB, in the database blockr-storage, whose object store
-// drafts holds each draft under its id, with an index on when it was written.
+// They live in IndexedDB, in the database `blockr-storage`.
+// Its object store `drafts` holds each draft under its id, with an index on
+// when the plugin wrote the draft.
 // The browser keeps one such database for each origin, so the drafts of every
 // app on a server share it, and each draft names its app.
 
@@ -72,9 +73,13 @@ export function draftStore(factory: IDBFactory | undefined): DraftStore {
   const database = (): Promise<IDBDatabase> => {
     opened ??= openDatabase(factory).then(
       (db) => {
-        // Another page that opens a later version of the database waits until
-        // this one closes it, so the store closes it, and opens it again as it
-        // next needs it.
+        // Another page that deletes the database, or opens a later version of
+        // it, waits until this page closes its connection, so the store closes
+        // the connection.
+        // If the other page deleted the database, the store opens it again
+        // when it next needs it.
+        // If the other page opened a later version, each call rejects with a
+        // VersionError, since the store opens version 1.
         db.onversionchange = () => {
           db.close();
           opened = undefined;

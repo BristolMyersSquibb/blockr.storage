@@ -25,8 +25,9 @@ afterEach(async () => {
   });
 });
 
-// The plugin's side of the dialog, whose drafts and busy() the test changes
-// as the plugin would, and which records what the dialog asked of it.
+// The plugin's side of the dialog.
+// The test changes the side's drafts and busy() as the plugin would, and the
+// side records what the dialog asked of it.
 function plugin(drafts: DraftRow[]) {
   const listeners = new Set<() => void>();
   const restored: string[] = [];
@@ -64,9 +65,9 @@ function plugin(drafts: DraftRow[]) {
   };
 }
 
-// Opens the dialog over the drafts given, and waits until it shows. It gives
-// the plugin's side and the promise that the dialog resolves with as it
-// closes.
+// Opens the dialog over the drafts given, and waits until it shows.
+// It gives the plugin's side and the promise that showDrafts() returns, which
+// resolves as the dialog closes.
 async function opened(drafts: DraftRow[]) {
   const side = plugin(drafts);
   const abort = new AbortController();

@@ -3,7 +3,7 @@ import { asError, download, errorMessage as errorMessage4 } from "@blockr/core/u
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Form, Heading, Modal, Text, TextField } from "@blockr/ui";
+import { Button as Button2, Dialog as Dialog2, Form, Heading as Heading2, Modal as Modal2, Text, TextField } from "@blockr/ui";
 
 // srcts/overlay/overlay.tsx
 import { flushSync } from "react-dom";
@@ -38,10 +38,37 @@ function openOverlay(render, aborted, signal, doc = document) {
   });
 }
 
-// srcts/chooser/chooser.tsx
+// srcts/overlay/dialog.tsx
+import { Button, Dialog, Heading, Modal } from "@blockr/ui";
 import { jsx, jsxs } from "react/jsx-runtime";
+function StorageDialog({ title, onClose, children }) {
+  return /* @__PURE__ */ jsx(
+    Modal,
+    {
+      isOpen: true,
+      isDismissable: true,
+      style: MODAL,
+      onOpenChange: (isOpen) => {
+        if (!isOpen) onClose();
+      },
+      children: /* @__PURE__ */ jsxs(Dialog, { children: [
+        /* @__PURE__ */ jsx(Heading, { slot: "title", style: TITLE, children: title }),
+        children,
+        /* @__PURE__ */ jsx("div", { style: FOOT, children: /* @__PURE__ */ jsx(Button, { variant: "secondary", onPress: onClose, children: "Close" }) })
+      ] })
+    }
+  );
+}
+var TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
+var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
+var MODAL = { maxWidth: "48rem" };
+var TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
+
+// srcts/chooser/chooser.tsx
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function chooseKey(choice, signal, doc = document) {
-  return openOverlay((close) => /* @__PURE__ */ jsx(KeyChooser, { choice, onClose: close }), false, signal, doc);
+  return openOverlay((close) => /* @__PURE__ */ jsx2(KeyChooser, { choice, onClose: close }), false, signal, doc);
 }
 var TAKEN = "You already have a workflow with this ID.";
 function KeyChooser({ choice, onClose }) {
@@ -75,14 +102,14 @@ function KeyChooser({ choice, onClose }) {
     setPending(false);
     setRefusal(failed);
   }
-  return /* @__PURE__ */ jsx(
-    Modal,
+  return /* @__PURE__ */ jsx2(
+    Modal2,
     {
       isOpen: true,
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose(false);
       },
-      children: /* @__PURE__ */ jsx(Dialog, { children: /* @__PURE__ */ jsxs(
+      children: /* @__PURE__ */ jsx2(Dialog2, { children: /* @__PURE__ */ jsxs2(
         Form,
         {
           validationBehavior: "aria",
@@ -91,9 +118,9 @@ function KeyChooser({ choice, onClose }) {
             void save();
           },
           children: [
-            /* @__PURE__ */ jsx(Heading, { slot: "title", style: TITLE, children: "Choose a workflow ID" }),
-            choice.note === void 0 ? null : /* @__PURE__ */ jsx(Text, { elementType: "p", children: choice.note }),
-            /* @__PURE__ */ jsx(
+            /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: "Choose a workflow ID" }),
+            choice.note === void 0 ? null : /* @__PURE__ */ jsx2(Text, { elementType: "p", children: choice.note }),
+            /* @__PURE__ */ jsx2(
               TextField,
               {
                 label: "Workflow ID",
@@ -108,9 +135,9 @@ function KeyChooser({ choice, onClose }) {
                 }
               }
             ),
-            /* @__PURE__ */ jsxs("div", { style: BUTTONS, children: [
-              /* @__PURE__ */ jsx(
-                Button,
+            /* @__PURE__ */ jsxs2("div", { style: BUTTONS, children: [
+              /* @__PURE__ */ jsx2(
+                Button2,
                 {
                   variant: "secondary",
                   onPress: () => {
@@ -119,7 +146,7 @@ function KeyChooser({ choice, onClose }) {
                   children: "Cancel"
                 }
               ),
-              /* @__PURE__ */ jsx(Button, { type: "submit", isDisabled: disabled, children: "Save" })
+              /* @__PURE__ */ jsx2(Button2, { type: "submit", isDisabled: disabled, children: "Save" })
             ] })
           ]
         }
@@ -127,7 +154,7 @@ function KeyChooser({ choice, onClose }) {
     }
   );
 }
-var TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 
 // srcts/client/errors.ts
@@ -284,11 +311,11 @@ function boardText(operation, reply) {
 
 // srcts/drafts/dialog.tsx
 import { useEffect as useEffect2, useReducer } from "react";
-import { Button as Button2, Cell, Column, Dialog as Dialog2, Heading as Heading2, Modal as Modal2, Row, Table, TableBody, TableHeader, Text as Text2 } from "@blockr/ui";
-import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { Button as Button3, Cell, Column, Row, Table, TableBody, TableHeader, Text as Text2 } from "@blockr/ui";
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function showDrafts(choice, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx2(
+    (close) => /* @__PURE__ */ jsx3(
       DraftsDialog,
       {
         choice,
@@ -311,58 +338,45 @@ function DraftsDialog({ choice, onClose }) {
   useEffect2(() => {
     if (empty2) onClose();
   }, [empty2, onClose]);
-  return /* @__PURE__ */ jsx2(
-    Modal2,
-    {
-      isOpen: true,
-      onOpenChange: (isOpen) => {
-        if (!isOpen) onClose();
-      },
-      children: /* @__PURE__ */ jsxs2(Dialog2, { children: [
-        /* @__PURE__ */ jsx2(Heading2, { slot: "title", style: TITLE2, children: "Recover drafts" }),
-        /* @__PURE__ */ jsx2(Text2, { elementType: "p", children: "These boards hold changes that were never saved." }),
-        /* @__PURE__ */ jsxs2(Table, { "aria-label": "Drafts", children: [
-          /* @__PURE__ */ jsxs2(TableHeader, { children: [
-            /* @__PURE__ */ jsx2(Column, { isRowHeader: true, children: "Name" }),
-            /* @__PURE__ */ jsx2(Column, { children: "Last modified" }),
-            /* @__PURE__ */ jsx2(Column, { textValue: "Actions", children: "" })
-          ] }),
-          /* @__PURE__ */ jsx2(TableBody, { items: rows, dependencies: [busy], children: (row) => /* @__PURE__ */ jsxs2(Row, { id: row.id, textValue: row.label, children: [
-            /* @__PURE__ */ jsx2(Cell, { children: row.label }),
-            /* @__PURE__ */ jsx2(Cell, { children: row.ago }),
-            /* @__PURE__ */ jsx2(Cell, { children: /* @__PURE__ */ jsxs2("div", { style: ACTIONS, children: [
-              /* @__PURE__ */ jsx2(
-                Button2,
-                {
-                  isDisabled: busy,
-                  onPress: () => {
-                    onClose();
-                    choice.restore(row.id);
-                  },
-                  children: "Restore"
-                }
-              ),
-              /* @__PURE__ */ jsx2(
-                Button2,
-                {
-                  variant: "secondary",
-                  onPress: () => {
-                    choice.discard(row.id);
-                  },
-                  children: "Discard"
-                }
-              )
-            ] }) })
-          ] }) })
-        ] }),
-        /* @__PURE__ */ jsx2("div", { style: BUTTONS2, children: /* @__PURE__ */ jsx2(Button2, { variant: "secondary", onPress: onClose, children: "Close" }) })
-      ] })
-    }
-  );
+  return /* @__PURE__ */ jsxs3(StorageDialog, { title: "Recover drafts", onClose, children: [
+    /* @__PURE__ */ jsx3(Text2, { elementType: "p", children: "These boards hold changes that were never saved." }),
+    /* @__PURE__ */ jsx3("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs3(Table, { "aria-label": "Drafts", children: [
+      /* @__PURE__ */ jsxs3(TableHeader, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx3(Column, { isRowHeader: true, children: "Name" }),
+        /* @__PURE__ */ jsx3(Column, { children: "Last modified" }),
+        /* @__PURE__ */ jsx3(Column, { textValue: "Actions", children: "" })
+      ] }),
+      /* @__PURE__ */ jsx3(TableBody, { items: rows, dependencies: [busy], children: (row) => /* @__PURE__ */ jsxs3(Row, { id: row.id, textValue: row.label, children: [
+        /* @__PURE__ */ jsx3(Cell, { children: row.label }),
+        /* @__PURE__ */ jsx3(Cell, { children: row.ago }),
+        /* @__PURE__ */ jsx3(Cell, { children: /* @__PURE__ */ jsxs3("div", { style: ACTIONS, children: [
+          /* @__PURE__ */ jsx3(
+            Button3,
+            {
+              isDisabled: busy,
+              onPress: () => {
+                onClose();
+                choice.restore(row.id);
+              },
+              children: "Restore"
+            }
+          ),
+          /* @__PURE__ */ jsx3(
+            Button3,
+            {
+              variant: "secondary",
+              onPress: () => {
+                choice.discard(row.id);
+              },
+              children: "Discard"
+            }
+          )
+        ] }) })
+      ] }) })
+    ] }) })
+  ] });
 }
-var TITLE2 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var ACTIONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
-var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" };
 
 // srcts/drafts/locks.ts
 var PREFIX = "blockr-storage-draft:";
@@ -384,7 +398,7 @@ function holdLock(locks, id, refused) {
   });
 }
 async function lockedDrafts(locks) {
-  if (locks === void 0) return void 0;
+  if (locks === void 0) return /* @__PURE__ */ new Set();
   const { held = [] } = await locks.query();
   return new Set(held.flatMap(({ name }) => name?.startsWith(PREFIX) === true ? [name.slice(PREFIX.length)] : []));
 }
@@ -583,42 +597,24 @@ function two(n) {
 // srcts/records/records.tsx
 import { useCallback as useCallback2, useEffect as useEffect3, useMemo, useRef as useRef2, useState as useState3, useSyncExternalStore } from "react";
 import { TableLoadMoreItem } from "react-aria-components";
-import { Button as Button4, Cell as Cell2, Column as Column2, FileTrigger, Icon as Icon2, Row as Row2, SearchField, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2, useFilter } from "@blockr/ui";
+import { Button as Button5, Cell as Cell2, Column as Column2, FileTrigger, Icon as Icon2, Row as Row2, SearchField, Table as Table2, TableBody as TableBody2, TableHeader as TableHeader2, useFilter } from "@blockr/ui";
 import { ChevronDown, ChevronRight, Upload } from "./vendor-19dac78f.js";
 
 // srcts/records/parts.tsx
 import { useCallback, useState as useState2 } from "react";
-import { AlertDialog, Button as Button3, Dialog as Dialog3, Heading as Heading3, Icon, Link, Modal as Modal3, Tooltip, TooltipTrigger } from "@blockr/ui";
+import { AlertDialog, Button as Button4, Icon, Link, Modal as Modal3, Tooltip, TooltipTrigger } from "@blockr/ui";
 import { Download, SquareArrowUpRightExit, Trash } from "./vendor-19dac78f.js";
-import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
-function StorageDialog({ title, onClose, children }) {
-  return /* @__PURE__ */ jsx3(
-    Modal3,
-    {
-      isOpen: true,
-      isDismissable: true,
-      style: MODAL,
-      onOpenChange: (isOpen) => {
-        if (!isOpen) onClose();
-      },
-      children: /* @__PURE__ */ jsxs3(Dialog3, { children: [
-        /* @__PURE__ */ jsx3(Heading3, { slot: "title", style: TITLE3, children: title }),
-        children,
-        /* @__PURE__ */ jsx3("div", { style: FOOT, children: /* @__PURE__ */ jsx3(Button3, { variant: "secondary", onPress: onClose, children: "Close" }) })
-      ] })
-    }
-  );
-}
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 var PAGE = 10;
 function usePages(rows) {
-  const [shown, setShown] = useState2(PAGE);
+  const [shown2, setShown] = useState2(PAGE);
   const more = useCallback(() => {
     setShown((was) => was + PAGE);
   }, []);
   const reset = useCallback(() => {
     setShown(PAGE);
   }, []);
-  return { shown, more: shown < rows ? more : void 0, reset };
+  return { shown: shown2, more: shown2 < rows ? more : void 0, reset };
 }
 function Actions({
   what,
@@ -628,17 +624,17 @@ function Actions({
   download: download2,
   remove
 }) {
-  return /* @__PURE__ */ jsxs3("span", { style: ACTIONS2, children: [
-    load === void 0 ? null : /* @__PURE__ */ jsx3(Button3, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
-    link === void 0 ? null : /* @__PURE__ */ jsx3(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx3(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx3(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
-    /* @__PURE__ */ jsx3(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx3(Button3, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx3(Icon, { icon: Download, size: 14 }) }) }),
-    remove === void 0 ? null : /* @__PURE__ */ jsx3(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx3(Button3, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx3(Icon, { icon: Trash, size: 14 }) }) })
+  return /* @__PURE__ */ jsxs4("span", { style: ACTIONS2, children: [
+    load === void 0 ? null : /* @__PURE__ */ jsx4(Button4, { variant: "secondary", "aria-label": `Load ${what}`, isDisabled: busy, style: SMALL, onPress: load, children: "Load" }),
+    link === void 0 ? null : /* @__PURE__ */ jsx4(Tipped, { tip: "Open in a new tab", children: /* @__PURE__ */ jsx4(Link, { href: link, target: "_blank", rel: "noopener", "aria-label": `Open ${what} in a new tab`, style: ICON_LINK, children: /* @__PURE__ */ jsx4(Icon, { icon: SquareArrowUpRightExit, size: 14 }) }) }),
+    /* @__PURE__ */ jsx4(Tipped, { tip: "Download", children: /* @__PURE__ */ jsx4(Button4, { variant: "quiet", "aria-label": `Download ${what}`, style: ICON_BUTTON, onPress: () => void download2(), children: /* @__PURE__ */ jsx4(Icon, { icon: Download, size: 14 }) }) }),
+    remove === void 0 ? null : /* @__PURE__ */ jsx4(Tipped, { tip: "Delete", children: /* @__PURE__ */ jsx4(Button4, { variant: "quiet", "aria-label": `Delete ${what}`, style: ICON_BUTTON, onPress: remove, children: /* @__PURE__ */ jsx4(Icon, { icon: Trash, size: 14 }) }) })
   ] });
 }
 function Tipped({ tip, children }) {
-  return /* @__PURE__ */ jsxs3(TooltipTrigger, { children: [
+  return /* @__PURE__ */ jsxs4(TooltipTrigger, { children: [
     children,
-    /* @__PURE__ */ jsx3(Tooltip, { children: tip })
+    /* @__PURE__ */ jsx4(Tooltip, { children: tip })
   ] });
 }
 function ConfirmDelete({
@@ -647,14 +643,14 @@ function ConfirmDelete({
   onDelete,
   onClose
 }) {
-  return /* @__PURE__ */ jsx3(
+  return /* @__PURE__ */ jsx4(
     Modal3,
     {
       isOpen: deleting !== void 0,
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
-      children: deleting === void 0 ? null : /* @__PURE__ */ jsx3(
+      children: deleting === void 0 ? null : /* @__PURE__ */ jsx4(
         AlertDialog,
         {
           title: deleteTitle(deleting),
@@ -685,15 +681,10 @@ function deleteText(deleting, user) {
   const stay = others === 1 ? "The other selected workflow belongs to another user and stays." : `The other ${String(others)} selected workflows belong to other users and stay.`;
   return `Delete ${these}? ${stay} ${after}`;
 }
-var MODAL = { maxWidth: "48rem" };
-var TITLE3 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var ACTIONS2 = { display: "inline-flex", alignItems: "center", gap: "0.25rem" };
 var SMALL = { paddingBlock: "0.125rem", paddingInline: "0.5rem", fontSize: "0.8125rem" };
 var ICON_LINK = { display: "inline-flex", padding: "0.25rem" };
-var FOOT = { display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" };
 var ICON_BUTTON = { padding: "0.25rem" };
-var TABLE_BOX = { display: "flex", flexDirection: "column", maxHeight: "min(60vh, 28rem)", marginTop: "0.75rem" };
-var TABLE_HEADER = { backgroundColor: "var(--bk-color-popover)" };
 
 // srcts/records/source.ts
 function sameRecord(a, b) {
@@ -701,10 +692,10 @@ function sameRecord(a, b) {
 }
 
 // srcts/records/records.tsx
-import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 function openRecords(source, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx4(
+    (close) => /* @__PURE__ */ jsx5(
       Records,
       {
         source,
@@ -820,10 +811,10 @@ function Records({ source, onClose }) {
     }
   }
   const deletable = chosen.filter(owned);
-  return /* @__PURE__ */ jsxs4(StorageDialog, { title: "All workflows", onClose, children: [
-    /* @__PURE__ */ jsxs4("div", { style: BAR, children: [
-      /* @__PURE__ */ jsx4(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
-      saves ? /* @__PURE__ */ jsx4(
+  return /* @__PURE__ */ jsxs5(StorageDialog, { title: "All workflows", onClose, children: [
+    /* @__PURE__ */ jsxs5("div", { style: BAR, children: [
+      /* @__PURE__ */ jsx5(SearchField, { "aria-label": "Search workflows", placeholder: "Search workflows", value: query, onChange: changeSearch, style: GROW }),
+      saves ? /* @__PURE__ */ jsx5(
         FileTrigger,
         {
           allowsMultiple: true,
@@ -831,18 +822,18 @@ function Records({ source, onClose }) {
           onSelect: (files) => {
             if (files !== null && files.length > 0) void upload(Array.from(files));
           },
-          children: /* @__PURE__ */ jsxs4(Button4, { variant: "secondary", isDisabled: uploading, children: [
-            /* @__PURE__ */ jsx4(Icon2, { icon: Upload, size: 14 }),
+          children: /* @__PURE__ */ jsxs5(Button5, { variant: "secondary", isDisabled: uploading, children: [
+            /* @__PURE__ */ jsx5(Icon2, { icon: Upload, size: 14 }),
             " Upload"
           ] })
         }
       ) : null
     ] }),
-    chosen.length === 0 ? null : /* @__PURE__ */ jsxs4("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
-      /* @__PURE__ */ jsx4("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
-      /* @__PURE__ */ jsx4(Button4, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
-      saves && deletable.length > 0 ? /* @__PURE__ */ jsx4(
-        Button4,
+    chosen.length === 0 ? null : /* @__PURE__ */ jsxs5("div", { style: BAR, role: "group", "aria-label": "Selected workflows", children: [
+      /* @__PURE__ */ jsx5("span", { style: GROW, children: chosen.length === 1 ? "1 workflow selected" : `${String(chosen.length)} workflows selected` }),
+      /* @__PURE__ */ jsx5(Button5, { variant: "secondary", onPress: () => void source.downloadRecords(chosen), children: "Download" }),
+      saves && deletable.length > 0 ? /* @__PURE__ */ jsx5(
+        Button5,
         {
           variant: "destructive",
           onPress: () => {
@@ -852,29 +843,29 @@ function Records({ source, onClose }) {
         }
       ) : null
     ] }),
-    /* @__PURE__ */ jsx4("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs4(Table2, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
-      /* @__PURE__ */ jsxs4(TableHeader2, { style: TABLE_HEADER, children: [
-        /* @__PURE__ */ jsx4(Column2, { isRowHeader: true, children: "Workflow" }),
-        /* @__PURE__ */ jsx4(Column2, { children: "Saved" }),
-        /* @__PURE__ */ jsx4(Column2, { "aria-label": "Actions" })
+    /* @__PURE__ */ jsx5("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs5(Table2, { "aria-label": "Workflows", selectionMode: "multiple", selectedKeys: selected, onSelectionChange: changeSelection, children: [
+      /* @__PURE__ */ jsxs5(TableHeader2, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx5(Column2, { isRowHeader: true, children: "Workflow" }),
+        /* @__PURE__ */ jsx5(Column2, { children: "Saved" }),
+        /* @__PURE__ */ jsx5(Column2, { "aria-label": "Actions" })
       ] }),
-      /* @__PURE__ */ jsxs4(TableBody2, { renderEmptyState: () => empty(state, query), children: [
+      /* @__PURE__ */ jsxs5(TableBody2, { renderEmptyState: () => empty(state, query), children: [
         lines.map((line) => {
           if (line.kind === "note") {
-            return /* @__PURE__ */ jsxs4(Row2, { id: line.id, unselectable: true, children: [
-              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4("span", { style: NESTED, children: line.text }) }),
-              /* @__PURE__ */ jsx4(Cell2, {}),
-              /* @__PURE__ */ jsx4(Cell2, {})
+            return /* @__PURE__ */ jsxs5(Row2, { id: line.id, unselectable: true, children: [
+              /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsx5("span", { style: NESTED, children: line.text }) }),
+              /* @__PURE__ */ jsx5(Cell2, {}),
+              /* @__PURE__ */ jsx5(Cell2, {})
             ] }, line.id);
           }
           if (line.kind === "record") {
             const { record: record2 } = line;
             const label2 = recordLabel(record2, user);
             const shows = expanded.has(line.id);
-            return /* @__PURE__ */ jsxs4(Row2, { id: line.id, textValue: label2, children: [
-              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsxs4("span", { style: NAME, children: [
-                state.versioning ? /* @__PURE__ */ jsx4(
-                  Button4,
+            return /* @__PURE__ */ jsxs5(Row2, { id: line.id, textValue: label2, children: [
+              /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsxs5("span", { style: NAME, children: [
+                state.versioning ? /* @__PURE__ */ jsx5(
+                  Button5,
                   {
                     variant: "quiet",
                     "aria-label": `${shows ? "Hide" : "Show"} the versions of ${label2}`,
@@ -883,13 +874,13 @@ function Records({ source, onClose }) {
                     onPress: () => {
                       toggle(record2);
                     },
-                    children: /* @__PURE__ */ jsx4(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
+                    children: /* @__PURE__ */ jsx5(Icon2, { icon: shows ? ChevronDown : ChevronRight, size: 14 })
                   }
                 ) : null,
                 label2
               ] }) }),
-              /* @__PURE__ */ jsx4(Cell2, { children: ago(record2.saved, state.now) }),
-              /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
+              /* @__PURE__ */ jsx5(Cell2, { children: ago(record2.saved, state.now) }),
+              /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsx5(
                 Actions,
                 {
                   what: label2,
@@ -909,10 +900,10 @@ function Records({ source, onClose }) {
           const { record, version, latest } = line;
           const current = sameRecord(open, record) && open?.version === version.version;
           const label = `Version ${version.version}`;
-          return /* @__PURE__ */ jsxs4(Row2, { id: line.id, textValue: label, unselectable: true, children: [
-            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
-            /* @__PURE__ */ jsx4(Cell2, { children: ago(version.saved, state.now) }),
-            /* @__PURE__ */ jsx4(Cell2, { children: /* @__PURE__ */ jsx4(
+          return /* @__PURE__ */ jsxs5(Row2, { id: line.id, textValue: label, unselectable: true, children: [
+            /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsx5("span", { style: NESTED, children: current ? `${label} (Current)` : label }) }),
+            /* @__PURE__ */ jsx5(Cell2, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx5(Cell2, { children: /* @__PURE__ */ jsx5(
               Actions,
               {
                 what: `version ${version.version} of ${recordLabel(record, user)}`,
@@ -929,10 +920,10 @@ function Records({ source, onClose }) {
             ) })
           ] }, line.id);
         }),
-        pages.more === void 0 ? null : /* @__PURE__ */ jsx4(TableLoadMoreItem, { onLoadMore: pages.more, scrollOffset: 0 })
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx5(TableLoadMoreItem, { onLoadMore: pages.more, scrollOffset: 0 })
       ] })
     ] }) }),
-    /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsx5(
       ConfirmDelete,
       {
         deleting,
@@ -964,10 +955,10 @@ var NESTED = { paddingLeft: "1.75rem" };
 import { useEffect as useEffect4, useState as useState4, useSyncExternalStore as useSyncExternalStore2 } from "react";
 import { TableLoadMoreItem as TableLoadMoreItem2 } from "react-aria-components";
 import { Cell as Cell3, Column as Column3, Row as Row3, Table as Table3, TableBody as TableBody3, TableHeader as TableHeader3 } from "@blockr/ui";
-import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function openVersions(source, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx5(
+    (close) => /* @__PURE__ */ jsx6(
       Versions,
       {
         source,
@@ -997,22 +988,22 @@ function Versions({ source, onClose }) {
     onClose();
     source.load(open, version);
   };
-  return /* @__PURE__ */ jsxs5(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
-    /* @__PURE__ */ jsx5("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs5(Table3, { "aria-label": "Versions", children: [
-      /* @__PURE__ */ jsxs5(TableHeader3, { style: TABLE_HEADER, children: [
-        /* @__PURE__ */ jsx5(Column3, { isRowHeader: true, children: "Version" }),
-        /* @__PURE__ */ jsx5(Column3, { children: "Saved" }),
-        /* @__PURE__ */ jsx5(Column3, { "aria-label": "Actions" })
+  return /* @__PURE__ */ jsxs6(StorageDialog, { title: `All versions of ${label}`, onClose, children: [
+    /* @__PURE__ */ jsx6("div", { style: TABLE_BOX, children: /* @__PURE__ */ jsxs6(Table3, { "aria-label": "Versions", children: [
+      /* @__PURE__ */ jsxs6(TableHeader3, { style: TABLE_HEADER, children: [
+        /* @__PURE__ */ jsx6(Column3, { isRowHeader: true, children: "Version" }),
+        /* @__PURE__ */ jsx6(Column3, { children: "Saved" }),
+        /* @__PURE__ */ jsx6(Column3, { "aria-label": "Actions" })
       ] }),
-      /* @__PURE__ */ jsxs5(TableBody3, { renderEmptyState: () => state.listingVersions ? "Listing the versions\u2026" : "The versions did not load.", children: [
+      /* @__PURE__ */ jsxs6(TableBody3, { renderEmptyState: () => state.listingVersions ? "Listing the versions\u2026" : "The versions did not load.", children: [
         versions.slice(0, pages.shown).map((version, i) => {
           const current = version.version === open.version;
           const latest = i === 0;
           const text = `Version ${version.version}`;
-          return /* @__PURE__ */ jsxs5(Row3, { id: version.version, textValue: text, children: [
-            /* @__PURE__ */ jsx5(Cell3, { children: current ? `${text} (Current)` : text }),
-            /* @__PURE__ */ jsx5(Cell3, { children: ago(version.saved, state.now) }),
-            /* @__PURE__ */ jsx5(Cell3, { children: /* @__PURE__ */ jsx5(
+          return /* @__PURE__ */ jsxs6(Row3, { id: version.version, textValue: text, children: [
+            /* @__PURE__ */ jsx6(Cell3, { children: current ? `${text} (Current)` : text }),
+            /* @__PURE__ */ jsx6(Cell3, { children: ago(version.saved, state.now) }),
+            /* @__PURE__ */ jsx6(Cell3, { children: /* @__PURE__ */ jsx6(
               Actions,
               {
                 what: `version ${version.version} of ${label}`,
@@ -1029,10 +1020,10 @@ function Versions({ source, onClose }) {
             ) })
           ] }, version.version);
         }),
-        pages.more === void 0 ? null : /* @__PURE__ */ jsx5(TableLoadMoreItem2, { onLoadMore: pages.more, scrollOffset: 0 })
+        pages.more === void 0 ? null : /* @__PURE__ */ jsx6(TableLoadMoreItem2, { onLoadMore: pages.more, scrollOffset: 0 })
       ] })
     ] }) }),
-    /* @__PURE__ */ jsx5(
+    /* @__PURE__ */ jsx6(
       ConfirmDelete,
       {
         deleting,
@@ -1051,13 +1042,13 @@ function Versions({ source, onClose }) {
 // srcts/sharing/sharing.tsx
 import { useCallback as useCallback3, useEffect as useEffect5, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
-import { Button as Button5, ComboBox, ComboBoxItem, Dialog as Dialog4, GridList, GridListItem, Heading as Heading4, Icon as Icon3, Modal as Modal4, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
+import { Button as Button6, ComboBox, ComboBoxItem, Dialog as Dialog3, GridList, GridListItem, Heading as Heading3, Icon as Icon3, Modal as Modal4, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
 import { errorMessage as errorMessage2 } from "@blockr/core/util";
 import { User, Users } from "./vendor-19dac78f.js";
-import { Fragment, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { Fragment, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function openSharing(sharing, signal, doc = document) {
   return openOverlay(
-    (close) => /* @__PURE__ */ jsx6(
+    (close) => /* @__PURE__ */ jsx7(
       SharingSettings,
       {
         sharing,
@@ -1082,7 +1073,7 @@ function choiceOf(held, restricting) {
   return held.shares.length > 0 || restricting ? "restricted" : "private";
 }
 function kindIcon(group) {
-  return /* @__PURE__ */ jsx6("span", { style: KIND, children: group ? /* @__PURE__ */ jsx6(Icon3, { icon: Users, label: "Group" }) : /* @__PURE__ */ jsx6(Icon3, { icon: User }) });
+  return /* @__PURE__ */ jsx7("span", { style: KIND, children: group ? /* @__PURE__ */ jsx7(Icon3, { icon: Users, label: "Group" }) : /* @__PURE__ */ jsx7(Icon3, { icon: User }) });
 }
 function usernameOf({ name, username }) {
   return username === name ? void 0 : username;
@@ -1094,10 +1085,10 @@ function SharingSettings({ sharing, onClose }) {
   const [restricting, setRestricting] = useState5(false);
   const search = useSearch(sharing);
   const sharesTitle = useId();
-  const shown = held === void 0 ? void 0 : choiceOf(held, restricting);
+  const shown2 = held === void 0 ? void 0 : choiceOf(held, restricting);
   const shares = held?.shares ?? [];
-  const opens = shown !== "private";
-  const opensToEveryone = shown === "logged_in" || shown === "all";
+  const opens = shown2 !== "private";
+  const opensToEveryone = shown2 === "logged_in" || shown2 === "all";
   const discovery = capabilities.user_discovery || capabilities.group_discovery;
   const showsShares = capabilities.sharing && held !== void 0 && opens;
   const showsSearch = capabilities.sharing && discovery && (capabilities.visibility ? held !== void 0 && opens : true);
@@ -1112,7 +1103,7 @@ function SharingSettings({ sharing, onClose }) {
   const choices = capabilities.sharing ? CHOICES : CHOICES.filter(({ choice }) => choice !== (shares.length > 0 ? "private" : "restricted"));
   function pick(value) {
     const choice = CHOICES.find((each2) => each2.choice === value)?.choice;
-    if (held === void 0 || choice === void 0 || choice === shown) return;
+    if (held === void 0 || choice === void 0 || choice === shown2) return;
     setRestricting(choice === "restricted");
     const access = choice === "private" || choice === "restricted" ? "acl" : choice;
     const removes = choice === "private" ? held.shares : [];
@@ -1135,7 +1126,7 @@ function SharingSettings({ sharing, onClose }) {
     if (item === void 0) return;
     change(() => client.share({ owner, key, principal: item.principal, group: item.group, writable: opensToEveryone }));
   }
-  return /* @__PURE__ */ jsx6(
+  return /* @__PURE__ */ jsx7(
     Modal4,
     {
       isOpen: true,
@@ -1143,25 +1134,25 @@ function SharingSettings({ sharing, onClose }) {
       onOpenChange: (isOpen) => {
         if (!isOpen) onClose();
       },
-      children: /* @__PURE__ */ jsx6(Dialog4, { children: /* @__PURE__ */ jsxs6("div", { style: BODY, children: [
-        /* @__PURE__ */ jsxs6(Heading4, { slot: "title", style: TITLE4, children: [
+      children: /* @__PURE__ */ jsx7(Dialog3, { children: /* @__PURE__ */ jsxs7("div", { style: BODY, children: [
+        /* @__PURE__ */ jsxs7(Heading3, { slot: "title", style: TITLE3, children: [
           "Share ",
           key
         ] }),
-        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx6(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
-        capabilities.visibility && shown !== void 0 ? /* @__PURE__ */ jsx6(RadioGroup, { label: "Who can open it", value: shown, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx6(Radio, { value: choice, description, children: label }, choice)) }) : null,
-        showsShares ? /* @__PURE__ */ jsxs6("div", { style: SECTION, children: [
-          /* @__PURE__ */ jsxs6("div", { style: HEAD, children: [
-            /* @__PURE__ */ jsx6("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
-            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs6(Fragment, { children: [
-              /* @__PURE__ */ jsxs6("span", { "aria-hidden": true, style: COLUMNS, children: [
-                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can view" }),
-                /* @__PURE__ */ jsx6("span", { style: COLUMN, children: "Can edit" })
+        capabilities.visibility && held === void 0 && pending ? /* @__PURE__ */ jsx7(Text3, { elementType: "p", children: "Loading\u2026" }) : null,
+        capabilities.visibility && shown2 !== void 0 ? /* @__PURE__ */ jsx7(RadioGroup, { label: "Who can open it", value: shown2, isReadOnly: pending, onChange: pick, children: choices.map(({ choice, label, description }) => /* @__PURE__ */ jsx7(Radio, { value: choice, description, children: label }, choice)) }) : null,
+        showsShares ? /* @__PURE__ */ jsxs7("div", { style: SECTION, children: [
+          /* @__PURE__ */ jsxs7("div", { style: HEAD, children: [
+            /* @__PURE__ */ jsx7("h3", { id: sharesTitle, style: SUBTITLE, children: opensToEveryone ? "Who can also edit it" : "Shared with" }),
+            opensToEveryone || listed.length === 0 ? null : /* @__PURE__ */ jsxs7(Fragment, { children: [
+              /* @__PURE__ */ jsxs7("span", { "aria-hidden": true, style: COLUMNS, children: [
+                /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can view" }),
+                /* @__PURE__ */ jsx7("span", { style: COLUMN, children: "Can edit" })
               ] }),
-              /* @__PURE__ */ jsx6("span", { style: REMOVE })
+              /* @__PURE__ */ jsx7("span", { style: REMOVE })
             ] })
           ] }),
-          /* @__PURE__ */ jsx6(
+          /* @__PURE__ */ jsx7(
             GridList,
             {
               "aria-labelledby": sharesTitle,
@@ -1170,13 +1161,13 @@ function SharingSettings({ sharing, onClose }) {
               renderEmptyState: () => opensToEveryone ? "Only you can edit it." : "Not shared with anyone.",
               children: listed.map((share) => {
                 const username = usernameOf(share);
-                return /* @__PURE__ */ jsxs6(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
-                  /* @__PURE__ */ jsxs6("span", { style: WHO, children: [
+                return /* @__PURE__ */ jsxs7(GridListItem, { id: share.principal, textValue: share.name, style: ROW, children: [
+                  /* @__PURE__ */ jsxs7("span", { style: WHO, children: [
                     kindIcon(share.group),
-                    /* @__PURE__ */ jsx6("span", { style: NAME2, children: share.name }),
-                    username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: USERNAME, children: username })
+                    /* @__PURE__ */ jsx7("span", { style: NAME2, children: share.name }),
+                    username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: USERNAME, children: username })
                   ] }),
-                  opensToEveryone ? null : /* @__PURE__ */ jsxs6(
+                  opensToEveryone ? null : /* @__PURE__ */ jsxs7(
                     AriaRadioGroup,
                     {
                       "aria-label": `What ${share.name} can do`,
@@ -1188,20 +1179,20 @@ function SharingSettings({ sharing, onClose }) {
                         change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
                       },
                       children: [
-                        /* @__PURE__ */ jsx6(Radio, { value: "view", "aria-label": "Can view" }),
-                        /* @__PURE__ */ jsx6(Radio, { value: "edit", "aria-label": "Can edit" })
+                        /* @__PURE__ */ jsx7(Radio, { value: "view", "aria-label": "Can view" }),
+                        /* @__PURE__ */ jsx7(Radio, { value: "edit", "aria-label": "Can edit" })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ jsx6(
-                    Button5,
+                  /* @__PURE__ */ jsx7(
+                    Button6,
                     {
                       variant: "secondary",
                       "aria-label": `Remove ${share.name}`,
                       style: REMOVE,
                       isPending: pending,
                       onPress: () => {
-                        if (shown === "restricted") setRestricting(true);
+                        if (shown2 === "restricted") setRestricting(true);
                         change(() => unshare(share));
                       },
                       children: "Remove"
@@ -1212,7 +1203,7 @@ function SharingSettings({ sharing, onClose }) {
             }
           )
         ] }) : null,
-        showsSearch ? /* @__PURE__ */ jsx6(
+        showsSearch ? /* @__PURE__ */ jsx7(
           ComboBox,
           {
             label: searchLabel(capabilities, opensToEveryone),
@@ -1230,22 +1221,22 @@ function SharingSettings({ sharing, onClose }) {
             renderEmptyState: () => search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities),
             children: (row) => {
               const username = usernameOf(row);
-              return /* @__PURE__ */ jsxs6(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
-                /* @__PURE__ */ jsxs6(Text3, { slot: "label", style: LABEL, children: [
+              return /* @__PURE__ */ jsxs7(ComboBoxItem, { id: row.principal, textValue: row.name, children: [
+                /* @__PURE__ */ jsxs7(Text3, { slot: "label", style: LABEL, children: [
                   kindIcon(row.group),
                   row.name
                 ] }),
-                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs6(Text3, { slot: "description", style: DETAILS, children: [
-                  username === void 0 ? null : /* @__PURE__ */ jsx6("span", { style: CUT, children: username }),
+                username === void 0 && !row.listed ? null : /* @__PURE__ */ jsxs7(Text3, { slot: "description", style: DETAILS, children: [
+                  username === void 0 ? null : /* @__PURE__ */ jsx7("span", { style: CUT, children: username }),
                   " ",
-                  row.listed ? /* @__PURE__ */ jsx6("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
+                  row.listed ? /* @__PURE__ */ jsx7("span", { style: STATUS2, children: opensToEveryone ? "Can already edit" : "Already shared" }) : null
                 ] })
               ] });
             }
           }
         ) : null,
-        failure3 === void 0 ? null : /* @__PURE__ */ jsx6(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
-        /* @__PURE__ */ jsx6("div", { style: BUTTONS3, children: /* @__PURE__ */ jsx6(Button5, { variant: "secondary", onPress: onClose, children: "Close" }) })
+        failure3 === void 0 ? null : /* @__PURE__ */ jsx7(Text3, { elementType: "p", role: "alert", style: FAILURE, children: failure3 }),
+        /* @__PURE__ */ jsx7("div", { style: BUTTONS2, children: /* @__PURE__ */ jsx7(Button6, { variant: "secondary", onPress: onClose, children: "Close" }) })
       ] }) })
     }
   );
@@ -1397,12 +1388,12 @@ function nothingFound({ user_discovery: users, group_discovery: groups }) {
   if (users && groups) return "No users or groups found.";
   return users ? "No users found." : "No groups found.";
 }
-var TITLE4 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
+var TITLE3 = { margin: 0, fontSize: "1.125rem", fontWeight: 600 };
 var BODY = { display: "flex", flexDirection: "column", gap: "1rem" };
 var SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" };
 var SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 };
 var FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" };
-var BUTTONS3 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
+var BUTTONS2 = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" };
 var GAP = "0.5rem";
 var HEAD = { display: "flex", alignItems: "baseline", gap: GAP, paddingRight: GAP };
 var ROW = { gap: GAP, paddingRight: GAP };
@@ -1571,7 +1562,7 @@ function drafting(options) {
   let known;
   let expired = false;
   let current;
-  let status;
+  let previous;
   let waiting = [];
   let reads = 0;
   let warned;
@@ -1581,16 +1572,26 @@ function drafting(options) {
   const app = () => new URL(page().location.href).pathname;
   const active = () => current !== void 0 && known !== void 0 && known.seconds !== false;
   function settingsOf(core) {
-    settings ??= readSettings(core).then((read) => {
-      known = read;
-      return read;
-    });
+    settings ??= readSettings(core).then(
+      (read) => {
+        known = read;
+        return read;
+      },
+      (error) => {
+        if (!(error instanceof RangeError)) {
+          settings = void 0;
+          core.log("blockr.storage").error(new Error("The plugin did not read its blockr options, so it does not write drafts.", { cause: error }));
+        }
+        throw error;
+      }
+    );
     return settings;
   }
   function start(core, signal, restored) {
     current = void 0;
     warned = void 0;
-    if (status?.kind === "drafted") status = void 0;
+    const failed = previous;
+    previous = void 0;
     if (core.lock.load || known?.seconds === false) return;
     const tracker = {
       core,
@@ -1601,6 +1602,7 @@ function drafting(options) {
       timing: false,
       checked: void 0,
       written: void 0,
+      status: failed === void 0 ? void 0 : { kind: "failed", why: failed },
       queue: Promise.resolve()
     };
     current = tracker;
@@ -1686,16 +1688,25 @@ function drafting(options) {
     if (Object.keys(board.blocks).length === 0) return clear(tracker);
     const text = board === tracker.checked?.board ? tracker.checked.text : boards.save();
     tracker.checked = { board, text };
-    if (text === tracker.written && await holds(tracker)) return true;
+    if (text === tracker.written && await holds(tracker)) {
+      setStatus(tracker, { kind: "drafted" });
+      return true;
+    }
     return write(tracker, board, text);
   }
   async function holds(tracker) {
     if (tracker.id === void 0) return false;
     try {
       return await drafts().has(tracker.id);
-    } catch {
+    } catch (error) {
+      logDraftFailure(tracker.core, "The plugin did not read whether the browser still holds the board's draft, so it writes the draft again.", error, tracker.id);
       return false;
     }
+  }
+  function setStatus(tracker, status) {
+    const changed = JSON.stringify(tracker.status) !== JSON.stringify(status);
+    tracker.status = status;
+    if (changed && current === tracker) emit();
   }
   async function write(tracker, board, text) {
     const fields = { app: app(), record: record(), name: board.name, board: text };
@@ -1709,10 +1720,7 @@ function drafting(options) {
       failed = unwritten(error);
       logDraftFailure(tracker.core, "The plugin did not write the board's draft.", error, tracker.id);
     }
-    if (current === tracker) {
-      status = failed === void 0 ? { kind: "drafted" } : { kind: "failed", why: failed };
-      emit();
-    }
+    setStatus(tracker, failed === void 0 ? { kind: "drafted" } : { kind: "failed", why: failed });
     return failed === void 0;
   }
   async function claim(tracker) {
@@ -1740,10 +1748,7 @@ function drafting(options) {
     return "The browser did not write the board's draft.";
   }
   async function clear(tracker) {
-    if (current === tracker && status !== void 0) {
-      status = void 0;
-      emit();
-    }
+    setStatus(tracker, void 0);
     if (tracker.written === void 0 || tracker.id === void 0) return false;
     try {
       await drafts().remove(tracker.id);
@@ -1754,6 +1759,7 @@ function drafting(options) {
     return false;
   }
   async function beforeOpening() {
+    previous = void 0;
     const tracker = current;
     if (tracker === void 0) return;
     let timer;
@@ -1764,13 +1770,14 @@ function drafting(options) {
     });
     const outcome = await Promise.race([check(tracker), late]);
     clearTimeout(timer);
-    if (outcome !== "late") return;
+    if (outcome !== "late") {
+      if (tracker.status?.kind === "failed") previous = "The browser did not write the draft of the previous board.";
+      return;
+    }
     const seconds = String(WAIT / 1e3);
     tracker.core.log("blockr.storage").warn(`The browser did not write the board's draft within ${seconds} seconds, so the plugin opens the next board without it.`);
-    if (current === tracker) {
-      status = { kind: "failed", why: `The browser did not write the draft of the previous board within ${seconds} seconds.` };
-      emit();
-    }
+    previous = `The browser did not write the draft of the previous board within ${seconds} seconds.`;
+    setStatus(tracker, { kind: "failed", why: `The browser did not write the board's draft within ${seconds} seconds.` });
   }
   function saved(step) {
     const tracker = current;
@@ -1785,7 +1792,7 @@ function drafting(options) {
     let found;
     try {
       const [listed, locked] = await Promise.all([drafts().list(app()), lockedDrafts(locks())]);
-      found = listed.filter((draft) => draft.id !== current?.id && locked?.has(draft.id) !== true);
+      found = listed.filter((draft) => draft.id !== current?.id && !locked.has(draft.id));
     } catch (error) {
       logDraftFailure(tracker.core, "The plugin did not read the drafts.", error);
       if (call === reads) {
@@ -1806,7 +1813,7 @@ function drafting(options) {
     const before = new Date(now().getTime() - read.ttl * DAY).toISOString();
     try {
       const locked = await lockedDrafts(locks());
-      await drafts().expire(app(), before, (id) => id === current?.id || locked?.has(id) === true);
+      await drafts().expire(app(), before, (id) => id === current?.id || locked.has(id));
     } catch (error) {
       logDraftFailure(tracker.core, "The plugin did not delete the drafts that expired.", error);
     }
@@ -1816,7 +1823,7 @@ function drafting(options) {
     check: () => check(),
     beforeOpening,
     saved,
-    status: () => active() ? status : void 0,
+    status: () => active() ? current?.status : void 0,
     waiting: () => active() ? waiting : [],
     refresh,
     read: (id) => drafts().get(id),
@@ -1839,13 +1846,16 @@ function draftSeconds(sent) {
   if (value === true) return SECONDS;
   if (value === false) return false;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
-  throw new RangeError(`The blockr option storage_drafts is ${JSON.stringify(sent)}, but it takes TRUE, FALSE or a number of seconds of 0 or more.`);
+  throw new RangeError(`The blockr option storage_drafts is ${shown(sent)}, but it takes TRUE, FALSE or a finite number of seconds of 0 or more.`);
 }
 function draftTtl(sent) {
   if (sent === void 0) return TTL;
   const value = typeof sent === "string" ? asNumber(sent) : sent;
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
-  throw new RangeError(`The blockr option storage_draft_ttl is ${JSON.stringify(sent)}, but it takes a number of days above 0.`);
+  throw new RangeError(`The blockr option storage_draft_ttl is ${shown(sent)}, but it takes a finite number of days above 0.`);
+}
+function shown(sent) {
+  return sent === null ? "NA, NaN or infinite" : JSON.stringify(sent);
 }
 
 // srcts/plugin/url.ts
@@ -1916,14 +1926,13 @@ function recordStorage(options = {}) {
   let last;
   let busy;
   let choosing = false;
-  let draftsDialogOpen = false;
   let browsing = false;
-  let shown;
+  let shown2;
   const listeners = /* @__PURE__ */ new Set();
   let ticker;
   const held = /* @__PURE__ */ new Map();
   function emit() {
-    shown = void 0;
+    shown2 = void 0;
     for (const listener of [...listeners]) listener();
   }
   function listen(listener) {
@@ -2269,11 +2278,8 @@ function recordStorage(options = {}) {
       restoring = false;
     }
   }
-  async function openDraftsDialog() {
-    if (signal === void 0 || draftsDialogOpen) return;
-    const closes = signal;
-    draftsDialogOpen = true;
-    try {
+  function openDraftsDialog() {
+    return browse(async (closes) => {
       if (!await drafts.refresh({ asked: true }) || drafts.waiting().length === 0 || closes.aborted) return;
       await show(
         {
@@ -2293,9 +2299,7 @@ function recordStorage(options = {}) {
         },
         closes
       );
-    } finally {
-      draftsDialogOpen = false;
-    }
+    });
   }
   function draftLabel(draft) {
     return draft.record === null ? draft.name : labelOf(draft.record);
@@ -2342,13 +2346,14 @@ function recordStorage(options = {}) {
     const at = core;
     if (at === void 0) return;
     const named = theDraft(id);
+    const what = heldFor("discard", id);
     try {
       await drafts.discard(id);
-      notice("discard");
+      notice(what);
     } catch (error) {
       const message = `The browser did not delete ${named}, which stays in the list.`;
       logDraftFailure(at, message, error, id);
-      notice("discard", { severity: "error", code: "draft_discard_failed", message });
+      notice(what, { severity: "error", code: "draft_discard_failed", message });
     }
   }
   function newTab() {
@@ -2566,7 +2571,7 @@ function recordStorage(options = {}) {
     if (one !== void 0) listRecords(made);
   }
   const dialogs = {
-    state: () => shown ??= {
+    state: () => shown2 ??= {
       records,
       listing: listing || starting,
       failed,
