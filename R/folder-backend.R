@@ -115,10 +115,10 @@ folder_user <- function() {
 
 # Every record in the folder, the latest save first: each pin whose latest
 # version carries the record tag.
-# The environment `listed` keeps what earlier listings read about each pin,
-# with the mtime that the pin's folder had then.
+# The environment `listed` keeps what R read about each pin in earlier
+# listings, with the mtime that the pin's folder had then.
 # R reads a pin again only if the mtime of its folder changed since.
-# Pins never changes a version in place.
+# The pins package never changes a version in place.
 # A save adds the folder of a version, and deleting a version removes one.
 # Each changes the mtime of the pin's folder.
 # But in two cases, a pin changes after R read it, and the mtime of its folder
