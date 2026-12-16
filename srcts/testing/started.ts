@@ -280,9 +280,9 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
   const plugin = stub.core.id("blockr.storage", "record_storage_plugin");
 
   const controls = (): readonly StorageControl[] => {
-    const storage = stub.core.plugins.storage();
-    if (storage === undefined) throw new Error("The app runs no storage plugin.");
-    return storage.controls({ core: stub.core, plugin });
+    const app = stub.core.plugins.storage();
+    if (app === undefined) throw new Error("The app runs no storage plugin.");
+    return app.storage.controls({ core: stub.core, plugin: app.plugin });
   };
   const find = (ids: readonly string[]): StorageControl | undefined => {
     let list: readonly StorageControl[] = controls();
