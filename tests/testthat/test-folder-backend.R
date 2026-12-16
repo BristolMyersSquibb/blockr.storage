@@ -123,6 +123,179 @@ test_that("list_records gives every record, the latest save first", {
   )
 })
 
+test_that("a listing reads again only the pins whose folder changed", {
+
+  ctx <- local_endpoint()
+  keys <- c("ae-listing", "q3-cohorts", "sales-review")
+
+  for (key in keys) {
+    create_example(ctx, key)
+  }
+
+  upload_pin(ctx$folder, "vitals", "{}", "other-data")
+
+  read <- character()
+  read_save <- latest_save
+
+  testthat::local_mocked_bindings(
+    latest_save = function(key, board) {
+      read <<- c(read, key)
+      read_save(key, board)
+    }
+  )
+
+  # The keys of the records that a listing gives, and the pins that it read.
+  listing <- function() {
+    read <<- character()
+    records <- storage_reply(ctx, "list_records")$records
+    list(records = sort(chr_xtr(records, "key")), read = sort(read))
+  }
+
+  # Sets the mtime of the pins' folders ten seconds back, as if each had last
+  # changed then.
+  age <- function(keys) {
+    Sys.setFileTime(file.path(ctx$folder, keys), Sys.time() - 10)
+  }
+
+  age(c(keys, "vitals"))
+
+  expect_identical(listing(), list(records = keys, read = c(keys, "vitals")))
+  expect_identical(listing(), list(records = keys, read = character()))
+
+  storage_reply(
+    ctx,
+    "add_version",
+    owner = "jane",
+    key = "q3-cohorts",
+    board = renamed_board("Q3 cohorts, second draft")
+  )
+  age("q3-cohorts")
+
+  expect_identical(listing(), list(records = keys, read = "q3-cohorts"))
+  expect_identical(listing(), list(records = keys, read = character()))
+
+  storage_reply(ctx, "delete_record", owner = "jane", key = "ae-listing")
+
+  expect_identical(listing(), list(records = keys[-1L], read = character()))
+})
+
+test_that("a listing keeps nothing about a pin whose folder just changed", {
+
+  ctx <- local_endpoint()
+
+  create_example(ctx)
+  wait_next_second()
+  latest <- storage_reply(
+    ctx,
+    "add_version",
+    owner = "jane",
+    key = "sales-review",
+    board = renamed_board("Sales review, second draft")
+  )
+
+  # The moment in the other process's save before pins has written the
+  # metadata of the version: its folder holds no data.txt yet.
+  meta <- file.path(ctx$folder, "sales-review", latest$version, "data.txt")
+  file.rename(meta, paste0(meta, ".later"))
+
+  expect_identical(storage_reply(ctx, "list_records"), list(records = list()))
+
+  file.rename(paste0(meta, ".later"), meta)
+
+  expect_identical(
+    storage_reply(ctx, "list_records")$records,
+    list(
+      list(
+        owner = "jane",
+        key = "sales-review",
+        saved = latest$saved,
+        writable = TRUE
+      )
+    )
+  )
+})
+
+test_that("after any changes, a listing gives what a first listing gives", {
+
+  ctx <- local_endpoint()
+  board <- pins::board_folder(ctx$folder)
+  keys <- c("q3-cohorts", "sales-review", "vitals")
+  drafts <- 0L
+
+  # A board that no save before held.
+  draft <- function() {
+    drafts <<- drafts + 1L
+    renamed_board(paste("Draft", drafts))
+  }
+
+  # The changes to the pin `key` from which the test draws: a save or a
+  # deletion through the storage API, a version that another package uploads
+  # with the record tag or without it, or an mtime of the pin's folder from two
+  # to sixty seconds back.
+  changes <- list(
+    create = function(key) {
+      storage_call(ctx, "create_record", key = key, board = draft())
+    },
+    add = function(key) {
+      storage_call(ctx, "add_version", owner = "jane", key = key,
+                   board = draft())
+    },
+    delete_version = function(key) {
+      versions <- storage_call(ctx, "record_versions", owner = "jane",
+                               key = key)$json$versions
+      if (length(versions) > 1L) {
+        storage_call(ctx, "delete_version", owner = "jane", key = key,
+                     version = sample(chr_xtr(versions[-1L], "version"), 1L))
+      }
+    },
+    delete = function(key) {
+      storage_call(ctx, "delete_record", owner = "jane", key = key)
+    },
+    upload = function(key) {
+      upload_pin(ctx$folder, key, draft(),
+                 sample(c(record_tag(), "other-data"), 1L))
+    },
+    age = function(key) {
+      path <- file.path(ctx$folder, key)
+      if (dir.exists(path)) {
+        Sys.setFileTime(path, Sys.time() - stats::runif(1L, 2, 60))
+      }
+    }
+  )
+
+  read <- 0L
+  read_save <- latest_save
+
+  testthat::local_mocked_bindings(
+    latest_save = function(key, board) {
+      read <<- read + 1L
+      read_save(key, board)
+    }
+  )
+
+  withr::local_seed(30L)
+
+  listed <- new.env(parent = emptyenv())
+  reused <- 0L
+
+  for (step in seq_len(40L)) {
+
+    changes[[sample(names(changes), 1L)]](sample(keys, 1L))
+
+    read <- 0L
+    reply <- folder_list_records(board, listed)
+    reused <- reused + length(pins::pin_list(board)) - read
+
+    expect_identical(
+      reply,
+      folder_list_records(board, new.env(parent = emptyenv()))
+    )
+    expect_true(all(names(listed$pins) %in% pins::pin_list(board)))
+  }
+
+  expect_gt(reused, 0L)
+})
+
 test_that("record_versions gives every version, the latest first", {
 
   ctx <- local_endpoint()
@@ -598,7 +771,7 @@ test_that("R answers a fault of its own with the status 500", {
   ctx <- local_endpoint()
 
   testthat::local_mocked_bindings(
-    folder_list_records = function(board) stop("The folder is gone.")
+    folder_list_records = function(board, listed) stop("The folder is gone.")
   )
 
   logged <- utils::capture.output(

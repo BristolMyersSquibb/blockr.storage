@@ -14,6 +14,12 @@ folder_operations <- function(folder) {
 
   board <- function() folder_board(folder)
 
+  # What the listings read about the pins in the folder (see
+  # `folder_list_records()`).
+  # R builds the operations once for the app, so every session of the app
+  # shares `listed`.
+  listed <- new.env(parent = emptyenv())
+
   unshared <- function(args) {
     storage_fail("unsupported", "A pins folder shares no workflow.")
   }
@@ -29,7 +35,7 @@ folder_operations <- function(folder) {
     },
     list_records = function(args) {
       take_args(args, "list_records")
-      folder_list_records(board())
+      folder_list_records(board(), listed)
     },
     record_versions = function(args) {
       args <- take_args(args, "record_versions", c("owner", "key"))
@@ -109,10 +115,49 @@ folder_user <- function() {
 
 # Every record in the folder, the latest save first: each pin whose latest
 # version carries the record tag.
-folder_list_records <- function(board) {
+# The environment `listed` keeps what earlier listings read about each pin,
+# with the mtime that the pin's folder had then.
+# R reads a pin again only if the mtime of its folder changed since.
+# Pins never changes a version in place.
+# A save adds the folder of a version, and deleting a version removes one.
+# Each changes the mtime of the pin's folder.
+# But in two cases, a pin changes after R read it, and the mtime of its folder
+# stays the same.
+# First, another R process may save a version while R lists the records:
+# 1. The other process creates the folder of the version, which changes the
+#    mtime of the pin's folder.
+# 2. R reads the version before its metadata exists, and so finds no record.
+# 3. The other process writes the metadata into the version's folder.
+#    That leaves the mtime of the pin's folder as it was.
+# Second, a disk may keep mtimes to the second, or to two seconds.
+# A change soon after another then leaves the pin's folder with the same
+# mtime.
+# So `listed` keeps what R read about a pin only if the pin's folder last
+# changed two seconds or more before the listing began.
+folder_list_records <- function(board, listed) {
 
+  began <- as.numeric(Sys.time())
   keys <- as.character(pins::pin_list(board))
-  saved <- lapply(keys, latest_save, board = board)
+  mtimes <- as.numeric(file.mtime(file.path(board$path, keys)))
+
+  read <- Map(
+    function(key, mtime) {
+
+      known <- listed$pins[[key]]
+
+      if (not_null(known) && identical(known$mtime, mtime)) {
+        return(known)
+      }
+
+      list(mtime = mtime, saved = latest_save(key, board))
+    },
+    keys,
+    mtimes
+  )
+
+  listed$pins <- read[!is.na(mtimes) & mtimes <= began - 2]
+
+  saved <- lst_xtr(read, "saved")
   held <- lgl_ply(saved, not_null)
 
   keys <- keys[held]
