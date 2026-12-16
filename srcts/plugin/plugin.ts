@@ -551,7 +551,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, board: text });
+      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
       if (started === boards) {
         hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
         drafts.saved(step);
@@ -639,7 +639,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, board: text });
+      const reply = await made.createRecord({ key, name: board.name, board: text });
       const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
       if (started === boards) {
         hold(record, { board, text });
@@ -1049,10 +1049,13 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Upload stores each file in turn as a new record, under the key that
   // suggest_key makes from the file's name without .json, so that an upload
   // never adds a version to another record. It stores a file only once
-  // core.store.check() passes the board in it, and skips any other, a file of
+  // core.store.read() reads the board in it, and skips any other, a file of
   // today's stack among them, with a notification that names the file and
   // why. It skips a file whose key the backend still refuses, as when another
   // page took the key in the meantime, in the same way.
+  // Each record takes the name of the board that read() gives. The record
+  // keeps the whole file, so the upload drops the notification of what this
+  // app would leave out of the board.
   async function upload(files: readonly File[]): Promise<void> {
     const made = client;
     if (made === undefined || files.length === 0) return;
@@ -1068,8 +1071,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         failures.push([what, failure(error, skipped)]);
         continue;
       }
+      let name: string;
       try {
-        await current().store.check(text);
+        ({ name } = (await current().store.read(text, { notifier: () => undefined })).board);
       } catch (error) {
         // The store refuses a board with a StoreError, which @blockr/core
         // exports as a type alone. Anything else is a fault, which only the
@@ -1085,7 +1089,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       let stored: Key;
       try {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
-        stored = (await made.createRecord({ key, board: text })).key;
+        stored = (await made.createRecord({ key, name, board: text })).key;
       } catch (error) {
         failures.push([what, failure(error, skipped)]);
         continue;

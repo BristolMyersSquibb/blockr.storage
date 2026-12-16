@@ -1,11 +1,13 @@
 # Writes the bundle of the record `key` with the board's text `text`, a raw
-# vector, and gives its path, the folder that it unpacks into, and the text.
-local_bundle <- function(text, key = "sales.review", env = parent.frame()) {
+# vector, of the board named `name`, and gives its path, the folder that it
+# unpacks into, and the text.
+local_bundle <- function(text, key = "sales.review", name = "Sales review",
+                         env = parent.frame()) {
 
   dir <- withr::local_tempdir(.local_envir = env)
   path <- file.path(dir, "bundle.tar.gz")
 
-  write_bundle(path, key, text)
+  write_bundle(path, key, name, text)
 
   out <- file.path(dir, "bundle")
   utils::untar(path, exdir = out, tar = "internal")
@@ -35,7 +37,7 @@ test_that("write_bundle writes the files of a pin's version", {
     digest::digest(file = board, algo = "xxhash64")
   )
   expect_identical(meta$type, "file")
-  expect_identical(meta$title, "sales.review")
+  expect_identical(meta$title, "Sales review")
   expect_identical(meta$tags, "blockr-board")
   expect_identical(meta$api_version, 1L)
   expect_match(meta$created, "^[0-9]{8}T[0-9]{6}Z$")
@@ -79,11 +81,23 @@ test_that("pins reads the version that write_bundle writes", {
 
   board <- pins::board_folder(folder)
 
+  expect_identical(pins::pin_meta(board, "sales.review")$title, "Sales review")
   expect_identical(pins::pin_meta(board, "sales.review")$tags, "blockr-board")
   expect_identical(
     readBin(pins::pin_download(board, "sales.review"), "raw", 1e6),
     bundle$text
   )
+})
+
+test_that("write_bundle writes any board's name as a title that reads back", {
+
+  names <- c("123", "1e5", "yes", "TRUE", "null", "~", "", "a: b", "x\ny")
+
+  for (name in names) {
+    bundle <- local_bundle(charToRaw(example_board()), name = name)
+    meta <- yaml::read_yaml(file.path(bundle$dir, "data.txt"))
+    expect_identical(meta$title, name)
+  }
 })
 
 test_that("holds_board takes the metadata of a record alone", {

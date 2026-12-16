@@ -22,8 +22,8 @@ afterEach(() => {
 // The records that the backend keeps as each test starts.
 function seeded(): StoredRecord[] {
   return [
-    { owner: "jane", key: "sales-review", writable: true, versions: [{ version: "7", saved: before(300), board: boardText("Sales review") }] },
-    { owner: "john", key: "q3-cohorts", writable: true, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "jane", key: "sales-review", writable: true, versions: [{ version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") }] },
+    { owner: "john", key: "q3-cohorts", writable: true, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -80,7 +80,7 @@ describe("Share…", () => {
     const s = await started({ records: seeded(), capabilities: SHARING });
     await opened(s, "open-2");
 
-    expect(s.control("workflows")).toMatchObject({ label: "john/q3-cohorts" });
+    expect(s.control("status")).toMatchObject({ tooltip: "john/q3-cohorts · Saved at 08:24" });
     expect(s.has("save-menu", "share")).toBe(false);
   });
 
