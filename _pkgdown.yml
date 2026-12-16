@@ -37,6 +37,8 @@ navbar:
     articles:
       text: Articles
       menu:
+      - text: Record storage
+        href: articles/record-storage.html
       - text: Write a storage service
         href: articles/storage-service.html
 
@@ -50,6 +52,7 @@ articles:
   - articles/client
 - title: Articles
   contents:
+  - record-storage
   - storage-service
 - title: internal
   contents:
