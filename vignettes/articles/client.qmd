@@ -593,7 +593,7 @@ The save status of the next board then says "Autosave failed" until the plugin c
 Its tooltip says that the browser did not write the draft of the previous board.
 If the check took longer, the tooltip says that the browser did not write that draft within 2 seconds.
 If the store refuses the next board after a check that took longer, the board on the page stays.
-Its save status then says "Autosave failed" as well, with the tooltip that the browser did not write the board's draft within 2 seconds.
+Its save status then says "Autosave failed" as well, with a tooltip that says the browser did not write the board's draft within 2 seconds.
 If another plugin opens a board through `core.store.open()`, the plugin does not check the board on the page first.
 So the draft of the board before holds that board as the plugin last checked it.
 
@@ -619,8 +619,8 @@ Each row names the draft's record by its key, with the owner before it if anothe
 The row also says how long ago the plugin wrote the draft, and holds the buttons Restore and Discard.
 The dialog closes when the user presses Close or Escape or clicks outside it, and when the next board opens.
 The plugin opens one dialog at a time.
-So while the drafts dialog, the dialog of records or the dialog of versions opens or is open, the buttons that open the other two do nothing.
-The drafts dialog opens once the plugin has read the drafts, and "All workflows…" does nothing meanwhile too.
+So while the drafts dialog, the dialog of records or the dialog of versions is open, the buttons that open the other two do nothing.
+The drafts dialog opens once the plugin has read the drafts, and during that read, "All workflows…" and "All versions…" do nothing as well.
 
 Restore takes these steps:
 
