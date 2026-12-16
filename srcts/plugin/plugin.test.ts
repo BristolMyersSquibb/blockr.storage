@@ -88,6 +88,7 @@ describe("starting", () => {
         id: "workflows",
         label: "Open",
         items: [
+          { kind: "button", id: "all", label: "All workflows…" },
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
         ],
@@ -183,6 +184,7 @@ describe("the controls", () => {
         items: [
           { kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
           { kind: "button", id: "open-2", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
+          { kind: "button", id: "all", label: "All workflows…" },
           { kind: "button", id: "new", label: "New workflow", disabled: false },
           { kind: "button", id: "new-tab", label: "New in a new tab" },
         ],
@@ -221,6 +223,7 @@ describe("the controls", () => {
             items: [
               { kind: "button", id: "version-1", label: "5 mins ago (Current)", tooltip: "Saved at 09:19", disabled: true },
               { kind: "button", id: "version-2", label: "2 days ago", tooltip: "Saved at 09:24 on Nov 04, 2026", disabled: false },
+              { kind: "button", id: "all-versions", label: "All versions…" },
             ],
           },
         ],
@@ -241,7 +244,7 @@ describe("the controls", () => {
     const { control, run, settle } = await started({ records: seeded() });
     const rows = (): unknown[] => {
       const menu = control("workflows");
-      return menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : [];
+      return menu.kind === "menu" ? shape(menu.items.slice(0, -3)) : [];
     };
 
     await run("workflows", "open-1");
@@ -262,7 +265,7 @@ describe("the controls", () => {
     const { control } = await started({ records });
 
     const menu = control("workflows");
-    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : []).toEqual([
+    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -3)) : []).toEqual([
       { kind: "button", id: "open-1", label: "Sales review", tooltip: "sales-review-copy · Saved 2 mins ago", disabled: false },
       { kind: "button", id: "open-2", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
       { kind: "button", id: "open-3", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
@@ -275,7 +278,7 @@ describe("the controls", () => {
     const { control } = await started({ records });
 
     const menu = control("workflows");
-    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -2)) : []).toEqual([
+    expect(menu.kind === "menu" ? shape(menu.items.slice(0, -3)) : []).toEqual([
       { kind: "button", id: "open-1", label: "john/untitled-pin", tooltip: "john/untitled-pin · Saved 2 mins ago", disabled: false },
       { kind: "button", id: "open-2", label: "Sales review", tooltip: "sales-review · Saved 5 mins ago", disabled: false },
       { kind: "button", id: "open-3", label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago", disabled: false },
@@ -293,7 +296,7 @@ describe("the controls", () => {
     const labels = (): string[] => {
       const menu = control("workflows");
       if (menu.kind !== "menu") throw new Error("The workflows menu is no menu.");
-      expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "new", "new-tab"]);
+      expect(menu.items.map((item) => item.id)).toEqual([...Array.from({ length: 10 }, (_, i) => `open-${String(i + 1)}`), "all", "new", "new-tab"]);
       return menu.items.slice(0, 10).map((item) => ("label" in item ? item.label : ""));
     };
 
@@ -306,14 +309,14 @@ describe("the controls", () => {
     expect(labels()).toEqual(Array.from({ length: 10 }, (_, i) => `Board ${String(i + 2)}`));
   });
 
-  test("hold New and New in a new tab alone where the listing fails, with a notification of why", async () => {
+  test("hold All workflows…, New and New in a new tab alone where the listing fails, with a notification of why", async () => {
     const { control, stub } = await started({
       records: seeded(),
       client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new Error("The folder could not be read.")) }),
     });
 
     const menu = control("workflows");
-    expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["new", "new-tab"]);
+    expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["all", "new", "new-tab"]);
     expect(stub.core.notifications.get()).toEqual([
       expect.objectContaining({ severity: "error", message: "The folder could not be read.", source: expect.objectContaining({ code: "failed" }) as unknown }),
     ]);
@@ -365,6 +368,7 @@ describe("the controls", () => {
     expect(menu.kind === "menu" ? menu.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
       "Sales review",
       "Q3 cohorts",
+      "All workflows…",
       "New workflow",
       "New in a new tab",
     ]);

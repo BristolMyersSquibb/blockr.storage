@@ -2,8 +2,11 @@
 # storage, as every app does wherever blockr.storage is installed.
 # The rows of `plugins` leave out the dock, which would otherwise draw the
 # board wherever blockr.dock is installed.
-# R serves the records on the pins folder that the blockr option
-# `storage_folder` names, or else on `pins::board_local()`.
+# The blockr option `pins_backend` is the pins backend on which R serves the
+# records: a pins folder board, or "connect" for Connect's pins on the
+# visitor's own key.
+# If the option is unset, R serves the records on `pins::board_local()`,
+# except on Posit Connect, where R refuses to start.
 
 library(blockr.core)
 library(blockr.storage)

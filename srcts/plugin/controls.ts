@@ -6,23 +6,25 @@
 // for a user who is signed in, the avatar.
 // A frontend may place each of them apart from the rest by its id, as a dock
 // app places the avatar with navbar_storage("avatar").
+// "All workflows…" opens the dialog of records, which holds what a menu
+// cannot, such as the search. "All versions…" opens the dialog of versions,
+// which lists every version of the open record.
 //
 // If the backend saves nothing, both saves grey out, and the save status says
 // that the user may open workflows but not save them
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#without-a-backend).
 //
+// "Share…" opens the sharing settings of the open record. It shows where the
+// backend's capabilities give sharing or visibility, and the user owns the
+// record.
+//
 // The controls call a record a workflow, as today's do. Under the load lock,
 // which fixes the app to its opening board, they leave out what opens a board.
 
 import type { StorageControl } from "@blockr/core";
-import type { Key, ListRecordsReply, Owner, RecordVersionsReply, Time, UserReply, Version } from "../client/index.ts";
-import { ago, initials, recordLabel, savedAgo, savedAt } from "./labels.ts";
-
-/** A record of the listing, as `list_records` gives it. */
-export type Listed = ListRecordsReply["records"][number];
-
-/** A version of a record, as `record_versions` gives it. */
-export type ListedVersion = RecordVersionsReply["versions"][number];
+import type { Key, Owner, Time, UserReply, Version } from "../client/index.ts";
+import { ago, initials, recordLabel, savedAgo, savedAt } from "../labels/index.ts";
+import type { Listed, ListedVersion } from "../records/index.ts";
 
 /** The record that the plugin opened or saved last, with the version that is open. */
 export interface OpenVersion {
@@ -64,6 +66,10 @@ export interface View {
   // Whether the backend saves records, which it does unless its capabilities
   // say otherwise.
   readonly saving: boolean;
+  // Whether the backend shares records with users and groups, and whether it
+  // sets who may open them, which it does only where its capabilities say so.
+  readonly sharing: boolean;
+  readonly visibility: boolean;
   // The time now.
   readonly now: Date;
 }
@@ -83,6 +89,12 @@ export interface Actions {
   readonly newBoard: () => Promise<void>;
   // "New in a new tab": it opens the app's URL without a record in a new tab.
   readonly newTab: () => Promise<void>;
+  // "All workflows…": it opens the dialog of records.
+  readonly all: () => Promise<void>;
+  // "All versions…": it opens the dialog of versions.
+  readonly allVersions: () => Promise<void>;
+  // "Share…": it opens the sharing settings of the open record.
+  readonly share: () => Promise<void>;
 }
 
 // How many records the workflows menu holds, and how many versions the
@@ -91,8 +103,8 @@ const RECORDS = 10;
 const VERSIONS = 3;
 
 // The storage controls, in the order in which a frontend draws them. Under the
-// load lock, they leave out the workflows menu, since all but its last row open
-// a board, and that row leaves the app's opening board.
+// load lock, they leave out the workflows menu, since each of its rows opens
+// another board or leaves the app's opening board.
 export function controlsOf(view: View, actions: Actions): StorageControl[] {
   const menu = view.lock ? [] : [workflows(view, actions)];
   const avatar = avatarOf(view);
@@ -101,13 +113,13 @@ export function controlsOf(view: View, actions: Actions): StorageControl[] {
 
 // The workflows menu, labeled "Open", since each of its rows opens something.
 // It holds the ten records of the latest saves other than the open one, each
-// of which opens its record in place, then "New workflow" and "New in a new
-// tab". A record's row says the name of the board in the record's latest
-// version, or the record's key if the listing gives no name, as for a pin that
-// another tool created. Two records may hold boards of the same name, so the
-// row's tooltip gives the record's key, with how long ago the record was saved.
-// Until the listing comes, and if it fails, the menu holds "New workflow" and
-// "New in a new tab" alone. The save status names the open record.
+// of which opens its record in place, then "All workflows…", "New workflow"
+// and "New in a new tab". A record's row says the name of the board in the
+// record's latest version, or the record's key if the listing gives no name,
+// as for a pin that another tool created. Two records may hold boards of the
+// same name, so the row's tooltip gives the record's key, with how long ago
+// the record was saved. Until the listing comes, and if it fails, the menu
+// holds its last three rows alone. The save status names the open record.
 function workflows(view: View, actions: Actions): StorageControl {
   const { open } = view;
   const opens = view.busy !== undefined;
@@ -128,6 +140,7 @@ function workflows(view: View, actions: Actions): StorageControl {
     label: "Open",
     items: [
       ...records,
+      { kind: "button", id: "all", label: "All workflows…", run: actions.all },
       { kind: "button", id: "new", label: "New workflow", disabled: opens, run: actions.newBoard },
       { kind: "button", id: "new-tab", label: "New in a new tab", run: actions.newTab },
     ],
@@ -157,10 +170,10 @@ function saveStatus(view: View): StorageControl {
 }
 
 // The Save menu: "Save…" alone if no record holds the board, and otherwise
-// Save, "Save as new workflow…", Download and the version history. Save and
-// "Save as new workflow…" grey out while the plugin saves or opens a board,
-// until the backend has answered as the plugin starts, and if the backend
-// saves nothing.
+// Save, "Save as new workflow…", Download, the version history and "Share…".
+// Save and "Save as new workflow…" grey out while the plugin saves or opens a
+// board, until the backend has answered as the plugin starts, and if the
+// backend saves nothing.
 function saveMenu(view: View, actions: Actions): StorageControl {
   const blocked = !view.ready || !view.saving || view.busy !== undefined;
   const { open } = view;
@@ -178,32 +191,39 @@ function saveMenu(view: View, actions: Actions): StorageControl {
     { kind: "button", id: "download", label: "Download", run: actions.download },
   ];
   if (!view.lock && view.versioning) items.push(versionHistory(open, view, actions));
+  if ((view.sharing || view.visibility) && open.owner === view.user?.owner) {
+    items.push({ kind: "button", id: "share", label: "Share…", run: actions.share });
+  }
   return { kind: "menu", id: "save-menu", label: "Save", items };
 }
 
 // The version history: the last three versions of the open record, each
 // labeled with how long ago it was saved and with the time of the save as its
-// tooltip, each of which opens its version. The open version is marked
-// "(Current)" and greyed out, since it opens nothing. Until the versions come,
-// the menu holds the open version alone.
+// tooltip, each of which opens its version, then "All versions…". The open
+// version is marked "(Current)" and greyed out, since it opens nothing. Until
+// the versions come, the menu holds the open version alone before "All
+// versions…".
 function versionHistory(open: OpenVersion, view: View, actions: Actions): StorageControl {
   const versions = view.versions ?? [{ version: open.version, saved: open.saved }];
   return {
     kind: "menu",
     id: "versions",
     label: "Version history",
-    items: versions.slice(0, VERSIONS).map((version, i): StorageControl => {
-      const current = version.version === open.version;
-      const when = ago(version.saved, view.now);
-      return {
-        kind: "button",
-        id: `version-${String(i + 1)}`,
-        label: current ? `${when} (Current)` : when,
-        ...tooltip(savedAt(version.saved, view.now)),
-        disabled: current || view.busy !== undefined,
-        run: () => actions.open(open.owner, open.key, version.version),
-      };
-    }),
+    items: [
+      ...versions.slice(0, VERSIONS).map((version, i): StorageControl => {
+        const current = version.version === open.version;
+        const when = ago(version.saved, view.now);
+        return {
+          kind: "button",
+          id: `version-${String(i + 1)}`,
+          label: current ? `${when} (Current)` : when,
+          ...tooltip(savedAt(version.saved, view.now)),
+          disabled: current || view.busy !== undefined,
+          run: () => actions.open(open.owner, open.key, version.version),
+        };
+      }),
+      { kind: "button", id: "all-versions", label: "All versions…", run: actions.allVersions },
+    ],
   };
 }
 
