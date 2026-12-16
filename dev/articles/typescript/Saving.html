@@ -93,7 +93,7 @@ capability <code>saving</code> gives.</p>
 <blockquote>
 <p><strong>SuggestKeyArgs</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:221</p>
+<p>Defined in: srcts/api/types.gen.ts:225</p>
 <p>The name to make a key from.</p>
 <div class="section level3">
 <h3 id="properties">Properties<a class="anchor" aria-label="anchor" href="#properties"></a>
@@ -118,7 +118,7 @@ capability <code>saving</code> gives.</p>
 <td><code>string</code></td>
 <td>The name, such as the board’s name or the name of an uploaded
 file.</td>
-<td>srcts/api/types.gen.ts:225</td>
+<td>srcts/api/types.gen.ts:229</td>
 </tr></tbody>
 </table>
 <hr>
@@ -130,7 +130,7 @@ file.</td>
 <blockquote>
 <p><strong>SuggestKeyReply</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:231</p>
+<p>Defined in: srcts/api/types.gen.ts:235</p>
 <p>The key that the backend makes from the name.</p>
 <div class="section level3">
 <h3 id="properties-1">Properties<a class="anchor" aria-label="anchor" href="#properties-1"></a>
@@ -154,7 +154,7 @@ file.</td>
 </td>
 <td><a href="Records-and-versions.html#key"><code>Key</code></a></td>
 <td>A key that the backend takes, and which is free for the user.</td>
-<td>srcts/api/types.gen.ts:235</td>
+<td>srcts/api/types.gen.ts:239</td>
 </tr></tbody>
 </table>
 <hr>
@@ -163,9 +163,10 @@ file.</td>
 <div class="section level2">
 <h2 id="createrecordargs">CreateRecordArgs<a class="anchor" aria-label="anchor" href="#createrecordargs"></a>
 </h2>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L113" class="external-link">srcts/client/client.ts:113</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L113" class="external-link">srcts/client/client.ts:113</a></p>
 <p>The args of <code>createRecord()</code>. The client sends the board
-alone as the body of the request, and the key in the URL’s query.</p>
+alone as the body of the request, and the key and the board’s name in
+the URL’s query.</p>
 <div class="section level3">
 <h3 id="properties-2">Properties<a class="anchor" aria-label="anchor" href="#properties-2"></a>
 </h3>
@@ -192,9 +193,19 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The key to create the record under.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L115" class="external-link">srcts/client/client.ts:115</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L115" class="external-link">srcts/client/client.ts:115</a></td>
 </tr>
 <tr class="even">
+<td>
+<a id="property-createrecordargsname"></a> <code>name</code>
+</td>
+<td><code>readonly</code></td>
+<td><code>string</code></td>
+<td>The board’s name, which the backend keeps with the record, so that
+<code>listRecords()</code> gives it without reading the board.</td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L120" class="external-link">srcts/client/client.ts:120</a></td>
+</tr>
+<tr class="odd">
 <td>
 <a id="property-createrecordargsboard"></a> <code>board</code>
 </td>
@@ -202,7 +213,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <td><code>string</code></td>
 <td>The board of the record’s first version, as the text of its JSON, as
 <code>core.store.save()</code> writes it.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L120" class="external-link">srcts/client/client.ts:120</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L125" class="external-link">srcts/client/client.ts:125</a></td>
 </tr>
 </tbody>
 </table>
@@ -215,7 +226,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <blockquote>
 <p><strong>CreateRecordReply</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:241</p>
+<p>Defined in: srcts/api/types.gen.ts:245</p>
 <p>The record that the operation created, with its first version.</p>
 <div class="section level3">
 <h3 id="properties-3">Properties<a class="anchor" aria-label="anchor" href="#properties-3"></a>
@@ -240,7 +251,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 </td>
 <td><a href="Records-and-versions.html#owner"><code>Owner</code></a></td>
 <td>The record’s owner, the user whom the backend knows.</td>
-<td>srcts/api/types.gen.ts:245</td>
+<td>srcts/api/types.gen.ts:249</td>
 </tr>
 <tr class="even">
 <td>
@@ -248,7 +259,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 </td>
 <td><a href="Records-and-versions.html#key"><code>Key</code></a></td>
 <td>The record’s key.</td>
-<td>srcts/api/types.gen.ts:249</td>
+<td>srcts/api/types.gen.ts:253</td>
 </tr>
 <tr class="odd">
 <td>
@@ -257,7 +268,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 </td>
 <td><a href="Records-and-versions.html#version"><code>Version</code></a></td>
 <td>The record’s first version.</td>
-<td>srcts/api/types.gen.ts:253</td>
+<td>srcts/api/types.gen.ts:257</td>
 </tr>
 <tr class="even">
 <td>
@@ -265,7 +276,7 @@ alone as the body of the request, and the key in the URL’s query.</p>
 </td>
 <td><a href="Records-and-versions.html#time"><code>Time</code></a></td>
 <td>The time of the save.</td>
-<td>srcts/api/types.gen.ts:257</td>
+<td>srcts/api/types.gen.ts:261</td>
 </tr>
 </tbody>
 </table>
@@ -275,10 +286,10 @@ alone as the body of the request, and the key in the URL’s query.</p>
 <div class="section level2">
 <h2 id="addversionargs">AddVersionArgs<a class="anchor" aria-label="anchor" href="#addversionargs"></a>
 </h2>
-<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L128" class="external-link">srcts/client/client.ts:128</a></p>
+<p>Defined in: <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L133" class="external-link">srcts/client/client.ts:133</a></p>
 <p>The args of <code>addVersion()</code>. The client sends the board
-alone as the body of the request, and the owner and the key in the URL’s
-query.</p>
+alone as the body of the request, and the owner, the key and the board’s
+name in the URL’s query.</p>
 <div class="section level3">
 <h3 id="properties-4">Properties<a class="anchor" aria-label="anchor" href="#properties-4"></a>
 </h3>
@@ -305,7 +316,7 @@ query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The record’s owner.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L130" class="external-link">srcts/client/client.ts:130</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L135" class="external-link">srcts/client/client.ts:135</a></td>
 </tr>
 <tr class="even">
 <td>
@@ -314,9 +325,20 @@ query.</p>
 <td><code>readonly</code></td>
 <td><code>string</code></td>
 <td>The record’s key.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L132" class="external-link">srcts/client/client.ts:132</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L137" class="external-link">srcts/client/client.ts:137</a></td>
 </tr>
 <tr class="odd">
+<td>
+<a id="property-addversionargsname"></a> <code>name</code>
+</td>
+<td><code>readonly</code></td>
+<td><code>string</code></td>
+<td>The board’s name, which the backend keeps with the record in place
+of the one before, so that <code>listRecords()</code> gives it without
+reading the board.</td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L142" class="external-link">srcts/client/client.ts:142</a></td>
+</tr>
+<tr class="even">
 <td>
 <a id="property-addversionargsboard"></a> <code>board</code>
 </td>
@@ -324,7 +346,7 @@ query.</p>
 <td><code>string</code></td>
 <td>The board of the new version, as the text of its JSON, as
 <code>core.store.save()</code> writes it.</td>
-<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L137" class="external-link">srcts/client/client.ts:137</a></td>
+<td><a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L147" class="external-link">srcts/client/client.ts:147</a></td>
 </tr>
 </tbody>
 </table>
@@ -337,7 +359,7 @@ query.</p>
 <blockquote>
 <p><strong>AddVersionReply</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:263</p>
+<p>Defined in: srcts/api/types.gen.ts:267</p>
 <p>The version that the operation added.</p>
 <div class="section level3">
 <h3 id="properties-5">Properties<a class="anchor" aria-label="anchor" href="#properties-5"></a>
@@ -363,7 +385,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#version"><code>Version</code></a></td>
 <td>The version that the save added.</td>
-<td>srcts/api/types.gen.ts:267</td>
+<td>srcts/api/types.gen.ts:271</td>
 </tr>
 <tr class="even">
 <td>
@@ -371,7 +393,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#time"><code>Time</code></a></td>
 <td>The time of the save.</td>
-<td>srcts/api/types.gen.ts:271</td>
+<td>srcts/api/types.gen.ts:275</td>
 </tr>
 </tbody>
 </table>
@@ -384,7 +406,7 @@ query.</p>
 <blockquote>
 <p><strong>DeleteVersionArgs</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:277</p>
+<p>Defined in: srcts/api/types.gen.ts:281</p>
 <p>The version to delete.</p>
 <div class="section level3">
 <h3 id="properties-6">Properties<a class="anchor" aria-label="anchor" href="#properties-6"></a>
@@ -409,7 +431,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#owner"><code>Owner</code></a></td>
 <td>The record’s owner.</td>
-<td>srcts/api/types.gen.ts:281</td>
+<td>srcts/api/types.gen.ts:285</td>
 </tr>
 <tr class="even">
 <td>
@@ -417,7 +439,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#key"><code>Key</code></a></td>
 <td>The record’s key.</td>
-<td>srcts/api/types.gen.ts:285</td>
+<td>srcts/api/types.gen.ts:289</td>
 </tr>
 <tr class="odd">
 <td>
@@ -426,7 +448,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#version"><code>Version</code></a></td>
 <td>The version to delete.</td>
-<td>srcts/api/types.gen.ts:289</td>
+<td>srcts/api/types.gen.ts:293</td>
 </tr>
 </tbody>
 </table>
@@ -439,7 +461,7 @@ query.</p>
 <blockquote>
 <p><strong>DeleteRecordArgs</strong> = <code>object</code></p>
 </blockquote>
-<p>Defined in: srcts/api/types.gen.ts:295</p>
+<p>Defined in: srcts/api/types.gen.ts:299</p>
 <p>The record to delete.</p>
 <div class="section level3">
 <h3 id="properties-7">Properties<a class="anchor" aria-label="anchor" href="#properties-7"></a>
@@ -464,7 +486,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#owner"><code>Owner</code></a></td>
 <td>The record’s owner.</td>
-<td>srcts/api/types.gen.ts:299</td>
+<td>srcts/api/types.gen.ts:303</td>
 </tr>
 <tr class="even">
 <td>
@@ -472,7 +494,7 @@ query.</p>
 </td>
 <td><a href="Records-and-versions.html#key"><code>Key</code></a></td>
 <td>The record’s key.</td>
-<td>srcts/api/types.gen.ts:303</td>
+<td>srcts/api/types.gen.ts:307</td>
 </tr>
 </tbody>
 </table>

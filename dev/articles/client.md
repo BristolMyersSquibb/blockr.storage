@@ -415,14 +415,19 @@ today’s do.
 
 | Id | Kind | What it holds |
 |----|----|----|
-| `workflows` | Menu | The ten records of the latest saves, each of which opens its record in place, then “All workflows…”, “New workflow” and “New in a new tab”. Until the listing comes, and where it fails, the menu holds those three alone. The menu is named after the open record’s key, or “Untitled workflow” while no record is open. |
+| `workflows` | Menu | The menu “Open”: the ten records of the latest saves other than the open one, each of which opens its record in place, then “All workflows…”, “New workflow” and “New in a new tab”. A record’s row says the record’s name, which each save sets to the name of its board, or the record’s key if the listing gives no name, with the record’s key and how long ago it was saved as its tooltip. Until the listing comes, and if it fails, the menu holds its last three rows alone. Under the load lock, the plugin leaves the menu out. |
 | `drafts` | Button | “1 draft” or “3 drafts”, with the tooltip “Unsaved work from an earlier session”. The button opens the drafts dialog, and shows only while drafts wait ([Drafts](#drafts)). |
-| `status` | Status | The save status: “Saving…” while a save runs, “Saved as draft” once the plugin wrote the board’s draft, “Autosave failed” if that write failed, “Not saved” while no record is open, and otherwise how long ago the open version was saved, with the time of the save as its tooltip. |
+| `status` | Status | The save status: “Saving…” while a save runs, “Saved as draft” once the plugin wrote the board’s draft, “Autosave failed” if that write failed, “Read-only” if the backend saves nothing, “Not saved” while no record is open, and otherwise how long ago the open version was saved. While a record is open, the tooltip of that time, of “Saved as draft” and of “Read-only” names the record and gives the time when the open version was saved, as `sales-review · Saved at 14:32`, so that the user sees which record is open. The tooltip of “Autosave failed” says why the write failed. |
 | `save-menu` | Menu | “Save…” alone while no record is open. Otherwise Save, “Save as new workflow…”, Download, the menu “Version history”, which holds the last three versions and “All versions…”, and “Share…”, which opens the sharing settings. |
 | `avatar` | Status | The initials of the user whom a service or Connect knows, with the user’s name as its tooltip. The folder backend gives none. |
 
 A record of another user shows the owner before the key, as
-`jane/q3-cohorts`. The rows of the version history mark the open version
+`jane/q3-cohorts`. So the tooltip of that record’s row reads
+`jane/q3-cohorts · Saved 2 days ago`. Two records may hold boards of the
+same name, as after “Save as new workflow…”, and their keys tell them
+apart. Core’s basic frontend and the dock draw the tooltip of a menu’s
+row as a line below the row’s label, so the user sees the key without
+hovering. The rows of the version history mark the open version
 “(Current)”, and grey it out. Save and “Save as new workflow…” carry the
 shortcuts `Mod+S` and `Mod+Shift+S`, which every frontend binds.
 “Share…” shows only on the user’s own records. It shows only where the
@@ -430,11 +435,11 @@ backend’s capabilities give `sharing` or `visibility`, and the folder
 backend’s give neither. The plugin’s `subscribe()` calls back each
 minute, so that the save status says how long ago anew.
 
-Under the load lock, the controls leave out what opens a board, the
-drafts button included. A status in the place of the workflows menu
-names the record, under the same id, and the Save menu holds no version
-history. So neither the dialog of records nor the dialog of versions
-opens under that lock.
+Under the load lock, the controls leave out what opens a board: the
+workflows menu, the drafts button, and the version history of the Save
+menu. So the dialogs of records, of versions and of drafts do not open
+under that lock. The save status still names the open record in its
+tooltip.
 
 If the plugin does not use the backend, the workflows menu lists no
 records, and Save is greyed out ([A backend that the plugin does not
@@ -466,6 +471,11 @@ creates the record through `create_record`, and the plugin holds that
 record as open, with no reload. So “Save as new workflow…” opens
 nothing, since the board on the page is the one that the new record
 holds.
+
+Both `create_record` and `add_version` take the board’s name beside the
+board, and the backend keeps the name with the record. So `list_records`
+gives the name of the board in each record’s latest version, without
+reading the board, and the workflows menu shows it.
 
 The key chooser is a modal dialog of blockr.ui’s components, with the
 field “Workflow ID”:
@@ -679,14 +689,18 @@ The dialog asks the plugin for all that it shows and does, through the
 no backend, and the plugin holds what the controls and the dialog share,
 such as the listing and the open record.
 
-- The search field filters the records by their key and their owner,
-  ignoring case and accents, as core’s searches do. The table shows ten
-  rows, and ten more as it scrolls to its end. The backend neither
-  searches nor pages.
-- Each row shows the record’s key, with its owner before it if another
-  user owns it, and how long ago it was saved. It has Load, which closes
-  the dialog and opens the record in place, a link that opens the record
-  in a new tab, Download and Delete.
+- The search field filters the records by the names of their boards,
+  their keys and their owners, ignoring case and accents, as core’s
+  searches do. The table shows ten rows, and ten more as it scrolls to
+  its end. The backend neither searches nor pages.
+- Each row shows the name of the board in the record’s latest version,
+  with the record’s key below it in a muted line, as the workflows menu
+  does. The key has its owner before it if another user owns the record.
+  If the listing gives no name for the record, as for a pin that another
+  tool created, the row shows the key alone. The row also shows how long
+  ago the record was saved. It has Load, which closes the dialog and
+  opens the record in place, a link that opens the record in a new tab,
+  Download and Delete.
 - A row expands to the record’s versions, which the plugin asks
   `record_versions` for. Each version has the same four, but the open
   version has no Load and no Delete, and the latest version has no
@@ -722,15 +736,16 @@ record:
 
 1.  Upload opens the browser’s file picker within the user’s click,
     since a browser opens a file picker only there.
-2.  For each file, the plugin checks the board through
-    `core.store.check()`, as the store would open it. It skips a file
-    that the store refuses, a file of today’s stack among them.
+2.  For each file, the plugin reads the board through
+    `core.store.read()`, which checks it as the store would open it. It
+    skips a file that the store refuses, a file of today’s stack among
+    them.
 3.  It asks `suggest_key` for a key from the file’s name without
     `.json`, such as `sales-review-1` for `sales-review (1).json`. So an
     upload never adds a version to another record.
-4.  It creates the record through `create_record`. If the backend
-    refuses the key, as when another page took it in the meantime, it
-    skips the file.
+4.  It creates the record through `create_record`, with the name of the
+    board in the file. If the backend refuses the key, as when another
+    page took it in the meantime, it skips the file.
 5.  Once every file is done, the plugin lists the records again, and
     tells the user what it uploaded and why it skipped each file it
     skipped.
@@ -984,7 +999,9 @@ visitor’s key](#the-visitors-key)).
 If the backend’s capability `saving` is false, as on Connect for a
 visitor with the Viewer role, the controls list and open records as with
 a backend. Save and “Save as new workflow…” are greyed out, and the save
-status reads “Read-only”. Its tooltip says that the user may open
+status reads “Read-only”. While a record is open, its tooltip names the
+record and gives the time when the open version was saved, as the
+tooltip of that time does elsewhere. Then it says that the user may open
 workflows here but not save them. The dialogs leave out Upload and
 Delete.
 
@@ -1044,7 +1061,7 @@ that names the record before the failure’s message.
   `indexedDB` and `navigator.locks`. It calls these members of
   `CoreApi`: `request()`, `blockrOption()`, `mintId()`, `store.board()`,
   `store.save()`, `store.lastUndoStep()`, `store.open()`,
-  `store.check()`, `store.subscribe()`, `notifications.notify()` and
+  `store.read()`, `store.subscribe()`, `notifications.notify()` and
   `log()`.
 - **Tests:** they start the plugin on core’s `CoreApi` for tests, with R
   played from the fixtures of core’s wire protocol and a backend in

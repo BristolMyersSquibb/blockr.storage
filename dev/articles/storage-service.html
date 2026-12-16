@@ -226,8 +226,8 @@ Content-Type: application/json
 <table class="table caption-top">
 <colgroup>
 <col style="width: 8%">
-<col style="width: 27%">
-<col style="width: 43%">
+<col style="width: 30%">
+<col style="width: 42%">
 <col style="width: 19%">
 </colgroup>
 <thead><tr class="header">
@@ -253,7 +253,7 @@ Content-Type: application/json
 <td style="text-align: left;"><code>list_records</code></td>
 <td style="text-align: left;">None</td>
 <td style="text-align: left;">
-<code>{ records }</code>, each of <code>records</code> <code>{ owner, key, saved, writable }</code>
+<code>{ records }</code>, each of <code>records</code> <code>{ owner, key, name?, saved, writable }</code>
 </td>
 <td style="text-align: left;"></td>
 </tr>
@@ -280,7 +280,7 @@ Content-Type: application/json
 <tr class="odd">
 <td style="text-align: left;"><code>create_record</code></td>
 <td style="text-align: left;">
-<code>{ key }</code> in the query, and the board as the body</td>
+<code>{ key, name }</code> in the query, and the board as the body</td>
 <td style="text-align: left;"><code>{ owner, key, version, saved }</code></td>
 <td style="text-align: left;">
 <code>key_taken</code>, <code>invalid_key</code>, <code>forbidden</code>
@@ -289,7 +289,7 @@ Content-Type: application/json
 <tr class="even">
 <td style="text-align: left;"><code>add_version</code></td>
 <td style="text-align: left;">
-<code>{ owner, key }</code> in the query, and the board as the body</td>
+<code>{ owner, key, name }</code> in the query, and the board as the body</td>
 <td style="text-align: left;"><code>{ version, saved }</code></td>
 <td style="text-align: left;">
 <code>not_found</code>, <code>forbidden</code>
@@ -429,8 +429,8 @@ Content-Type: application/json
 <p>The service replies <code>not_found</code> where a record does not exist, and also where the user may not open it. In the reply of <code>list_records</code>, <code>writable</code> says whether the user may add versions to a record. The user may add versions to each of their own records. They may also add versions to a record that is shared with them <code>writable</code>, directly or through a group. Where the user may not, <code>add_version</code> refuses with <code>forbidden</code>. If the user may not create records at all, <code>create_record</code> refuses with <code>forbidden</code> too.</p>
 </section><section class="level3"><h3 id="the-board">The board<a class="anchor" aria-label="anchor" href="#the-board"></a>
 </h3>
-<p>The operations <code>create_record</code> and <code>add_version</code> take the JSON board alone as the body of the request, and their other args in the URL’s query. So a service can store the board as it came, without reading it. This is how the client adds a version to the record <code>sales-review</code> of the user <code>jane</code>:</p>
-<pre class="http"><code>POST /storage/add_version?owner=jane&amp;key=sales-review HTTP/1.1
+<p>The operations <code>create_record</code> and <code>add_version</code> take the JSON board alone as the body of the request, and their other args in the URL’s query. So a service can store the board as it came, without reading it. The query also holds the board’s name, <code>name</code>. The service keeps that name with the record, and replaces it at each save. The reply of <code>list_records</code> gives it as each record’s <code>name</code>, which the plugin shows in its workflows menu. This is how the client adds a version to the record <code>sales-review</code> of the user <code>jane</code>:</p>
+<pre class="http"><code>POST /storage/add_version?owner=jane&amp;key=sales-review&amp;name=Sales%20review HTTP/1.1
 Host: example.com
 Content-Type: application/json
 

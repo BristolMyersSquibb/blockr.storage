@@ -26,7 +26,7 @@ with them.
 
 > **RecordVersionsArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:152
+Defined in: srcts/api/types.gen.ts:156
 
 The record whose versions to list.
 
@@ -34,8 +34,8 @@ The record whose versions to list.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:156 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:160 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:160 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:164 |
 
 ------------------------------------------------------------------------
 
@@ -43,7 +43,7 @@ The record whose versions to list.
 
 > **RecordVersionsReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:166
+Defined in: srcts/api/types.gen.ts:170
 
 Every version of the record.
 
@@ -51,7 +51,7 @@ Every version of the record.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `versions` | `object`\[\] | The versions, the latest first. | srcts/api/types.gen.ts:170 |
+|  `versions` | `object`\[\] | The versions, the latest first. | srcts/api/types.gen.ts:174 |
 
 ------------------------------------------------------------------------
 
@@ -59,7 +59,7 @@ Every version of the record.
 
 > **ReadVersionArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:185
+Defined in: srcts/api/types.gen.ts:189
 
 The version to read.
 
@@ -67,9 +67,9 @@ The version to read.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:189 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:193 |
-|  `version?` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version to read. Without it, the operation reads the record’s latest version. | srcts/api/types.gen.ts:197 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:193 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:197 |
+|  `version?` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version to read. Without it, the operation reads the record’s latest version. | srcts/api/types.gen.ts:201 |
 
 ------------------------------------------------------------------------
 
@@ -77,7 +77,7 @@ The version to read.
 
 > **ReadVersionReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:203
+Defined in: srcts/api/types.gen.ts:207
 
 The version, with the JSON board that its save stored.
 
@@ -85,6 +85,6 @@ The version, with the JSON board that its save stored.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version that the operation read. | srcts/api/types.gen.ts:207 |
-|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save that added the version. | srcts/api/types.gen.ts:211 |
-|  `board` | [`Board`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#board) | The JSON board that the save stored. | srcts/api/types.gen.ts:215 |
+|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version that the operation read. | srcts/api/types.gen.ts:211 |
+|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save that added the version. | srcts/api/types.gen.ts:215 |
+|  `board` | [`Board`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#board) | The JSON board that the save stored. | srcts/api/types.gen.ts:219 |

@@ -163,14 +163,16 @@ drafts.
 Every visitor of the app shares the folder. R writes each version of a
 record as a version of a pin, named by the record's key, which holds the
 board's text as the file `<key>.json`. The version carries the pin tag
-`blockr-board`, and the key as its title. R lists and reads only the
-pins whose latest version carries that tag. So a pin whose latest
-version lacks that tag is no record, and reading it fails with
-`not_found`, with a message that says that the pin holds no workflow
-that blockr.storage can open. Reading an earlier version that lacks the
-tag fails in the same way. Such a version is one that blockr.session
-saved before a deployment converted the record, since the conversion
-adds a version.
+`blockr-board`, and the board's name as its title, which the client
+sends beside the board. So `list_records` gives each record's name from
+the title of its latest version, without reading the board. R lists and
+reads only the pins whose latest version carries that tag. So a pin
+whose latest version lacks that tag is no record, and reading it fails
+with `not_found`, with a message that says that the pin holds no
+workflow that blockr.storage can open. Reading an earlier version that
+lacks the tag fails in the same way. Such a version is one that
+blockr.session saved before a deployment converted the record, since the
+conversion adds a version.
 
 The user under whom R runs, as
 [`Sys.info()`](https://rdrr.io/r/base/Sys.info.html) gives it, owns
@@ -249,12 +251,17 @@ On Posit Connect, R serves every operation of the storage API through
 Connect's API, on the visitor's own key, so that a visitor reaches only
 what that key reaches. A record is a pin, a content item of the category
 `pin`, named by the record's key, which Connect keeps unique among its
-owner's content. Each version of a record is a bundle of that content
-item, named by the bundle's id. R writes the files of a version itself,
-in pins' own format: the board's text as the file `<key>.json`, the
-pin's metadata in `data.txt`, with the key as the pin's title and the
-pin tag `blockr-board`, an `index.html` that links the board's file, and
-a `manifest.json` for static content. So
+owner's content. Each save sets the content item's title to the name of
+the board, which the client sends with the save, and `list_records`
+gives the title as the record's name. Connect takes a title of 3 to 1024
+characters, so the backend does not save a board whose name has any
+other length, such as "Q3", until the user renames it. Each version of a
+record is a bundle of that content item, named by the bundle's id. R
+writes the files of a version itself, in pins' own format: the board's
+text as the file `<key>.json`, the pin's metadata in `data.txt`, with
+the board's name as the pin's title and the pin tag `blockr-board`, an
+`index.html` that links the board's file, and a `manifest.json` for
+static content. So
 [`pins::pin_download()`](https://pins.rstudio.com/reference/pin_download.html)
 reads every record that R saved. A pin without the tag `blockr-board`
 holds no record, so reading it fails with `not_found`.

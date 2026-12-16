@@ -10,7 +10,7 @@ Import them from `srcts/client`.
 
 > **SuggestKeyArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:221
+Defined in: srcts/api/types.gen.ts:225
 
 The name to make a key from.
 
@@ -18,7 +18,7 @@ The name to make a key from.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `name` | `string` | The name, such as the board’s name or the name of an uploaded file. | srcts/api/types.gen.ts:225 |
+|  `name` | `string` | The name, such as the board’s name or the name of an uploaded file. | srcts/api/types.gen.ts:229 |
 
 ------------------------------------------------------------------------
 
@@ -26,7 +26,7 @@ The name to make a key from.
 
 > **SuggestKeyReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:231
+Defined in: srcts/api/types.gen.ts:235
 
 The key that the backend makes from the name.
 
@@ -34,24 +34,26 @@ The key that the backend makes from the name.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | A key that the backend takes, and which is free for the user. | srcts/api/types.gen.ts:235 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | A key that the backend takes, and which is free for the user. | srcts/api/types.gen.ts:239 |
 
 ------------------------------------------------------------------------
 
 ## CreateRecordArgs
 
 Defined in:
-[srcts/client/client.ts:113](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L113)
+[srcts/client/client.ts:113](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L113)
 
 The args of `createRecord()`. The client sends the board alone as the
-body of the request, and the key in the URL’s query.
+body of the request, and the key and the board’s name in the URL’s
+query.
 
 ### Properties
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:115](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L115) |
-|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L120) |
+|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:115](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L115) |
+|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L120) |
+|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:125](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L125) |
 
 ------------------------------------------------------------------------
 
@@ -59,7 +61,7 @@ body of the request, and the key in the URL’s query.
 
 > **CreateRecordReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:241
+Defined in: srcts/api/types.gen.ts:245
 
 The record that the operation created, with its first version.
 
@@ -67,28 +69,30 @@ The record that the operation created, with its first version.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner, the user whom the backend knows. | srcts/api/types.gen.ts:245 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:249 |
-|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The record’s first version. | srcts/api/types.gen.ts:253 |
-|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save. | srcts/api/types.gen.ts:257 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner, the user whom the backend knows. | srcts/api/types.gen.ts:249 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:253 |
+|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The record’s first version. | srcts/api/types.gen.ts:257 |
+|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save. | srcts/api/types.gen.ts:261 |
 
 ------------------------------------------------------------------------
 
 ## AddVersionArgs
 
 Defined in:
-[srcts/client/client.ts:128](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L128)
+[srcts/client/client.ts:133](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L133)
 
 The args of `addVersion()`. The client sends the board alone as the body
-of the request, and the owner and the key in the URL’s query.
+of the request, and the owner, the key and the board’s name in the URL’s
+query.
 
 ### Properties
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:130](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L130) |
-|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:132](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L132) |
-|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:137](https://github.com/BristolMyersSquibb/blockr.storage/blob/05e18cc5bb368ce93adb85fc92d19434df0cd565/srcts/client/client.ts#L137) |
+|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:135](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L135) |
+|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:137](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L137) |
+|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record in place of the one before, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:142](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L142) |
+|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:147](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L147) |
 
 ------------------------------------------------------------------------
 
@@ -96,7 +100,7 @@ of the request, and the owner and the key in the URL’s query.
 
 > **AddVersionReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:263
+Defined in: srcts/api/types.gen.ts:267
 
 The version that the operation added.
 
@@ -104,8 +108,8 @@ The version that the operation added.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version that the save added. | srcts/api/types.gen.ts:267 |
-|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save. | srcts/api/types.gen.ts:271 |
+|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version that the save added. | srcts/api/types.gen.ts:271 |
+|  `saved` | [`Time`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#time) | The time of the save. | srcts/api/types.gen.ts:275 |
 
 ------------------------------------------------------------------------
 
@@ -113,7 +117,7 @@ The version that the operation added.
 
 > **DeleteVersionArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:277
+Defined in: srcts/api/types.gen.ts:281
 
 The version to delete.
 
@@ -121,9 +125,9 @@ The version to delete.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:281 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:285 |
-|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version to delete. | srcts/api/types.gen.ts:289 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:285 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:289 |
+|  `version` | [`Version`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#version) | The version to delete. | srcts/api/types.gen.ts:293 |
 
 ------------------------------------------------------------------------
 
@@ -131,7 +135,7 @@ The version to delete.
 
 > **DeleteRecordArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:295
+Defined in: srcts/api/types.gen.ts:299
 
 The record to delete.
 
@@ -139,5 +143,5 @@ The record to delete.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:299 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:303 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:303 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:307 |

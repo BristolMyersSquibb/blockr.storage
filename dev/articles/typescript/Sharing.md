@@ -35,7 +35,7 @@ whose access is `acl`, with no shares, is private.
 
 > **AccessArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:309
+Defined in: srcts/api/types.gen.ts:313
 
 The record whose access and shares to give.
 
@@ -43,8 +43,8 @@ The record whose access and shares to give.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:313 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:317 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:317 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:321 |
 
 ------------------------------------------------------------------------
 
@@ -52,7 +52,7 @@ The record whose access and shares to give.
 
 > **AccessReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:323
+Defined in: srcts/api/types.gen.ts:327
 
 Who may open the record.
 
@@ -60,8 +60,8 @@ Who may open the record.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `access` | [`Access`](#access) | Who may open the record. | srcts/api/types.gen.ts:327 |
-|  `shares` | `object`\[\] | The users and groups that the record is shared with. On Connect, they are every user and group of the content item’s permissions, its collaborators included. | srcts/api/types.gen.ts:331 |
+|  `access` | [`Access`](#access) | Who may open the record. | srcts/api/types.gen.ts:331 |
+|  `shares` | `object`\[\] | The users and groups that the record is shared with. On Connect, they are every user and group of the content item’s permissions, its collaborators included. | srcts/api/types.gen.ts:335 |
 
 ------------------------------------------------------------------------
 
@@ -69,7 +69,7 @@ Who may open the record.
 
 > **SetAccessArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:358
+Defined in: srcts/api/types.gen.ts:362
 
 The record, and the access to give it.
 
@@ -77,9 +77,9 @@ The record, and the access to give it.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:362 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:366 |
-|  `access` | [`Access`](#access) | The access to give the record. | srcts/api/types.gen.ts:370 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:366 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:370 |
+|  `access` | [`Access`](#access) | The access to give the record. | srcts/api/types.gen.ts:374 |
 
 ------------------------------------------------------------------------
 
@@ -87,7 +87,7 @@ The record, and the access to give it.
 
 > **ShareArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:376
+Defined in: srcts/api/types.gen.ts:380
 
 The record, and the user or the group to share it with.
 
@@ -95,11 +95,11 @@ The record, and the user or the group to share it with.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:380 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:384 |
-|  `principal` | [`Principal`](#principal) | The user that `find_users` gives, or the group that `find_groups` gives. | srcts/api/types.gen.ts:388 |
-|  `group` | `boolean` | Whether the principal is a group rather than a user. | srcts/api/types.gen.ts:392 |
-|  `writable` | `boolean` | Whether the user or the group’s members may also add versions to the record. | srcts/api/types.gen.ts:396 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:384 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:388 |
+|  `principal` | [`Principal`](#principal) | The user that `find_users` gives, or the group that `find_groups` gives. | srcts/api/types.gen.ts:392 |
+|  `group` | `boolean` | Whether the principal is a group rather than a user. | srcts/api/types.gen.ts:396 |
+|  `writable` | `boolean` | Whether the user or the group’s members may also add versions to the record. | srcts/api/types.gen.ts:400 |
 
 ------------------------------------------------------------------------
 
@@ -107,7 +107,7 @@ The record, and the user or the group to share it with.
 
 > **UnshareArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:402
+Defined in: srcts/api/types.gen.ts:406
 
 The record, and the user or the group whose share to remove.
 
@@ -115,9 +115,9 @@ The record, and the user or the group whose share to remove.
 
 | Property | Type | Description | Defined in |
 |----|----|----|----|
-|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:406 |
-|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:410 |
-|  `principal` | [`Principal`](#principal) | A user or a group from the shares that `access` gives. | srcts/api/types.gen.ts:414 |
+|  `owner` | [`Owner`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#owner) | The record’s owner. | srcts/api/types.gen.ts:410 |
+|  `key` | [`Key`](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.html#key) | The record’s key. | srcts/api/types.gen.ts:414 |
+|  `principal` | [`Principal`](#principal) | A user or a group from the shares that `access` gives. | srcts/api/types.gen.ts:418 |
 
 ------------------------------------------------------------------------
 
@@ -125,7 +125,7 @@ The record, and the user or the group whose share to remove.
 
 > **FindUsersArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:420
+Defined in: srcts/api/types.gen.ts:424
 
 What the names of the users start with.
 
@@ -133,7 +133,7 @@ What the names of the users start with.
 
 | Property | Type     | Description                 | Defined in                 |
 |----------|----------|-----------------------------|----------------------------|
-|  `query` | `string` | The start of a user’s name. | srcts/api/types.gen.ts:424 |
+|  `query` | `string` | The start of a user’s name. | srcts/api/types.gen.ts:428 |
 
 ------------------------------------------------------------------------
 
@@ -141,7 +141,7 @@ What the names of the users start with.
 
 > **FindUsersReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:430
+Defined in: srcts/api/types.gen.ts:434
 
 The users whose name starts with the query.
 
@@ -149,7 +149,7 @@ The users whose name starts with the query.
 
 | Property | Type         | Description | Defined in                 |
 |----------|--------------|-------------|----------------------------|
-|  `users` | `object`\[\] | The users.  | srcts/api/types.gen.ts:434 |
+|  `users` | `object`\[\] | The users.  | srcts/api/types.gen.ts:438 |
 
 ------------------------------------------------------------------------
 
@@ -157,7 +157,7 @@ The users whose name starts with the query.
 
 > **FindGroupsArgs** = `object`
 
-Defined in: srcts/api/types.gen.ts:453
+Defined in: srcts/api/types.gen.ts:457
 
 What the names of the groups start with.
 
@@ -165,7 +165,7 @@ What the names of the groups start with.
 
 | Property | Type     | Description                  | Defined in                 |
 |----------|----------|------------------------------|----------------------------|
-|  `query` | `string` | The start of a group’s name. | srcts/api/types.gen.ts:457 |
+|  `query` | `string` | The start of a group’s name. | srcts/api/types.gen.ts:461 |
 
 ------------------------------------------------------------------------
 
@@ -173,7 +173,7 @@ What the names of the groups start with.
 
 > **FindGroupsReply** = `object`
 
-Defined in: srcts/api/types.gen.ts:463
+Defined in: srcts/api/types.gen.ts:467
 
 The groups whose name starts with the query.
 
@@ -181,4 +181,4 @@ The groups whose name starts with the query.
 
 | Property  | Type         | Description | Defined in                 |
 |-----------|--------------|-------------|----------------------------|
-|  `groups` | `object`\[\] | The groups. | srcts/api/types.gen.ts:467 |
+|  `groups` | `object`\[\] | The groups. | srcts/api/types.gen.ts:471 |

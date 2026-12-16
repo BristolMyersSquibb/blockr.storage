@@ -174,12 +174,12 @@ marked `?` may be left out.
 |:---|:---|:---|:---|
 | `capabilities` | None | `{ api, saving, versioning, sharing, visibility, user_discovery, group_discovery }` |  |
 | `user` | None | `{ owner, name }` |  |
-| `list_records` | None | `{ records }`, each of `records` `{ owner, key, saved, writable }` |  |
+| `list_records` | None | `{ records }`, each of `records` `{ owner, key, name?, saved, writable }` |  |
 | `record_versions` | `{ owner, key }` | `{ versions }`, each of `versions` `{ version, saved }` | `not_found` |
 | `read_version` | `{ owner, key, version? }` | `{ version, saved, board }` | `not_found` |
 | `suggest_key` | `{ name }` | `{ key }` |  |
-| `create_record` | `{ key }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key`, `forbidden` |
-| `add_version` | `{ owner, key }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
+| `create_record` | `{ key, name }` in the query, and the board as the body | `{ owner, key, version, saved }` | `key_taken`, `invalid_key`, `forbidden` |
+| `add_version` | `{ owner, key, name }` in the query, and the board as the body | `{ version, saved }` | `not_found`, `forbidden` |
 | `delete_version` | `{ owner, key, version }` | `{}` | `not_found`, `forbidden` |
 | `delete_record` | `{ owner, key }` | `{}` | `not_found`, `forbidden` |
 | `access` | `{ owner, key }` | `{ access, shares }`, each of `shares` `{ principal, name, username?, group, writable }` | `not_found` |
@@ -290,11 +290,14 @@ refuses with `forbidden` too.
 The operations `create_record` and `add_version` take the JSON board
 alone as the body of the request, and their other args in the URL’s
 query. So a service can store the board as it came, without reading it.
-This is how the client adds a version to the record `sales-review` of
-the user `jane`:
+The query also holds the board’s name, `name`. The service keeps that
+name with the record, and replaces it at each save. The reply of
+`list_records` gives it as each record’s `name`, which the plugin shows
+in its workflows menu. This is how the client adds a version to the
+record `sales-review` of the user `jane`:
 
 ``` http
-POST /storage/add_version?owner=jane&key=sales-review HTTP/1.1
+POST /storage/add_version?owner=jane&key=sales-review&name=Sales%20review HTTP/1.1
 Host: example.com
 Content-Type: application/json
 
