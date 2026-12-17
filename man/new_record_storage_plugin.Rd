@@ -41,6 +41,11 @@ with its name, "Record storage", and its module, \code{js/record-storage.js} (se
 So \code{\link[blockr.core:available_plugins]{blockr.core::available_plugins()}} gives the class wherever blockr.storage
 is installed, and every app there saves through it, in place of core's
 storage plugin.
+A script that relies on the plugin still puts it on its board, as
+\code{new_board(plugins = list(new_record_storage_plugin()))}, since the default
+of \code{\link[blockr.core:serve]{blockr.core::serve()}} may change.
+If the app's plugins then lack the plugin's class, \code{serve()} stops with an
+error that names the class.
 A script that keeps core's storage plugin leaves blockr.storage's out of the
 rows that it passes to \code{\link[blockr.core:serve]{blockr.core::serve()}} in \code{plugins}, as in
 \code{subset(available_plugins(), package != "blockr.storage")}.
