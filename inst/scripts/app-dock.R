@@ -1,8 +1,8 @@
 # Runs an app with the dock, whose board saves through Record storage.
 # The board holds the plugin, so that `serve()` stops if the app's plugins
 # lack it.
-# The default of `serve()` runs the plugin wherever blockr.storage is
-# installed, but that default may change.
+# By default, `serve()` runs the plugin wherever blockr.storage is installed,
+# but that default may change.
 # The dock draws the plugin's controls in its navbar, and the item that
 # `navbar_storage("avatar")` appends places the avatar after the options
 # button.

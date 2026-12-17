@@ -69,7 +69,8 @@ serve(
 
 The function `new_record_storage_plugin()` takes no arguments, since the plugin does not keep state in the board.
 In blockr.session, `manage_project()` takes the plugin's server and UI, which default to `manage_project_server` and `manage_project_ui`.
-In blockr.storage, the plugin's module draws its storage controls in the browser, and nothing in R takes the place of these three functions.
+In blockr.storage, the plugin's module gives its storage controls, which the frontend draws in the browser.
+Nothing in R takes the place of these three functions.
 So a script also drops a server or a UI of its own that it passed to `manage_project()`.
 
 The `plugins` of `serve()` default to every plugin class that `available_plugins()` lists.
@@ -196,7 +197,8 @@ In blockr.session, the blockr option `session_autosave` turns drafts on.
 It gives the seconds between two checks of the board, and blockr.session writes each draft to the backend, as a pin.
 If it is unset, or 0 or less, drafts are off.
 
-In blockr.storage, the plugin writes drafts in every app, to the browser's own storage, so drafts need no backend.
+In blockr.storage, the plugin writes drafts in every app by default.
+It writes them to the browser's own storage, so drafts need no backend.
 If the plugin finds unsaved work on the board, it writes a draft.
 The blockr option `storage_drafts` says when the plugin checks the board after a change:
 
@@ -216,8 +218,10 @@ The value 0 turns drafts off in blockr.session, but has the plugin check after e
 So a script never carries a 0 over.
 
 The blockr option `session_draft_ttl` becomes `storage_draft_ttl`: the number of days that a draft lasts, 7 by default.
-In blockr.session, only the draft of a board that no record holds expires, and its days count from when blockr.session first wrote it.
-In blockr.storage, every draft expires, and its days count from when the plugin last wrote it.
+In blockr.session, a draft expires only if no record holds its board.
+Its days count from when blockr.session first wrote it.
+In blockr.storage, every draft expires.
+Its days count from when the plugin last wrote it.
 The plugin takes a number of days above 0.
 In blockr.session, a value of 0 or less gives 7 days, so a script that sets such a value drops it.
 
@@ -348,7 +352,7 @@ It writes each JSON board back as a new version of its pin, under the pin tag `b
 So the record keeps its key, and each link to the record opens it ([Links to saved records](#saved-links)).
 The plugin lists each record under the title of its latest version.
 The plugin sets that title to the name of the board each time that it saves.
-So the loop gives the new version the name of the converted board as its title.
+So the deployment gives the new version the name of the converted board as its title.
 This loop converts the records on a pins folder board:
 
 ```{r, eval = FALSE}
@@ -403,7 +407,7 @@ Connect takes a title of 3 to 1024 characters.
 If the name of a converted board has another length, such as "Q3", Connect refuses the upload of its pin.
 The deployment then gives that pin its key as the title.
 The plugin does not save the board again until the user renames it.
-The plugin applies the tag only when it creates a record.
+The plugin applies the Connect tag of `storage_tag` only when it creates a record.
 So if the deployment sets `storage_tag`, it also applies that Connect tag to each record that it converts.
 Connect's API applies a tag to a content item with a `POST` of the tag's id to `/v1/content/{guid}/tags`.
 The function `pins::pin_meta()` gives the guid of a pin as `meta$local$content_id`.
@@ -424,7 +428,7 @@ The plugin does not read any other parameter of the URLs of blockr.session, and 
   In blockr.session, `board_name` named the record if `id` was missing.
 - A link with `new` or `recover` opens the record that its `id` names, or else the script's board.
 - A bare `recover` no longer opens the list of drafts.
-  The plugin's drafts button shows whenever a draft waits.
+  The plugin's drafts button shows whenever a draft waits, unless `storage_drafts` is `FALSE`.
 
 ## Drafts that blockr.session saved {#saved-drafts}
 
@@ -452,7 +456,7 @@ The table gives each function of blockr.session that is gone, with what takes it
 | Function of blockr.session | In blockr.storage |
 |---|---|
 | `manage_project()` | `new_record_storage_plugin()`, in the `plugins` of `new_board()` |
-| `manage_project_server()` and `manage_project_ui()` | Nothing, since the plugin's module draws its storage controls in the browser |
+| `manage_project_server()` and `manage_project_ui()` | Nothing, since the plugin's module gives its storage controls, which the frontend draws in the browser |
 | `rack_loader()` | Nothing, since the plugin opens the record that the URL names |
 | `user_pins_board()` | The blockr option `pins_backend` ([The backend](#the-backend)) |
 | `avatar_navbar_item()` | The `navbar_storage("avatar")` of blockr.dock |
