@@ -37,6 +37,8 @@ navbar:
     articles:
       text: Articles
       menu:
+      - text: Record storage
+        href: articles/record-storage.html
       - text: Write a storage service
         href: articles/storage-service.html
       - text: Migration notes for app scripts
@@ -52,6 +54,7 @@ articles:
   - articles/client
 - title: Articles
   contents:
+  - record-storage
   - storage-service
   - migration-notes
 - title: internal
