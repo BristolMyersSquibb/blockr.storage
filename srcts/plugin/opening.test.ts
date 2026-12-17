@@ -8,12 +8,12 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago.
 
-import type { Json, Notification } from "@blockr/core";
+import type { Json } from "@blockr/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, FOLDER, started, stopAll } from "../testing/index.ts";
-import type { Started, StoredRecord } from "../testing/index.ts";
+import { before, boardText, deferred, FOLDER, notices, started, stopAll } from "../testing/index.ts";
+import type { StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
   stopAll();
@@ -34,16 +34,6 @@ function seeded(): StoredRecord[] {
     },
     { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
-}
-
-// The notifications that hold, by their codes, their sources' kinds and their
-// messages.
-function notices(of: Started): { kind: string; code: string; message: string }[] {
-  return of.stub.core.notifications.get().map((n: Notification) => ({
-    kind: n.source.kind,
-    code: n.source.kind === "r" ? "" : n.source.code,
-    message: n.message,
-  }));
 }
 
 describe("opening a record", () => {
@@ -85,7 +75,7 @@ describe("opening a record", () => {
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
-    expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists." }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists.", severity: "error" }]);
   });
 
   test("takes back why an opening failed once a record opens", async () => {
@@ -121,7 +111,11 @@ describe("opening a record", () => {
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.control("status")).toMatchObject({ tooltip: "sales-review · Saved at 09:19" });
-    expect(notices(s)).toEqual([expect.objectContaining({ kind: "core", code: "board_open_failed" })]);
+    // Core cannot tell which plugin opened the board, so its notification of
+    // why does not name a module.
+    // The test therefore looks for it among all of core's notifications.
+    expect(s.stub.core.notifications.get().map((n) => n.source)).toContainEqual({ kind: "core", code: "board_open_failed" });
+    expect(notices(s)).toEqual([]);
   });
 
   test("opens one board at a time, with every control that opens a board greyed out meanwhile", async () => {
@@ -155,7 +149,7 @@ describe("opening a record", () => {
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read." }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read.", severity: "error" }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["version-1", "all-versions"]);
   });
@@ -263,6 +257,6 @@ describe("Download", () => {
 
     await s.run("save-menu", "download");
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "not_found", message: "No such version." }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "not_found", message: "No such version.", severity: "error" }]);
   });
 });

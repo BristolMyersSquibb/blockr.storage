@@ -11,11 +11,11 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago.
 
-import type { Json, Notification, StorageControl } from "@blockr/core";
+import type { Json, StorageControl } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, StorageClient } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, notices, started, stopAll } from "../testing/index.ts";
 import type { MemoryBackend, Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -37,7 +37,7 @@ const CAPABILITIES: CapabilitiesReply = {
 };
 
 // What the service says as it refuses the user.
-const REFUSED = { code: "unauthorized", message: "Sign in to open and save workflows.", severity: "error" };
+const REFUSED = { kind: "module", code: "unauthorized", message: "Sign in to open and save workflows.", severity: "error" };
 
 // The records that the backend keeps as each test starts.
 function seeded(): StoredRecord[] {
@@ -95,16 +95,6 @@ function shape(controls: readonly StorageControl[]): unknown[] {
     if (control.kind === "button") return Object.fromEntries(Object.entries(control).filter(([name]) => name !== "run"));
     return control;
   });
-}
-
-// The notifications that hold, by their codes, their messages and their
-// severities.
-function notices(of: Started): { code: string; message: string; severity: string }[] {
-  return of.stub.core.notifications.get().map((n: Notification) => ({
-    code: n.source.kind === "r" ? "r" : n.source.code,
-    message: n.message,
-    severity: n.severity,
-  }));
 }
 
 // The controls of a plugin that lists no records and greys out Save.
@@ -197,6 +187,7 @@ describe("a backend that speaks another version of the storage API", () => {
     });
 
     const mismatch = {
+      kind: "module",
       code: "api_mismatch",
       message: "The storage service speaks version 2 of the storage API, but this app speaks version 1.",
       severity: "error",

@@ -8,11 +8,10 @@
 // sales-review, saved 5 minutes ago, and john's q3-cohorts, saved an hour ago,
 // to which john lets jane save.
 
-import type { Notification } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { expectedErrors } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, notices, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -29,16 +28,6 @@ function seeded(): StoredRecord[] {
 
 // Every capability of sharing, as Connect gives them.
 const SHARING = { sharing: true, visibility: true, user_discovery: true, group_discovery: true };
-
-// The notifications of Record storage that hold, by their codes, messages and
-// severities. Those that R, core or another plugin raised do not count.
-function notices(of: Started): { code: string; message: string; severity: string }[] {
-  return of.stub.core.notifications.get().flatMap((n: Notification) =>
-    n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === of.plugin
-      ? [{ code: n.source.code, message: n.message, severity: n.severity }]
-      : [],
-  );
-}
 
 // The ids of the Save menu's items.
 function saveMenu(s: Started): string[] {
@@ -155,7 +144,7 @@ describe("Share…", () => {
     s.sharings[0]?.sharing.onFailureAfterClose(new StorageError("forbidden", "You may not share jane/sales-review."));
 
     expect(notices(s)).toEqual([
-      { code: "forbidden", message: "Your change to the sharing settings of sales-review failed. You may not share jane/sales-review.", severity: "error" },
+      { kind: "module", code: "forbidden", message: "Your change to the sharing settings of sales-review failed. You may not share jane/sales-review.", severity: "error" },
     ]);
 
     void s.run("save-menu", "share");
