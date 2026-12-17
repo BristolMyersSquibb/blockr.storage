@@ -38,7 +38,7 @@ describe("logFault()", () => {
     expect(errors[0]).toBeInstanceOf(Error);
   });
 
-  test("logs nothing for a StorageError, with which the client rejects for each failure of a call", () => {
+  test("logs nothing for a StorageError, with which the client rejects whenever a call fails", () => {
     const { errors, log } = heldLog();
 
     logFault(log, new StorageError("failed", "The storage service could not be reached."), "Record storage could not list the records");
@@ -46,7 +46,7 @@ describe("logFault()", () => {
     expect(errors).toEqual([]);
   });
 
-  test("logs a thrown value that is no Error by its text, with the value as the cause", () => {
+  test("logs a thrown value that is not an Error by its text, with the value as the cause", () => {
     const { errors, log } = heldLog();
 
     logFault(log, "The reply is no object.", "Record storage could not list the records");

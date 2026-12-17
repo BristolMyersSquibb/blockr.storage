@@ -136,7 +136,7 @@ describe("a first save", () => {
     expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Iris review": ${fault.message}`, cause: fault }]);
   });
 
-  test("closes the chooser where the plugin's own code fails after create_record created the record, and logs the fault rather than show it as a failure", async () => {
+  test("closes the chooser if the plugin's own code fails after create_record created the record, and logs the fault rather than show it as a failure", async () => {
     const errors = expectedErrors(/Record storage created the record iris-review, but could not hold it as the open record/);
     const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
     const s = await started({ records: seeded() });
@@ -337,7 +337,7 @@ describe("Save", () => {
     expect(s.backend.records[0]?.versions).toHaveLength(2);
   });
 
-  test("reports no failure where the plugin's own code fails after the version has landed, and rejects with the fault, which the frontend logs", async () => {
+  test("does not report a failure if the plugin's own code fails after add_version stored the version, and rejects with the fault, which the frontend logs", async () => {
     const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
     const s = await withOpen("open-1");
     await s.run("save-menu", "versions", "version-2");

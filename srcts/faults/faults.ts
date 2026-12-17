@@ -1,14 +1,14 @@
 // What logs a fault of code that a caller of the client of the storage API
-// caught. The client rejects with a StorageError for each failure of a call,
-// so any other error that a caller catches is a fault of code.
+// caught. The client rejects with a StorageError whenever a call fails, so any
+// other error that a call rejects with is a fault of code.
 
 import type { Log } from "@blockr/core";
 import { errorMessage } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 
 /**
- * Logs what a caller of the client caught at error, unless it is a
- * StorageError, which is how the client reports each failure of a call.
+ * Logs at error what a caller of the client caught, unless it is a
+ * StorageError, with which the client rejects whenever a call fails.
  * Anything else is a fault of code, which someone has to fix. The line's Error
  * says what failed, and carries the fault as its cause, with the fault's stack.
  */

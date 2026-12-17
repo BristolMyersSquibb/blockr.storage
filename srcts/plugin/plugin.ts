@@ -106,10 +106,10 @@
 // upload, raises a notification for each that failed.
 // Core withdraws them all as the next board opens.
 //
-// The client rejects with a StorageError for each failure of a call, so any
-// other error that a call rejects with is a fault of code. The plugin logs
-// such a fault at error, through logFault(), and otherwise treats it as a
-// failure of the call.
+// The client rejects with a StorageError whenever a call fails, so any other
+// error that a call rejects with is a fault of code. The plugin logs such a
+// fault at error, through logFault(), and otherwise treats it as a failure of
+// the call.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
 import { asError, download, errorMessage } from "@blockr/core/util";
@@ -542,9 +542,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Save does nothing before the backend has answered as the plugin starts,
   // or if the backend saves nothing. Its control is greyed out then, but its
   // shortcut may still run it.
-  // A save fails only where add_version fails. A fault of the plugin's own
-  // code after the version has landed leaves save(), and the frontend that
-  // ran Save logs it.
+  // A save fails only if add_version fails. If the plugin's own code fails
+  // after add_version has stored the version, save() rejects with the fault,
+  // and the frontend that ran Save logs it.
   async function save(): Promise<void> {
     const at = core;
     const made = client;
@@ -663,12 +663,11 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   }
 
   // Creates a record under the key, with the board on the page as its first
-  // version, and holds it as open. It resolves with the failure's message where
-  // create_record fails, which the key chooser shows, so that it raises no
-  // notification. A fault of the plugin's own code after the record was
-  // created is no such failure: the plugin logs it, and resolves with
-  // undefined all the same, so that the chooser closes, since the record
-  // exists.
+  // version, and holds it as open. If create_record fails, it resolves with the
+  // failure's message, which the key chooser shows, so that it raises no
+  // notification. If the plugin's own code fails after create_record has
+  // created the record, create() logs the fault and resolves with undefined.
+  // The chooser then closes, since the record exists.
   async function create(made: StorageClient, at: CoreApi, key: Key): Promise<string | undefined> {
     const board = at.store.board();
     const step = at.store.lastUndoStep();
