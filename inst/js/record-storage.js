@@ -2003,6 +2003,8 @@ function recordStorage(options = {}) {
   }
   function reach(made) {
     return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "rejected") logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
+      if (who.status === "rejected") logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
       if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
         return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
@@ -2011,21 +2013,10 @@ function recordStorage(options = {}) {
       }
       reached = true;
       starting = false;
-      if (capable.status === "fulfilled") {
-        capabilities = capable.value;
-        notice("capabilities");
-      } else {
-        capabilities = void 0;
-        logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
-        notice("capabilities", failure2(capable.reason));
-      }
-      if (who.status === "fulfilled") {
-        user = who.value;
-        notice("user");
-      } else {
-        logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
-        notice("user", failure2(who.reason));
-      }
+      capabilities = capable.status === "fulfilled" ? capable.value : void 0;
+      notice("capabilities", ...capable.status === "rejected" ? [failure2(capable.reason)] : []);
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", ...who.status === "rejected" ? [failure2(who.reason)] : []);
       emit();
       listRecords(made);
       return void 0;

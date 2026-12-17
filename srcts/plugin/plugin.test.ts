@@ -11,9 +11,9 @@ import type { Json, StorageControl } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { before, boardText, deferred, ENDPOINT, errorsLogged, started, stopAll } from "../testing/index.ts";
-import type { StoredRecord } from "../testing/index.ts";
+import type { MemoryBackend, StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
-import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
+import type { CapabilitiesReply, ListRecordsReply, StorageClient } from "../client/index.ts";
 import { recordStorage } from "./index.ts";
 
 afterEach(() => {
@@ -357,22 +357,55 @@ describe("the controls", () => {
 
   test("log the backend's capabilities and user that fail for a fault of code at error, and still tell the user why", async () => {
     const errors = expectedErrors(/Record storage could not read the backend's capabilities/, /Record storage could not read who the user is/);
-    const capable = new TypeError("The reply of capabilities is no object.");
-    const whom = new TypeError("The reply of user is no object.");
+    const capabilitiesFault = new TypeError("The reply of capabilities is no object.");
+    const userFault = new TypeError("The reply of user is no object.");
     const s = await started({
       records: seeded(),
-      client: (backend) => ({ ...backend.client, capabilities: () => Promise.reject(capable), user: () => Promise.reject(whom) }),
+      client: (backend) => ({ ...backend.client, capabilities: () => Promise.reject(capabilitiesFault), user: () => Promise.reject(userFault) }),
     });
 
     expect(errors).toHaveLength(2);
     expect(errorsLogged(s)).toEqual([
-      { message: "Record storage could not read the backend's capabilities: The reply of capabilities is no object.", cause: capable },
-      { message: "Record storage could not read who the user is: The reply of user is no object.", cause: whom },
+      { message: "Record storage could not read the backend's capabilities: The reply of capabilities is no object.", cause: capabilitiesFault },
+      { message: "Record storage could not read who the user is: The reply of user is no object.", cause: userFault },
     ]);
     expect(s.stub.core.notifications.get().map((n) => [n.source.kind === "module" ? n.source.code : "", n.message])).toEqual([
       ["failed", "The reply of capabilities is no object."],
       ["failed", "The reply of user is no object."],
     ]);
+  });
+
+  // Each case makes the backend one that the plugin does not use, through one
+  // of its two calls, and has the other call fail for a fault of code. Each
+  // ends with what the plugin's line for the fault says failed.
+  const refusedWithFault: [string, (backend: MemoryBackend, fault: Error) => StorageClient, string][] = [
+    [
+      "refuses the user with unauthorized, while its capabilities fail",
+      (backend, fault) => ({
+        ...backend.client,
+        capabilities: () => Promise.reject(fault),
+        user: () => Promise.reject(new StorageError("unauthorized", "Nobody is signed in.")),
+      }),
+      "Record storage could not read the backend's capabilities",
+    ],
+    [
+      "speaks another version of the storage API, while its user fails",
+      (backend, fault) => ({
+        ...backend.client,
+        capabilities: () => backend.client.capabilities().then((reply) => ({ ...reply, api: 2 })),
+        user: () => Promise.reject(fault),
+      }),
+      "Record storage could not read who the user is",
+    ],
+  ];
+
+  test.each(refusedWithFault)("log the fault of the other call at error if the backend %s", async (_, client, failed) => {
+    const errors = expectedErrors(new RegExp(failed));
+    const fault = new TypeError("The reply is no object.");
+    const s = await started({ records: seeded(), client: (backend) => client(backend, fault) });
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `${failed}: The reply is no object.`, cause: fault }]);
   });
 
   test("keep the listing of the latest call, whatever order the replies come in", async () => {

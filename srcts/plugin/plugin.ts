@@ -107,9 +107,11 @@
 // Core withdraws them all as the next board opens.
 //
 // The client rejects with a StorageError whenever a call fails, so any other
-// error that a call rejects with is a fault of code. The plugin logs such a
-// fault at error, through logFault(), and otherwise treats it as a failure of
-// the call.
+// error that a call rejects with is a fault of code. When the plugin catches
+// such a fault, it logs the fault at error, through logFault(), and otherwise
+// treats the fault as a failure of the call. The plugin does not catch a
+// fault of read_version in load(): core logs what load() rejects with, at
+// error.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
 import { asError, download, errorMessage } from "@blockr/core/util";
@@ -369,9 +371,12 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // If the backend speaks another version of the storage API than the client,
   // or refuses the user with unauthorized, the plugin does not use it. If
   // either call fails otherwise, the plugin tells the user why, and lists the
-  // records still.
+  // records still. It logs a fault of either call whether or not it uses the
+  // backend.
   function reach(made: StorageClient): Promise<Raised | undefined> {
     return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "rejected") logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
+      if (who.status === "rejected") logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
       if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
         return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
@@ -380,21 +385,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
       reached = true;
       starting = false;
-      if (capable.status === "fulfilled") {
-        capabilities = capable.value;
-        notice("capabilities");
-      } else {
-        capabilities = undefined;
-        logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
-        notice("capabilities", failure(capable.reason));
-      }
-      if (who.status === "fulfilled") {
-        user = who.value;
-        notice("user");
-      } else {
-        logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
-        notice("user", failure(who.reason));
-      }
+      capabilities = capable.status === "fulfilled" ? capable.value : undefined;
+      notice("capabilities", ...(capable.status === "rejected" ? [failure(capable.reason)] : []));
+      if (who.status === "fulfilled") user = who.value;
+      notice("user", ...(who.status === "rejected" ? [failure(who.reason)] : []));
       emit();
       listRecords(made);
       return undefined;
