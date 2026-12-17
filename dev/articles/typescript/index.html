@@ -42,7 +42,9 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../../articles/storage-service.html">Write a storage service</a></li>
+<li><a class="dropdown-item" href="../../articles/record-storage.html">Record storage</a></li>
+    <li><a class="dropdown-item" href="../../articles/storage-service.html">Write a storage service</a></li>
+    <li><a class="dropdown-item" href="../../articles/migration-notes.html">Migration notes for app scripts</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../../news/index.html">Changelog</a></li>
@@ -83,22 +85,10 @@
     
     
 <div class="section level2">
-<h2 id="srctsclient">srcts/client<a class="anchor" aria-label="anchor" href="#srctsclient"></a>
+<h2 id="the-module-of-blockr-storage">The module of blockr.storage<a class="anchor" aria-label="anchor" href="#the-module-of-blockr-storage"></a>
 </h2>
-<p>The client of the storage API, through which Record storage reaches
-every backend, so that its controls and dialogs know no backend. The
-plugin makes the client from R’s reply to its request
-<code>backend</code>, with <a href="Storage-client.html#createstorageclient">createStorageClient</a>.
-The client sends each operation over HTTP, to a service of the
-deployment’s own or to R, which serves the API at an endpoint of the
-page’s Shiny session, on Connect or on a pins folder.</p>
-<p>Hey API writes the types of the operations’ args and replies from the
-API’s description, <code>inst/storage-api.json</code>, which a service
-is written against in any language. The args and the replies keep the
-API’s snake_case.</p>
-<div class="section level3">
-<h3 id="the-client">The client<a class="anchor" aria-label="anchor" href="#the-client"></a>
-</h3>
+<p>The module that core mounts, with the major of core’s JS API that it
+was built against and its default export.</p>
 <table class="table">
 <colgroup>
 <col width="50%">
@@ -109,63 +99,13 @@ API’s snake_case.</p>
 <th>Description</th>
 </tr></thead>
 <tbody><tr class="odd">
-<td><a href="Storage-client.html">Storage client</a></td>
-<td>The client of the storage API, which the plugin makes from R’s reply
-to its request <code>backend</code>, the version of the storage API that
-it speaks, and the error with which its methods reject.</td>
+<td><a href="Record-storage.html">Record storage</a></td>
+<td>The module of Record storage’s plugin class, record_storage_plugin
+of blockr.storage.</td>
 </tr></tbody>
 </table>
 </div>
-<div class="section level3">
-<h3 id="args-and-replies">Args and replies<a class="anchor" aria-label="anchor" href="#args-and-replies"></a>
-</h3>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr class="header">
-<th>Page</th>
-<th>Description</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td><a href="Records-and-versions.html">Records and versions</a></td>
-<td>What names a record and a version, the JSON board that a version
-holds, and the empty args and reply.</td>
-</tr>
-<tr class="even">
-<td><a href="The-backend-and-its-user.html">The backend and its
-user</a></td>
-<td>The replies of <code>capabilities</code> and <code>user</code>.</td>
-</tr>
-<tr class="odd">
-<td><a href="Listing-and-reading.html">Listing and reading</a></td>
-<td>The args and the replies of <code>list_records</code>,
-<code>record_versions</code> and <code>read_version</code>.</td>
-</tr>
-<tr class="even">
-<td><a href="Saving.html">Saving</a></td>
-<td>The args and the replies of <code>suggest_key</code>,
-<code>create_record</code>, <code>add_version</code>,
-<code>delete_version</code> and <code>delete_record</code>, which the
-capability <code>saving</code> gives.</td>
-</tr>
-<tr class="odd">
-<td><a href="Sharing.html">Sharing</a></td>
-<td>The args and the replies of <code>access</code> and
-<code>set_access</code>, which the capability <code>visibility</code>
-gives, of <code>share</code> and <code>unshare</code>, which
-<code>sharing</code> gives, and of <code>find_users</code> and
-<code>find_groups</code>, which <code>user_discovery</code> and
-<code>group_discovery</code> give.</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
-    </nav></aside>
+  </main>
 </div>
 
 

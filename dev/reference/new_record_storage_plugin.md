@@ -50,8 +50,13 @@ So
 [`blockr.core::available_plugins()`](https://bristolmyerssquibb.github.io/blockr.core/reference/new_plugin.html)
 gives the class wherever blockr.storage is installed, and every app
 there saves through it, in place of core's storage plugin. A script that
-keeps core's storage plugin leaves blockr.storage's out of the rows that
-it passes to
+relies on the plugin still puts it on its board, as
+`new_board(plugins = list(new_record_storage_plugin()))`, since the
+default of
+[`blockr.core::serve()`](https://bristolmyerssquibb.github.io/blockr.core/reference/serve.html)
+may change. If the app's plugins then lack the plugin's class, `serve()`
+stops with an error that names the class. A script that keeps core's
+storage plugin leaves blockr.storage's out of the rows that it passes to
 [`blockr.core::serve()`](https://bristolmyerssquibb.github.io/blockr.core/reference/serve.html)
 in `plugins`, as in
 `subset(available_plugins(), package != "blockr.storage")`. The module

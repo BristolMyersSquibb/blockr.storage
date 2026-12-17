@@ -46,7 +46,9 @@ arguments."><meta name="robots" content="noindex"><script>if (window.mermaid) me
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/storage-service.html">Write a storage service</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/record-storage.html">Record storage</a></li>
+    <li><a class="dropdown-item" href="../articles/storage-service.html">Write a storage service</a></li>
+    <li><a class="dropdown-item" href="../articles/migration-notes.html">Migration notes for app scripts</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -120,6 +122,11 @@ with its name, "Record storage", and its module, <code>js/record-storage.js</cod
 So <code><a href="https://bristolmyerssquibb.github.io/blockr.core/reference/new_plugin.html" class="external-link">blockr.core::available_plugins()</a></code> gives the class wherever blockr.storage
 is installed, and every app there saves through it, in place of core's
 storage plugin.
+A script that relies on the plugin still puts it on its board, as
+<code>new_board(plugins = list(new_record_storage_plugin()))</code>, since the default
+of <code><a href="https://bristolmyerssquibb.github.io/blockr.core/reference/serve.html" class="external-link">blockr.core::serve()</a></code> may change.
+If the app's plugins then lack the plugin's class, <code>serve()</code> stops with an
+error that names the class.
 A script that keeps core's storage plugin leaves blockr.storage's out of the
 rows that it passes to <code><a href="https://bristolmyerssquibb.github.io/blockr.core/reference/serve.html" class="external-link">blockr.core::serve()</a></code> in <code>plugins</code>, as in
 <code>subset(available_plugins(), package != "blockr.storage")</code>.

@@ -19,7 +19,7 @@ unsaved work that the plugin keeps in the browser’s own storage
 that the module holds, the modules that it calls and the tests that show
 how it behaves. The [TypeScript
 reference](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/index.md)
-holds the signatures.
+documents the module that core mounts for the plugin’s class.
 
 ## The source
 
@@ -260,14 +260,19 @@ names what is missing, and R never answers that there is no backend.
 
 The tests of the exchange run against fixtures of Connect’s replies, in
 [`tests/testthat/_fixtures/connect/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/_fixtures/connect).
-A run of the tests records them where the environment variables
-`CONNECT_SERVER` and `CONNECT_API_KEY_A` name a Connect server and a key
-on it. Only content that runs on Connect can exchange a session token,
-so the run deploys the small plumber API of
+A run of the tests records them if the environment variables
+`CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B` name a
+Connect server and the keys of two accounts on it, both of the Publisher
+role. Only content that runs on Connect can exchange a session token, so
+the run deploys the small plumber API of
 [`tests/testthat/connect-api/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/tests/testthat/connect-api)
 to the server, which makes the calls from inside Connect, and deletes it
-as the run ends. For an app with two integrations, the run needs a
-second integration on the server besides the Visitor API Key
+as the run ends. The first account owns the API. The run gives the
+second account the role `viewer` on the API and calls the API with the
+second account’s key. This way, the API exchanges the session token of a
+visitor who does not own the API. The run checks that the key from the
+exchange names the second account. For an app with two integrations, the
+run needs a second integration on the server besides the Visitor API Key
 integration, which an administrator adds. One of the template
 `anthropic` with a made-up key will do, since the run never uses it.
 
@@ -340,21 +345,31 @@ call them through R’s endpoint, as the client does, against fixtures of
 the calls that R makes to Connect. A fixture holds the calls of one test
 in order: each call’s method, URL and body, and Connect’s reply. A test
 fails if R makes other calls than the fixture holds, in another order,
-with another body, or on another key than the visitor’s. A run of the
-tests records the fixtures if `CONNECT_SERVER` and `CONNECT_API_KEY_A`
-name a Connect server and a key on it, as it records those of the
-exchange. That run calls Connect from the R that runs the tests, with
-`CONNECT_API_KEY_A` as the visitor’s key. It creates the records that
-each test needs, and deletes them as the test ends. A fixture keeps only
-the test’s own records and the account of that key. The run puts made-up
-values in place of the server’s address and of the account’s names,
-email and GUID.
+with another body, or on another key than the visitor’s. The run that
+records the fixtures of the exchange also records the fixtures of these
+tests. It calls Connect from the R that runs the tests, with the first
+account’s key as the visitor’s key, or with the second account’s key if
+a test makes the second account the visitor. It creates the records that
+each test needs, as either account, and deletes them as the test ends.
+So the accounts share records with each other and with a group, and the
+tests of `share`, `unshare` and `access` replay Connect’s own replies.
+The second account adds a version, under a new name, to a record that
+the first account shares with it as a collaborator. The first account
+fails with 403 to add a version to a record that the second account
+shares with it as a viewer. A fixture keeps only the test’s own records,
+the two accounts, the group and the Connect tag of the run. The run puts
+made-up values in place of the server’s address and of each account’s
+names, email and GUID.
 
-Some cases need what the run cannot make with a key of the Publisher
-role: a Connect tag, a group, a share with another user, a refusal with
-403, and a deploy that fails. Their tests build Connect’s replies from
-the description of Connect’s API instead, with `built_call()` and
-`share_calls()` in
+An administrator creates the group and the Connect tag on the server
+once, since a key of the Publisher role may create neither. The group is
+`blockr-storage-fixtures`, and the tag is `fixtures` beneath the
+category `blockr-storage`, since Connect does not apply a category to
+content. The run cannot make four cases: a failure of Connect, a deploy
+that fails, a key whose role may not create or change content, and a
+content item that another tool made, such as one with no title. Their
+tests change the calls of a recorded fixture instead, with
+`built_call()` and `change_reply()` in
 [`helper-connect.R`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/tests/testthat/helper-connect.R).
 
 ## Record storage
@@ -664,13 +679,17 @@ From then on, the plugin keeps the URL in step with the open record:
 | A save creates a record, at a first save or through “Save as new workflow…” | Names the new record |
 | New, a save that finds the record deleted, or a board that opens without the plugin’s call | Names no record |
 
-The URL names `user` only if another user owns the record. It names
-`version` only if the user picked the version, in the version history or
-in a link, and the next save drops it. The plugin replaces the URL in
-place, through `history.replaceState()`. So Back leaves the app rather
-than opening the record before, which could drop unsaved work. The
-plugin keeps every other parameter of the URL, such as the dock’s
-`view`.
+The URL names `user` for every record. So the URL opens the record for
+every user who may open it. Today’s URL leaves `user` out if the user
+owns the record. If a URL does not name `user`, the plugin reads the
+record of the backend’s `user`, as step 2 above says. Once that record
+opens, the plugin replaces the URL with one that names `user`. The URL
+names `version` only if the user picked the version, in the version
+history or in a link, and the next save drops `version` from the URL.
+The plugin replaces the URL in place, through `history.replaceState()`.
+So Back leaves the app rather than opening the record before, which
+could drop unsaved work. The plugin keeps every other parameter of the
+URL, such as the dock’s `view`.
 
 Under the load lock, the page opens its opening board whatever the URL
 names. So the plugin leaves the URL as it is, and takes no record from
@@ -1046,6 +1065,8 @@ that names the record before the failure’s message.
 - **Data:** what `recordStorage()` makes, once per page.
 - **Calls:** the plugin.
 - **Tests:** none of its own, since it only calls `recordStorage()`.
+- **Reference:** [Record
+  storage](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Record-storage.md).
 
 ### The plugin
 
@@ -1267,17 +1288,10 @@ that names the record before the failure’s message.
   `fetch()` stubbed, to a service and to R’s endpoint. It checks what
   the client sends, and that each method resolves with the example of
   its reply and rejects with the example of each failure.
-- **Reference:** [Storage
-  client](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Storage-client.md),
-  [Records and
-  versions](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Records-and-versions.md),
-  [The backend and its
-  user](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/The-backend-and-its-user.md),
-  [Listing and
-  reading](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Listing-and-reading.md),
-  [Saving](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Saving.md)
-  and
-  [Sharing](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/typescript/Sharing.md).
+- **Reference:** the comments of the [client’s
+  source](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/client),
+  and the page [The storage
+  API](https://bristolmyerssquibb.github.io/blockr.storage/dev/articles/storage-api.md).
 
 ### The build
 
