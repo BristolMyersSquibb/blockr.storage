@@ -10,7 +10,7 @@ R serves the storage API at an endpoint of the page's Shiny session, which the p
 This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialogs and shares a record ([Record storage](#record-storage)).
 It also follows the drafts of unsaved work that the plugin keeps in the browser's own storage ([Drafts](#drafts)).
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
-The [TypeScript reference](typescript/index.html) documents the module that core mounts.
+The [TypeScript reference](typescript/index.html) documents the module that core loads.
 
 ## The source
 

@@ -9,16 +9,16 @@ import { typedocOptions } from "@blockr/ui/docs";
 // The package does not offer an entry that another package imports.
 // Its build bundles the client of the storage API into the module of its
 // plugin class.
-// So the reference documents only that module, which core mounts, by the name
-// of its folder in srcts/modules.
-// TypeDoc warns about a module that no page holds.
+// So the reference documents only that module, which core loads.
+// The page below names the module by its folder in srcts/modules.
+// TypeDoc warns about each module that the pages below do not name.
 export default typedocOptions({
   reference: {},
   modules: {
     title: "Record storage's module",
     description:
-      "The module of Record storage's plugin class, which core mounts. " +
-      "It gives the major of core's JS API that it was built against, and the class without its id as its default export.",
+      "Core loads the module of Record storage's plugin class. " +
+      "The module gives the major of core's JS API that it was built against, and the class without its id as its default export.",
     pages: [{ title: "Record storage", modules: ["record-storage"] }],
   },
 });
