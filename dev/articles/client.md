@@ -36,7 +36,7 @@ has every file outside a module import it through its `index.ts`, so the
 | [`chooser/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/chooser) | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
 | [`records/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/records) | The dialog of records, which “All workflows…” opens, and the dialog of versions, which “All versions…” opens. |
 | [`sharing/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/sharing) | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
-| [`overlay/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay) | How the key chooser, the dialogs and the sharing settings open at the end of the page’s body, and close, and the look that three dialogs share: the dialog of records, the dialog of versions and the drafts dialog. |
+| [`overlay/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay) | How the plugin’s dialogs open at the end of the page’s body and close, and the look that they share. |
 | [`labels/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels) | The text that the controls and the dialogs show, such as how long ago a version was saved. |
 | [`zip/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip) | The zip file in which the dialog of records downloads several records. |
 | [`icons/`](https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/icons) | The icons of Lucide that the plugin draws, which the build bundles into the package’s vendor file. |
@@ -1168,12 +1168,11 @@ that names the record before the failure’s message.
   `access` last gave, whether a change runs, and the failure that they
   show. The search holds what the user typed, the users and groups that
   it found, and its own failure.
-- **Calls:** React, `openOverlay()`, the client of the storage API and
-  the log of blockr.storage that the plugin passes, `errorMessage()` of
-  `@blockr/core/util`, blockr.ui’s `Modal`, `Dialog`, `Heading`,
-  `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `ComboBox`,
-  `ComboBoxItem`, `Icon`, `Text` and `Button`, and React Aria’s
-  `RadioGroup`.
+- **Calls:** React, `openOverlay()` and `StorageDialog`, the client of
+  the storage API and the log of blockr.storage that the plugin passes,
+  `errorMessage()` of `@blockr/core/util`, blockr.ui’s `RadioGroup`,
+  `Radio`, `GridList`, `GridListItem`, `ComboBox`, `ComboBoxItem`,
+  `Icon`, `Text` and `Button`, and React Aria’s `RadioGroup`.
 - **Tests:**
   [`sharing.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/sharing.test.tsx)
   draws the settings on happy-dom through blockr.ui’s stubs, over a
@@ -1186,11 +1185,15 @@ that names the record before the failure’s message.
 
 - **Entry point:**
   [`srcts/overlay/index.ts`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts),
-  which offers `openOverlay()`, `StorageDialog`, `TABLE_BOX` and
-  `TABLE_HEADER`. The key chooser, the dialogs and the sharing settings
-  open through `openOverlay()`. The dialog of records, the dialog of
-  versions and the drafts dialog draw themselves with `StorageDialog`,
-  and their tables with `TABLE_BOX` and `TABLE_HEADER`.
+  which offers `openOverlay()`, `StorageDialog`, `TITLE`, `TABLE_BOX`
+  and `TABLE_HEADER`. The key chooser, the dialogs and the sharing
+  settings open through `openOverlay()`. The dialog of records, the
+  dialog of versions, the drafts dialog and the sharing settings draw
+  themselves with `StorageDialog`. The dialog of records, the dialog of
+  versions and the drafts dialog hold a table, so they are `wide`. They
+  draw the table with `TABLE_BOX` and `TABLE_HEADER`. The key chooser
+  draws a modal of its own, since it ends with Cancel and Save in a
+  form. It takes the look of its title from `TITLE`.
 - **Data:** while an overlay is open, the element at the end of the
   page’s body in which React draws it.
 - **Calls:** React, and blockr.ui’s `Modal`, `Dialog`, `Heading` and
@@ -1199,6 +1202,9 @@ that names the record before the failure’s message.
   [`overlay.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx)
   opens an overlay on happy-dom, and closes it as the overlay closes and
   as its signal aborts.
+  [`dialog.test.tsx`](https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/dialog.test.tsx)
+  draws `StorageDialog` on happy-dom, and checks the size of its title,
+  the room below it, and the dialog’s width, with and without `wide`.
 
 ### The labels
 

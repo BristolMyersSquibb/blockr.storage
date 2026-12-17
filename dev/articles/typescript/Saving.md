@@ -41,7 +41,7 @@ The key that the backend makes from the name.
 ## CreateRecordArgs
 
 Defined in:
-[srcts/client/client.ts:113](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L113)
+[srcts/client/client.ts:113](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L113)
 
 The args of `createRecord()`. The client sends the board alone as the
 body of the request, and the key and the board’s name in the URL’s
@@ -51,9 +51,9 @@ query.
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:115](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L115) |
-|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L120) |
-|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:125](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L125) |
+|  `key` | `readonly` | `string` | The key to create the record under. | [srcts/client/client.ts:115](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L115) |
+|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:120](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L120) |
+|  `board` | `readonly` | `string` | The board of the record’s first version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:125](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L125) |
 
 ------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ The record that the operation created, with its first version.
 ## AddVersionArgs
 
 Defined in:
-[srcts/client/client.ts:133](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L133)
+[srcts/client/client.ts:133](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L133)
 
 The args of `addVersion()`. The client sends the board alone as the body
 of the request, and the owner, the key and the board’s name in the URL’s
@@ -89,10 +89,10 @@ query.
 
 | Property | Modifier | Type | Description | Defined in |
 |----|----|----|----|----|
-|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:135](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L135) |
-|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:137](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L137) |
-|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record in place of the one before, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:142](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L142) |
-|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:147](https://github.com/BristolMyersSquibb/blockr.storage/blob/e398835f14c7d42fbd315e55fb625ea4ad16a49d/srcts/client/client.ts#L147) |
+|  `owner` | `readonly` | `string` | The record’s owner. | [srcts/client/client.ts:135](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L135) |
+|  `key` | `readonly` | `string` | The record’s key. | [srcts/client/client.ts:137](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L137) |
+|  `name` | `readonly` | `string` | The board’s name, which the backend keeps with the record in place of the one before, so that `listRecords()` gives it without reading the board. | [srcts/client/client.ts:142](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L142) |
+|  `board` | `readonly` | `string` | The board of the new version, as the text of its JSON, as `core.store.save()` writes it. | [srcts/client/client.ts:147](https://github.com/BristolMyersSquibb/blockr.storage/blob/1aa4c703ca2ab1023cbb74bb0949abc2ee9c79eb/srcts/client/client.ts#L147) |
 
 ------------------------------------------------------------------------
 

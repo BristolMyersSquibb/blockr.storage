@@ -122,7 +122,7 @@
 </tr>
 <tr class="odd">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay" class="external-link"><code>overlay/</code></a></td>
-<td>How the key chooser, the dialogs and the sharing settings open at the end of the page’s body, and close, and the look that three dialogs share: the dialog of records, the dialog of versions and the drafts dialog.</td>
+<td>How the plugin’s dialogs open at the end of the page’s body and close, and the look that they share.</td>
 </tr>
 <tr class="even">
 <td><a href="https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/labels" class="external-link"><code>labels/</code></a></td>
@@ -779,20 +779,20 @@
 <li>
 <strong>Data:</strong> while the settings are open, the access and the shares that <code>access</code> last gave, whether a change runs, and the failure that they show. The search holds what the user typed, the users and groups that it found, and its own failure.</li>
 <li>
-<strong>Calls:</strong> React, <code>openOverlay()</code>, the client of the storage API and the log of blockr.storage that the plugin passes, <code>errorMessage()</code> of <code>@blockr/core/util</code>, blockr.ui’s <code>Modal</code>, <code>Dialog</code>, <code>Heading</code>, <code>RadioGroup</code>, <code>Radio</code>, <code>GridList</code>, <code>GridListItem</code>, <code>ComboBox</code>, <code>ComboBoxItem</code>, <code>Icon</code>, <code>Text</code> and <code>Button</code>, and React Aria’s <code>RadioGroup</code>.</li>
+<strong>Calls:</strong> React, <code>openOverlay()</code> and <code>StorageDialog</code>, the client of the storage API and the log of blockr.storage that the plugin passes, <code>errorMessage()</code> of <code>@blockr/core/util</code>, blockr.ui’s <code>RadioGroup</code>, <code>Radio</code>, <code>GridList</code>, <code>GridListItem</code>, <code>ComboBox</code>, <code>ComboBoxItem</code>, <code>Icon</code>, <code>Text</code> and <code>Button</code>, and React Aria’s <code>RadioGroup</code>.</li>
 <li>
 <strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/sharing/sharing.test.tsx" class="external-link"><code>sharing.test.tsx</code></a> draws the settings on happy-dom through blockr.ui’s stubs, over a backend in memory, and drives them as the user would. It covers each access, the shares, the search, failures and each capability left out. Random runs of changes check after each change that the settings show what the backend holds.</li>
 </ul></section><section class="level3"><h3 id="the-overlays">The overlays<a class="anchor" aria-label="anchor" href="#the-overlays"></a>
 </h3>
 <ul>
 <li>
-<strong>Entry point:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts" class="external-link"><code>srcts/overlay/index.ts</code></a>, which offers <code>openOverlay()</code>, <code>StorageDialog</code>, <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>. The key chooser, the dialogs and the sharing settings open through <code>openOverlay()</code>. The dialog of records, the dialog of versions and the drafts dialog draw themselves with <code>StorageDialog</code>, and their tables with <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>.</li>
+<strong>Entry point:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts" class="external-link"><code>srcts/overlay/index.ts</code></a>, which offers <code>openOverlay()</code>, <code>StorageDialog</code>, <code>TITLE</code>, <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>. The key chooser, the dialogs and the sharing settings open through <code>openOverlay()</code>. The dialog of records, the dialog of versions, the drafts dialog and the sharing settings draw themselves with <code>StorageDialog</code>. The dialog of records, the dialog of versions and the drafts dialog hold a table, so they are <code>wide</code>. They draw the table with <code>TABLE_BOX</code> and <code>TABLE_HEADER</code>. The key chooser draws a modal of its own, since it ends with Cancel and Save in a form. It takes the look of its title from <code>TITLE</code>.</li>
 <li>
 <strong>Data:</strong> while an overlay is open, the element at the end of the page’s body in which React draws it.</li>
 <li>
 <strong>Calls:</strong> React, and blockr.ui’s <code>Modal</code>, <code>Dialog</code>, <code>Heading</code> and <code>Button</code>.</li>
 <li>
-<strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx" class="external-link"><code>overlay.test.tsx</code></a> opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.</li>
+<strong>Tests:</strong> <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx" class="external-link"><code>overlay.test.tsx</code></a> opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts. <a href="https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/dialog.test.tsx" class="external-link"><code>dialog.test.tsx</code></a> draws <code>StorageDialog</code> on happy-dom, and checks the size of its title, the room below it, and the dialog’s width, with and without <code>wide</code>.</li>
 </ul></section><section class="level3"><h3 id="the-labels">The labels<a class="anchor" aria-label="anchor" href="#the-labels"></a>
 </h3>
 <ul>
