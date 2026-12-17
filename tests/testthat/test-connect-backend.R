@@ -730,16 +730,17 @@ test_that("create_record applies the Connect tag to the record", {
 
   expect_identical(replay_connect_calls(calls, create, tag = path[[2L]]), reply)
 
-  # A category filters the listing, but R applies it to no record.
+  # A category filters the listing, but R does not apply it to a record.
   expect_identical(
     replay_connect_calls(calls[-4L], create, tag = path[[1L]]),
     reply
   )
 })
 
-# A deploy that fails, built from the recorded save, since Connect deploys
-# every bundle that R writes, and refuses a bundle whose manifest it cannot
-# read before it starts a task.
+# A deploy that fails, built from the recorded save.
+# Recording cannot make this case: Connect deploys every bundle that R writes.
+# If Connect cannot read a bundle's manifest, it refuses the bundle before it
+# starts a task.
 test_that("create_record deletes the record if its deploy fails", {
 
   recorded <- connect_calls("create_record")
@@ -1282,7 +1283,7 @@ test_that("access names each share, and gives each user's username", {
       )
     },
     keys = "sales-review",
-    setup = shared_setup(writable = TRUE, group = TRUE)
+    setup = shared_setup(writable = TRUE, group_viewer = TRUE)
   )
 
   expect_fits(reply$access, api_reply("access"))
@@ -1337,7 +1338,7 @@ test_that("access gives the shares under every access", {
       list(acl = acl, logged_in = logged_in, all = access())
     },
     keys = "sales-review",
-    setup = shared_setup(group = TRUE)
+    setup = shared_setup(group_viewer = TRUE)
   )
 
   expect_identical(chr_xtr(res, "access"), c("acl", "logged_in", "all"))

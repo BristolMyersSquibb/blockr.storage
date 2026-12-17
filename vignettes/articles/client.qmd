@@ -168,11 +168,12 @@ Where Connect gives no key, the request fails with Connect's status and error.
 Since `pins_backend` asks for the visitor's key, each failure names what is missing, and R never answers that there is no backend.
 
 The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
-A run of the tests records them where the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B` name a Connect server and the keys of two accounts on it, both of the Publisher role.
+A run of the tests records them if the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B` name a Connect server and the keys of two accounts on it, both of the Publisher role.
 Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
 The first account owns the API.
-The run gives the second account the role `viewer` on the API and calls the API with the second account's key, so that the visitor whose session token the API exchanges does not own the app.
-It checks that the key from the exchange names the second account.
+The run gives the second account the role `viewer` on the API and calls the API with the second account's key.
+This way, the API exchanges the session token of a visitor who does not own the API.
+The run checks that the key from the exchange names the second account.
 For an app with two integrations, the run needs a second integration on the server besides the Visitor API Key integration, which an administrator adds.
 One of the template `anthropic` with a made-up key will do, since the run never uses it.
 
@@ -223,8 +224,8 @@ R also fails with `failed` if Connect fails to deploy a version, or if Connect d
 The tests of the operations, in [`test-connect-backend.R`][connect-backend-test], call them through R's endpoint, as the client does, against fixtures of the calls that R makes to Connect.
 A fixture holds the calls of one test in order: each call's method, URL and body, and Connect's reply.
 A test fails if R makes other calls than the fixture holds, in another order, with another body, or on another key than the visitor's.
-The run that records the fixtures of the exchange records these as well.
-It calls Connect from the R that runs the tests, with the first account's key as the visitor's key, or with the second account's key where a test makes the second account the visitor.
+The run that records the fixtures of the exchange also records the fixtures of these tests.
+It calls Connect from the R that runs the tests, with the first account's key as the visitor's key, or with the second account's key if a test makes the second account the visitor.
 It creates the records that each test needs, as either account, and deletes them as the test ends.
 So the accounts share records with each other and with a group, and the tests of `share`, `unshare` and `access` replay Connect's own replies.
 The second account adds a version, under a new name, to a record that the first account shares with it as a collaborator.
@@ -233,7 +234,7 @@ A fixture keeps only the test's own records, the two accounts, the group and the
 The run puts made-up values in place of the server's address and of each account's names, email and GUID.
 
 An administrator creates the group and the Connect tag on the server once, since a key of the Publisher role may create neither.
-The group is `blockr-storage-fixtures`, and the tag is `fixtures` beneath the category `blockr-storage`, since Connect applies no category to content.
+The group is `blockr-storage-fixtures`, and the tag is `fixtures` beneath the category `blockr-storage`, since Connect does not apply a category to content.
 The run cannot make four cases: a failure of Connect, a deploy that fails, a key whose role may not create or change content, and a content item that another tool made, such as one with no title.
 Their tests change the calls of a recorded fixture instead, with `built_call()` and `change_reply()` in [`helper-connect.R`][helper-connect].
 

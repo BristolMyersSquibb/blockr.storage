@@ -2,18 +2,19 @@
 # which a run of the tests against a Connect server records, as the section
 # Tests of The Connect backend has it
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.2).
-# The file setup.R sets the flag `connect_test_recording` where the
-# environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and
+# If the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and
 # `CONNECT_API_KEY_B` name a server and the keys of two accounts on it, the
-# names that recording replaces in `connect_test_substitutions`, and the user
-# of each key in `connect_test_users`, by the account's letter, `a` or `b`.
+# file setup.R sets the flag `connect_test_recording`.
+# It also sets the names that recording replaces, in
+# `connect_test_substitutions`, and the user of each key, in
+# `connect_test_users`, by the account's letter, `a` or `b`.
 connect_test_recording <- FALSE
 connect_test_substitutions <- character()
 connect_test_users <- NULL
 
 # The group and the Connect tag that an administrator creates on the server
 # once for the recording.
-# The tag sits beneath a category, since Connect applies no category to
+# The tag sits beneath a category, since Connect does not apply a category to
 # content.
 fixture_group <- function() {
   "blockr-storage-fixtures"
@@ -405,8 +406,8 @@ recording_check <- function(reply, status, what) {
 # token for a key.
 # Recording deploys it once for each run of the tests, as the first account,
 # and deletes it as the run ends.
-# It gives the second account the role `viewer` on the item, so that the
-# second account visits the API as a visitor who does not own it.
+# Recording also gives the second account the role `viewer` on the item, so
+# that the second account visits the API as a visitor who does not own the API.
 recording_api <- local({
 
   guid <- NULL
@@ -667,9 +668,10 @@ associations_fixture <- function(name, integrations) {
 # has the integrations that `integrations` gives, and the exchange names the
 # Visitor API Key integration in `audience` where `audience` is set.
 # Where `tamper` is set, the token is one that Connect cannot verify.
-# Recording checks that the key names the visitor, the second account, on
-# whose key it calls the API, rather than the first account, which owns the
-# API.
+# Recording calls the API on the key of the second account, the visitor.
+# The first account owns the API.
+# Recording checks that the key from the exchange names the second account,
+# not the first.
 exchange_fixture <- function(name, integrations, audience = FALSE,
                              tamper = FALSE) {
   connect_fixture(name, function() {
@@ -812,9 +814,11 @@ local_connect_context <- function(live, tag = NULL, visitor = "a",
   connect_context("session-token", usernames[[1L]], usernames[[2L]], tag)
 }
 
-# The context of the operations of the account `account`, `a` or `b`, on its
-# own key, beside the visitor's, so that the setup of a test makes the records
-# of either account while recording.
+# The context of the operations of the account `account`, `a` or `b`, on that
+# account's own key.
+# The process keeps this key beside the visitor's key.
+# With this context, the setup of a test makes the records of either account
+# while recording.
 recording_context <- function(account) {
 
   token <- paste0("session-token-", account)
@@ -827,8 +831,9 @@ recording_context <- function(account) {
   )
 }
 
-# The context of the operations for the key that the process keeps under the
-# session token `token`, of the user `owner`, beside the user `other`.
+# The context of the operations of the user `owner`, on the key that the
+# process keeps under the session token `token`.
+# The context also holds the username of the other account, `other`.
 connect_context <- function(token, owner, other, tag = NULL) {
 
   session <- fake_session( # nolint: object_usage_linter.
@@ -851,13 +856,15 @@ connect_context <- function(token, owner, other, tag = NULL) {
 # its URL without the server's address, its body, and the status, the content
 # type and the body of Connect's reply.
 # The visitor is the account `visitor`, `a` or `b`.
-# When it records, it deletes the records of the keys `keys` that either
-# account owns, runs `setup`, a function of the context, and then `run`
-# against the server, while it records the fixture.
-# It deletes those records again as the calling test ends.
+# When the function records the fixture, it first takes these steps:
+# 1. It deletes the records of the keys `keys` that either account owns.
+# 2. It runs `setup`, a function of the context.
+# 3. It runs `run` against the server, and records the fixture.
 # Then, as without recording, it runs `run` against the fixture, which R's
 # calls have to match (see `replay_connect_calls()`), so that the test checks
 # what the fixture gives in either case.
+# After a recording, it deletes the records of the keys `keys` again as the
+# calling test ends.
 with_connect_calls <- function(name, run, keys = character(), tag = NULL,
                                setup = NULL, visitor = "a",
                                env = parent.frame()) {
@@ -1110,6 +1117,7 @@ connect_call_response <- function(call) {
 # the path of `fixture_tag()`.
 # A page of a listing keeps Connect's `total`, less the items that it leaves
 # out, so that R reads the pages that follow.
+# R stops at a page that keeps no item, as at an empty page.
 own_replies <- function(call, keys) {
 
   accounts <- chr_xtr(connect_test_users, "guid")
@@ -1122,8 +1130,17 @@ own_replies <- function(call, keys) {
   own_user <- function(x) isTRUE(x[["guid"]] %in% accounts)
   own_group <- function(x) identical(x[["name"]], fixture_group())
 
-  own_tag <- function(x) {
-    isTRUE(x[["name"]] %in% strsplit(fixture_tag(), "/", fixed = TRUE)[[1L]])
+  own_tag <- function(tags) {
+
+    ids <- NULL
+    tag <- find_tag(tags, fixture_tag())
+
+    while (not_null(tag)) {
+      ids <- c(ids, tag[["id"]])
+      tag <- Find(function(x) identical(x[["id"]], tag[["parent_id"]]), tags)
+    }
+
+    function(x) isTRUE(x[["id"]] %in% ids)
   }
 
   if (is.list(call$reply) && is.null(names(call$reply))) {
@@ -1131,7 +1148,7 @@ own_replies <- function(call, keys) {
     keep <- switch(
       path,
       `/__api__/v1/content` = own_item,
-      `/__api__/v1/tags` = own_tag,
+      `/__api__/v1/tags` = own_tag(call$reply),
       NULL
     )
 
@@ -1220,14 +1237,14 @@ recording_delete_records <- function(keys) {
 
   for (account in names(connect_test_users)) {
 
-    key <- recording_key(account)
+    api_key <- recording_key(account)
 
-    for (name in keys) {
+    for (key in keys) {
 
       found <- recording_call(
         "GET", "v1", "content",
-        query = list(name = name),
-        key = key
+        query = list(name = key),
+        key = api_key
       )
 
       if (found$status != 200L || !is.null(names(found$body))) {
@@ -1236,7 +1253,7 @@ recording_delete_records <- function(keys) {
 
       for (item in found$body) {
         if (identical(item$owner_guid, connect_test_users[[account]]$guid)) {
-          recording_call("DELETE", "v1", "content", item$guid, key = key)
+          recording_call("DELETE", "v1", "content", item$guid, key = api_key)
         }
       }
     }
@@ -1283,10 +1300,12 @@ recording_pin_write <- function(name) {
 }
 
 # A setup that makes the record sales-review as the account `owner`, `a` or
-# `b`, and shares it with the other account, as a collaborator if `writable`
-# holds and as a viewer otherwise, and with the group `fixture_group()` as a
-# viewer if `group` holds.
-shared_setup <- function(owner = "a", writable = FALSE, group = FALSE) {
+# `b`, and shares it with the other account.
+# The other account becomes a collaborator if `writable` holds, and a viewer
+# otherwise.
+# If `group_viewer` holds, the setup also shares the record with the group
+# `fixture_group()`, as a viewer.
+shared_setup <- function(owner = "a", writable = FALSE, group_viewer = FALSE) {
   function(ctx) {
 
     as_owner <- recording_context(owner)
@@ -1307,7 +1326,7 @@ shared_setup <- function(owner = "a", writable = FALSE, group = FALSE) {
     other <- setdiff(c("a", "b"), owner)
     share(connect_test_users[[other]]$guid, FALSE, writable)
 
-    if (group) {
+    if (group_viewer) {
       share(recording_group(), TRUE, FALSE)
     }
   }
