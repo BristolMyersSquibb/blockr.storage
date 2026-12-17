@@ -225,17 +225,27 @@ The user can still open workflows and download them.
 
 ### The plugin in an app
 
-If blockr.storage is installed, Record storage runs in every app.
-It takes the place of core's storage plugin.
+If blockr.storage is installed, Record storage runs in every app by default.
+Record storage then takes the place of core's storage plugin.
 That plugin's Save downloads the board as a file, and its Open opens a file that the user uploads.
-An app script loads blockr.storage, so that a deployment installs it with the app:
+
+A later release of blockr.core may change which plugins `serve()` runs by default.
+An app whose board and plugins both lack Record storage then saves boards as downloads, and nothing says so.
+So an app script puts Record storage on its board.
+If the app's plugins then lack the class of Record storage, `serve()` stops with an error that names the class.
+The script also loads blockr.storage, so that a deployment installs it with the app:
 
 ```{r}
 #| eval: false
 library(blockr.core)
 library(blockr.storage)
 
-serve(new_board(name = "Sales review"))
+serve(
+  new_board(
+    plugins = list(new_record_storage_plugin()),
+    name = "Sales review"
+  )
+)
 ```
 
 To keep core's storage plugin, a script drops blockr.storage's plugin class from the table that `available_plugins()` gives, and passes the rest to `serve()` in `plugins`:
