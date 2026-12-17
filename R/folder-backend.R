@@ -133,8 +133,8 @@ folder_user <- function() {
 # So when a process saves the file of an earlier version again within the
 # same second, pins can write the new metadata into that version's folder.
 # Third, a disk may keep mtimes to the second, or to two seconds.
-# A change soon after another then leaves the pin's folder with the same
-# mtime.
+# The disk then gives the pin's folder the same mtime for two changes that
+# come soon after each other.
 # In the first two cases, the pin changes again less than two seconds after
 # its folder changed.
 # In the first case, that holds if pins writes the metadata of a version
