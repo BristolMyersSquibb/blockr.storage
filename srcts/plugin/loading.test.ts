@@ -95,8 +95,8 @@ describe("a URL that names a record", () => {
     expect(s.control("status")).toMatchObject({ text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" });
     expect(history(s)).toEqual(["5 mins ago (Current)", "2 days ago", "All versions…"]);
     expect(notices(s)).toEqual([]);
-    expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main");
-    expect(s.replaced).toEqual([]);
+    expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main&user=jane");
+    expect(s.replaced).toEqual(["https://example.com/app/?id=sales-review&view=main&user=jane"]);
   });
 
   test("adds no version if the user saves the board as it opened", async () => {
@@ -190,7 +190,7 @@ describe("a URL that names a record", () => {
     const s = await startedAt("?id=sales-review&new=a1b2c3&recover=blockr-draft-1&board_name=other");
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.url()).toBe("https://example.com/app/?id=sales-review&new=a1b2c3&recover=blockr-draft-1&board_name=other");
+    expect(s.url()).toBe("https://example.com/app/?id=sales-review&new=a1b2c3&recover=blockr-draft-1&board_name=other&user=jane");
   });
 });
 

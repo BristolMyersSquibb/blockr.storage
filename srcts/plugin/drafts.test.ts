@@ -812,7 +812,7 @@ describe("the drafts dialog", () => {
 
     expect(boardName(s)).toBe("Sales review, drafted");
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Saved as draft", tooltip: "sales-review · Saved at 09:19" });
-    expect(s.url()).toBe("https://example.com/app/?view=main&id=sales-review");
+    expect(s.url()).toBe("https://example.com/app/?view=main&id=sales-review&user=jane");
     const [own, ...rest] = await stored(s);
     expect(rest).toEqual([]);
     expect(own).toMatchObject({ name: "Sales review, drafted", board: s.stub.core.store.save(), record: { owner: "jane", key: "sales-review" } });
