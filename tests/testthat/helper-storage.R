@@ -329,14 +329,15 @@ renamed_board <- function(name) {
   board_text(board)
 }
 
-# Adds a version to the visitor's record `key`, with the example board under
-# the name `name`, and gives the response as `storage_call()` gives it.
+# Adds a version to the record `key` of `owner`, by default the visitor's, with
+# the example board under the name `name`, and gives the response as
+# `storage_call()` gives it.
 add_renamed <- function(ctx, name = "Sales review, second draft",
-                        key = "sales-review") {
+                        key = "sales-review", owner = ctx$owner) {
   storage_call(
     ctx,
     "add_version",
-    owner = ctx$owner,
+    owner = owner,
     key = key,
     name = name,
     board = renamed_board(name)

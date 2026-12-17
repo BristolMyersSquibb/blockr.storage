@@ -1,8 +1,8 @@
 // The sharing settings, a dialog of Record storage's own, which "Share…"
 // opens for a record that the user owns
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-dialogs).
-// It is a modal dialog of blockr.ui, "Share <key>", with three parts and
-// Close:
+// It is a modal dialog of blockr.ui, "Share <key>", which StorageDialog draws
+// with three parts and Close:
 // - The access: who may open the record, as four radios, as today's settings
 //   have it. Private is the access `acl` with no shares, Restricted is `acl`
 //   with shares, Logged-in is `logged_in` and Public is `all`. Picking one
@@ -53,13 +53,13 @@ import type { ReactElement } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
 import type { Key as ItemId } from "react-aria-components";
-import { Button, ComboBox, ComboBoxItem, Dialog, GridList, GridListItem, Heading, Icon, Modal, Radio, RadioGroup, Text } from "@blockr/ui";
+import { Button, ComboBox, ComboBoxItem, GridList, GridListItem, Icon, Radio, RadioGroup, Text } from "@blockr/ui";
 import type { Log } from "@blockr/core";
 import { errorMessage } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
 import { User, Users } from "../icons/index.ts";
-import { openOverlay } from "../overlay/index.ts";
+import { openOverlay, StorageDialog } from "../overlay/index.ts";
 
 /**
  * What the sharing settings take of the plugin: the record, which the user
@@ -226,156 +226,140 @@ function SharingSettings({ sharing, onClose }: { readonly sharing: Sharing; read
   }
 
   return (
-    <Modal
-      isOpen
-      isDismissable
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
-      }}
-    >
-      <Dialog>
-        <div style={BODY}>
-          <Heading slot="title" style={TITLE}>
-            Share {key}
-          </Heading>
-          {capabilities.visibility && held === undefined && pending ? <Text elementType="p">Loading…</Text> : null}
-          {capabilities.visibility && shown !== undefined ? (
-            <RadioGroup label="Who can open it" value={shown} isReadOnly={pending} onChange={pick}>
-              {choices.map(({ choice, label, description }) => (
-                <Radio key={choice} value={choice} description={description}>
-                  {label}
-                </Radio>
-              ))}
-            </RadioGroup>
-          ) : null}
-          {showsShares ? (
-            <div style={SECTION}>
-              {/* The title of the shares, and the names of the columns of
-                  their radios, which the radios carry as their labels. */}
-              <div style={HEAD}>
-                <h3 id={sharesTitle} style={SUBTITLE}>
-                  {opensToEveryone ? "Who can also edit it" : "Shared with"}
-                </h3>
-                {opensToEveryone || listed.length === 0 ? null : (
-                  <>
-                    <span aria-hidden style={COLUMNS}>
-                      <span style={COLUMN}>Can view</span>
-                      <span style={COLUMN}>Can edit</span>
+    <StorageDialog title={`Share ${key}`} onClose={onClose}>
+      <div style={BODY}>
+        {capabilities.visibility && held === undefined && pending ? <Text elementType="p">Loading…</Text> : null}
+        {capabilities.visibility && shown !== undefined ? (
+          <RadioGroup label="Who can open it" value={shown} isReadOnly={pending} onChange={pick}>
+            {choices.map(({ choice, label, description }) => (
+              <Radio key={choice} value={choice} description={description}>
+                {label}
+              </Radio>
+            ))}
+          </RadioGroup>
+        ) : null}
+        {showsShares ? (
+          <div style={SECTION}>
+            {/* The title of the shares, and the names of the columns of
+                their radios, which the radios carry as their labels. */}
+            <div style={HEAD}>
+              <h3 id={sharesTitle} style={SUBTITLE}>
+                {opensToEveryone ? "Who can also edit it" : "Shared with"}
+              </h3>
+              {opensToEveryone || listed.length === 0 ? null : (
+                <>
+                  <span aria-hidden style={COLUMNS}>
+                    <span style={COLUMN}>Can view</span>
+                    <span style={COLUMN}>Can edit</span>
+                  </span>
+                  <span style={REMOVE} />
+                </>
+              )}
+            </div>
+            {/* Tab moves between the controls of a share, and every other
+                key stays with the control, as in core's inputs of a block,
+                so that the arrow keys move between the radios. The shares
+                are the list's children rather than its items, since React
+                Aria keeps what it drew for an item until the item changes,
+                and a share's controls take no input while a change runs.
+                The list's one column may be narrower than a row's content,
+                so that a long name is cut short rather than the row cut
+                off. The radios of a share are a group of React Aria's own,
+                rather than blockr.ui's, since blockr.ui's puts room between
+                them, which the names of the columns could not follow. */}
+            <GridList
+              aria-labelledby={sharesTitle}
+              keyboardNavigationBehavior="tab"
+              style={SHARES}
+              renderEmptyState={() => (opensToEveryone ? "Only you can edit it." : "Not shared with anyone.")}
+            >
+              {listed.map((share) => {
+                const username = usernameOf(share);
+                return (
+                  <GridListItem key={share.principal} id={share.principal} textValue={share.name} style={ROW}>
+                    <span style={WHO}>
+                      {kindIcon(share.group)}
+                      <span style={NAME}>{share.name}</span>
+                      {username === undefined ? null : <span style={USERNAME}>{username}</span>}
                     </span>
-                    <span style={REMOVE} />
-                  </>
-                )}
-              </div>
-              {/* Tab moves between the controls of a share, and every other
-                  key stays with the control, as in core's inputs of a block,
-                  so that the arrow keys move between the radios. The shares
-                  are the list's children rather than its items, since React
-                  Aria keeps what it drew for an item until the item changes,
-                  and a share's controls take no input while a change runs.
-                  The list's one column may be narrower than a row's content,
-                  so that a long name is cut short rather than the row cut
-                  off. The radios of a share are a group of React Aria's own,
-                  rather than blockr.ui's, since blockr.ui's puts room between
-                  them, which the names of the columns could not follow. */}
-              <GridList
-                aria-labelledby={sharesTitle}
-                keyboardNavigationBehavior="tab"
-                style={SHARES}
-                renderEmptyState={() => (opensToEveryone ? "Only you can edit it." : "Not shared with anyone.")}
-              >
-                {listed.map((share) => {
-                  const username = usernameOf(share);
-                  return (
-                    <GridListItem key={share.principal} id={share.principal} textValue={share.name} style={ROW}>
-                      <span style={WHO}>
-                        {kindIcon(share.group)}
-                        <span style={NAME}>{share.name}</span>
-                        {username === undefined ? null : <span style={USERNAME}>{username}</span>}
-                      </span>
-                      {opensToEveryone ? null : (
-                        <AriaRadioGroup
-                          aria-label={`What ${share.name} can do`}
-                          orientation="horizontal"
-                          style={COLUMNS}
-                          value={share.writable ? "edit" : "view"}
-                          isReadOnly={pending}
-                          onChange={(picked) => {
-                            change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
-                          }}
-                        >
-                          <Radio value="view" aria-label="Can view" />
-                          <Radio value="edit" aria-label="Can edit" />
-                        </AriaRadioGroup>
-                      )}
-                      <Button
-                        variant="secondary"
-                        aria-label={`Remove ${share.name}`}
-                        style={REMOVE}
-                        isPending={pending}
-                        onPress={() => {
-                          if (shown === "restricted") setRestricting(true);
-                          change(() => unshare(share));
+                    {opensToEveryone ? null : (
+                      <AriaRadioGroup
+                        aria-label={`What ${share.name} can do`}
+                        orientation="horizontal"
+                        style={COLUMNS}
+                        value={share.writable ? "edit" : "view"}
+                        isReadOnly={pending}
+                        onChange={(picked) => {
+                          change(() => client.share({ owner, key, principal: share.principal, group: share.group, writable: picked === "edit" }));
                         }}
                       >
-                        Remove
-                      </Button>
-                    </GridListItem>
-                  );
-                })}
-              </GridList>
-            </div>
-          ) : null}
-          {showsSearch ? (
-            <ComboBox
-              label={searchLabel(capabilities, opensToEveryone)}
-              placeholder="Type a name"
-              items={rows}
-              disabledKeys={rows.filter((row) => pending || row.listed).map((row) => row.principal)}
-              inputValue={search.query}
-              onInputChange={search.type}
-              value={null}
-              onChange={add}
-              outdated={search.searching}
-              isInvalid={search.failure !== undefined}
-              errorMessage={search.failure}
-              allowsEmptyCollection
-              renderEmptyState={() => (search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities))}
-            >
-              {/* A row's username and whether the dialog lists the share are
-                  its description, which a screen reader reads after the
-                  name, the second at the end of the row. */}
-              {(row: Row) => {
-                const username = usernameOf(row);
-                return (
-                  <ComboBoxItem id={row.principal} textValue={row.name}>
-                    <Text slot="label" style={LABEL}>
-                      {kindIcon(row.group)}
-                      {row.name}
-                    </Text>
-                    {username === undefined && !row.listed ? null : (
-                      <Text slot="description" style={DETAILS}>
-                        {username === undefined ? null : <span style={CUT}>{username}</span>}{" "}
-                        {row.listed ? <span style={STATUS}>{opensToEveryone ? "Can already edit" : "Already shared"}</span> : null}
-                      </Text>
+                        <Radio value="view" aria-label="Can view" />
+                        <Radio value="edit" aria-label="Can edit" />
+                      </AriaRadioGroup>
                     )}
-                  </ComboBoxItem>
+                    <Button
+                      variant="secondary"
+                      aria-label={`Remove ${share.name}`}
+                      style={REMOVE}
+                      isPending={pending}
+                      onPress={() => {
+                        if (shown === "restricted") setRestricting(true);
+                        change(() => unshare(share));
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </GridListItem>
                 );
-              }}
-            </ComboBox>
-          ) : null}
-          {failure === undefined ? null : (
-            <Text elementType="p" role="alert" style={FAILURE}>
-              {failure}
-            </Text>
-          )}
-          <div style={BUTTONS}>
-            <Button variant="secondary" onPress={onClose}>
-              Close
-            </Button>
+              })}
+            </GridList>
           </div>
-        </div>
-      </Dialog>
-    </Modal>
+        ) : null}
+        {showsSearch ? (
+          <ComboBox
+            label={searchLabel(capabilities, opensToEveryone)}
+            placeholder="Type a name"
+            items={rows}
+            disabledKeys={rows.filter((row) => pending || row.listed).map((row) => row.principal)}
+            inputValue={search.query}
+            onInputChange={search.type}
+            value={null}
+            onChange={add}
+            outdated={search.searching}
+            isInvalid={search.failure !== undefined}
+            errorMessage={search.failure}
+            allowsEmptyCollection
+            renderEmptyState={() => (search.query.trim() === "" ? "Type the start of a name." : nothingFound(capabilities))}
+          >
+            {/* A row's username and whether the dialog lists the share are
+                its description, which a screen reader reads after the
+                name, the second at the end of the row. */}
+            {(row: Row) => {
+              const username = usernameOf(row);
+              return (
+                <ComboBoxItem id={row.principal} textValue={row.name}>
+                  <Text slot="label" style={LABEL}>
+                    {kindIcon(row.group)}
+                    {row.name}
+                  </Text>
+                  {username === undefined && !row.listed ? null : (
+                    <Text slot="description" style={DETAILS}>
+                      {username === undefined ? null : <span style={CUT}>{username}</span>}{" "}
+                      {row.listed ? <span style={STATUS}>{opensToEveryone ? "Can already edit" : "Already shared"}</span> : null}
+                    </Text>
+                  )}
+                </ComboBoxItem>
+              );
+            }}
+          </ComboBox>
+        ) : null}
+        {failure === undefined ? null : (
+          <Text elementType="p" role="alert" style={FAILURE}>
+            {failure}
+          </Text>
+        )}
+      </div>
+    </StorageDialog>
   );
 }
 
@@ -596,17 +580,11 @@ function nothingFound({ user_discovery: users, group_discovery: groups }: Sharin
   return users ? "No users found." : "No groups found.";
 }
 
-// The title, without the margin of a heading, in the size and the weight of
-// the title of blockr.ui's AlertDialog, as the key chooser has it, the parts of
-// the dialog one below the other, a part's own title, which takes the room
-// that the names of the columns leave, the failure's message in the colour of
-// an error, and the buttons, in a row at the end of the dialog.
-const TITLE = { margin: 0, fontSize: "1.125rem", fontWeight: 600 } as const;
 const BODY = { display: "flex", flexDirection: "column", gap: "1rem" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "0.5rem" } as const;
+// A part's own title takes the room that the names of the columns leave.
 const SUBTITLE = { flex: 1, margin: 0, fontSize: "0.875rem", fontWeight: 500 } as const;
 const FAILURE = { margin: 0, fontSize: "0.875rem", color: "var(--bk-color-destructive-text)" } as const;
-const BUTTONS = { display: "flex", justifyContent: "flex-end", gap: "0.5rem" } as const;
 
 // The row above the shares and the row of each share, which put the same room
 // between their parts and after the last, so that each column of radios

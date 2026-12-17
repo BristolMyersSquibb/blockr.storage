@@ -3,4 +3,4 @@
 // user closes it or the next board opens.
 
 export { openOverlay } from "./overlay.tsx";
-export { StorageDialog, TABLE_BOX, TABLE_HEADER } from "./dialog.tsx";
+export { StorageDialog, TABLE_BOX, TABLE_HEADER, TITLE } from "./dialog.tsx";

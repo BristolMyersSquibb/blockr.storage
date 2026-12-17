@@ -263,6 +263,12 @@ describe("the sharing settings", () => {
     expect(radios()).toEqual(["Private", "Restricted", "Logged-in", "Public"]);
   });
 
+  test("keep the width of blockr.ui's modal, since they do not hold a table", async () => {
+    await opened();
+
+    expect(openDialog().parentElement?.style.maxWidth).toBe("");
+  });
+
   test("show Private for the access acl without shares, with neither the shares nor the search", async () => {
     await opened(salesReview("acl"));
 

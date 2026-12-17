@@ -71,7 +71,7 @@ function Versions({ source, onClose }: { readonly source: RecordsSource; readonl
   };
 
   return (
-    <StorageDialog title={`All versions of ${label}`} onClose={onClose}>
+    <StorageDialog title={`All versions of ${label}`} wide onClose={onClose}>
       <div style={TABLE_BOX}>
         <Table aria-label="Versions">
           <TableHeader style={TABLE_HEADER}>

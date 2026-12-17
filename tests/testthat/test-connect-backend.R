@@ -211,34 +211,32 @@ test_that("list_records searches for the records of the Connect tag", {
   )
 })
 
-# Connect's search in two pages, built from the recorded listing, since the
-# server that recording runs on holds no Connect tag.
 test_that("list_records reads every page of the search", {
 
   local_mocked_bindings(connect_page_size = function() 1L)
 
-  items <- connect_calls("list_records")[[1L]]$reply
-
-  page <- function(n) {
-    built_call(
-      "GET",
-      paste0(
-        "/__api__/v1/search/content?q=tag%3A%22blockr%22&include=owner",
-        "&page_number=", n, "&page_size=1"
-      ),
-      list(results = items[n], current_page = n, total = 2L)
-    )
-  }
-
-  reply <- replay_connect_calls(
-    list(page(1L), page(2L)),
+  reply <- with_connect_calls(
+    "list_records_pages",
     function(ctx) storage_reply(ctx, "list_records"),
-    tag = "blockr"
+    keys = c("sales-review", "q3-review"),
+    tag = fixture_tag(),
+    setup = function(ctx) {
+      create_example(ctx, "sales-review")
+      wait_next_second()
+      create_example(ctx, "q3-review")
+    }
   )
 
   expect_identical(
     chr_xtr(reply$records, "key"),
     c("q3-review", "sales-review")
+  )
+  expect_identical(
+    call_paths(connect_calls("list_records_pages")),
+    paste0(
+      "GET /__api__/v1/search/content?q=tag%3A%22blockr-storage%2F",
+      "fixtures%22&include=owner&page_number=", 1:2, "&page_size=1"
+    )
   )
 })
 
@@ -574,20 +572,10 @@ test_that("create_record saves the first version of a record", {
   expect_identical(calls[[4L]]$body, list(bundle_id = reply$version))
 })
 
-# A board whose name Connect refuses as a title, built from the recorded save.
 test_that("create_record creates nothing if Connect refuses the name", {
 
-  calls <- connect_calls("create_record")[1:2]
-  calls[[2L]]$body$title <- "Q3"
-  calls[[2L]]$status <- 400L
-  calls[[2L]]$reply <- list(
-    code = 122L,
-    error = "Application title must be between 3 and 1024 characters.",
-    payload = NULL
-  )
-
-  res <- replay_connect_calls(
-    calls,
+  res <- with_connect_calls(
+    "create_record_title",
     function(ctx) {
       storage_call(
         ctx,
@@ -596,7 +584,8 @@ test_that("create_record creates nothing if Connect refuses the name", {
         name = "Q3",
         board = renamed_board("Q3")
       )
-    }
+    },
+    keys = "sales-review"
   )
 
   expect_storage_failure(
@@ -606,6 +595,10 @@ test_that("create_record creates nothing if Connect refuses the name", {
       "Posit Connect did not take the board's name.",
       "It takes names of 3 to 1024 characters."
     )
+  )
+  expect_identical(
+    call_paths(connect_calls("create_record_title")),
+    c("GET /__api__/v1/user", "POST /__api__/v1/content")
   )
 })
 
@@ -703,59 +696,51 @@ test_that("create_record deletes the record if the Connect tag is missing", {
   )
 })
 
-# Connect's tags, built from its API description, since the server that
-# recording runs on holds none, and its replies to a save, as recorded.
 test_that("create_record applies the Connect tag to the record", {
-
-  recorded <- connect_calls("create_record")
-  guid <- recorded[[2L]]$reply$guid
-
-  tag <- function(id, name, parent) {
-    list(
-      id = id,
-      name = name,
-      parent_id = parent,
-      created_time = "2020-01-01T00:00:00Z",
-      updated_time = "2020-01-01T00:00:00Z"
-    )
-  }
-
-  tags <- built_call(
-    "GET", "/__api__/v1/tags",
-    list(tag("1", "Workflows", NULL), tag("2", "blockr", "1"))
-  )
-
-  applied <- built_call(
-    "POST", paste0("/__api__/v1/content/", guid, "/tags"),
-    tag("2", "blockr", "1"),
-    body = list(tag_id = "2")
-  )
 
   create <- function(ctx) create_example(ctx)
 
-  for (name in c("blockr", "Workflows/blockr")) {
-    expect_identical(
-      replay_connect_calls(
-        c(recorded[1:2], list(tags, applied), recorded[-(1:2)]),
-        create,
-        tag = name
-      ),
-      replay_connect_calls(recorded, create)
-    )
-  }
+  reply <- with_connect_calls(
+    "create_record_tag",
+    create,
+    keys = "sales-review",
+    tag = fixture_tag()
+  )
+
+  expect_fits(reply, api_reply("create_record"))
+
+  calls <- connect_calls("create_record_tag")
 
   expect_identical(
-    replay_connect_calls(
-      c(recorded[1:2], list(tags), recorded[-(1:2)]),
-      create,
-      tag = "Workflows"
-    )$key,
-    "sales-review"
+    call_paths(calls)[1:5],
+    c(
+      "GET /__api__/v1/user",
+      "POST /__api__/v1/content",
+      "GET /__api__/v1/tags",
+      "POST /__api__/v1/content/{guid}/tags",
+      "POST /__api__/v1/content/{guid}/bundles"
+    )
+  )
+  expect_identical(
+    calls[[4L]]$body,
+    list(tag_id = find_tag(calls[[3L]]$reply, fixture_tag())$id)
+  )
+
+  path <- strsplit(fixture_tag(), "/", fixed = TRUE)[[1L]]
+
+  expect_identical(replay_connect_calls(calls, create, tag = path[[2L]]), reply)
+
+  # A category filters the listing, but R does not apply it to a record.
+  expect_identical(
+    replay_connect_calls(calls[-4L], create, tag = path[[1L]]),
+    reply
   )
 })
 
-# A deploy that fails, built from the recorded save, since R writes no bundle
-# that Connect fails to deploy.
+# A deploy that fails, built from the recorded save.
+# Recording cannot make this case: Connect deploys every bundle that R writes.
+# If Connect cannot read a bundle's manifest, it refuses the bundle before it
+# starts a task.
 test_that("create_record deletes the record if its deploy fails", {
 
   recorded <- connect_calls("create_record")
@@ -901,25 +886,28 @@ test_that("add_version keeps the title if the board's name is the same", {
   expect_identical(res$status, 200L)
 })
 
-# A record whose board's name Connect refused as a title, built from the
-# recorded save up to its change of the title, which Connect refuses here.
 test_that("add_version saves nothing if Connect refuses the name", {
 
-  calls <- add_version_calls()[1:2]
-  calls[[2L]]$body$title <- "Q3"
-  calls[[2L]]$status <- 400L
-  calls[[2L]]$reply <- list(
-    code = 122L,
-    error = "Application title must be between 3 and 1024 characters.",
-    payload = NULL
+  res <- with_connect_calls(
+    "add_version_title",
+    function(ctx) add_renamed(ctx, "Q3"),
+    keys = "sales-review",
+    setup = record_setup()
   )
 
   expect_storage_failure(
-    replay_connect_calls(calls, function(ctx) add_renamed(ctx, "Q3")),
+    res,
     "invalid",
     paste(
       "Posit Connect did not take the board's name.",
       "It takes names of 3 to 1024 characters."
+    )
+  )
+  expect_identical(
+    call_paths(connect_calls("add_version_title")),
+    c(
+      "GET /__api__/v1/content?name=sales-review&include=owner",
+      "PATCH /__api__/v1/content/{guid}"
     )
   )
 })
@@ -957,6 +945,74 @@ test_that("add_version keeps the new title if its deploy fails", {
       "Posit Connect failed to deploy the version of the workflow",
       "sales-review: The bundle holds no index.html."
     )
+  )
+})
+
+test_that("add_version fails with forbidden for a record shared to view", {
+
+  res <- with_connect_calls(
+    "add_version_viewer",
+    function(ctx) add_renamed(ctx, example_name(), owner = ctx$other),
+    keys = "sales-review",
+    setup = shared_setup(owner = "b")
+  )
+
+  expect_storage_failure(
+    res,
+    "forbidden",
+    paste(
+      "Posit Connect refused to save the workflow sales-review, and answered",
+      "with the status 403: You don't have permission to change this item."
+    )
+  )
+  expect_identical(
+    call_paths(connect_calls("add_version_viewer")),
+    c(
+      "GET /__api__/v1/content?name=sales-review&include=owner",
+      "POST /__api__/v1/content/{guid}/bundles"
+    )
+  )
+})
+
+test_that("add_version saves a version of a record shared to edit", {
+
+  reply <- with_connect_calls(
+    "add_version_collaborator",
+    function(ctx) {
+
+      added <- add_renamed(ctx, owner = ctx$other)
+
+      versions <- storage_reply(
+        ctx,
+        "record_versions",
+        owner = ctx$other,
+        key = "sales-review"
+      )
+
+      list(added = added, versions = versions$versions)
+    },
+    keys = "sales-review",
+    setup = shared_setup(owner = "a", writable = TRUE),
+    visitor = "b"
+  )
+
+  expect_identical(reply$added$status, 200L)
+  expect_fits(reply$added$json, api_reply("add_version"))
+  expect_length(reply$versions, 2L)
+  expect_identical(reply$versions[[1L]], reply$added$json)
+
+  calls <- connect_calls("add_version_collaborator")
+
+  expect_identical(
+    call_paths(calls)[1:2],
+    c(
+      "GET /__api__/v1/content?name=sales-review&include=owner",
+      "PATCH /__api__/v1/content/{guid}"
+    )
+  )
+  expect_identical(
+    calls[[2L]]$body,
+    list(title = "Sales review, second draft")
   )
 })
 
@@ -1146,7 +1202,8 @@ test_that("find_groups finds the groups whose names start with the query", {
     function(ctx) storage_reply(ctx, "find_groups", query = "blockr")
   )
 
-  expect_identical(reply, list(groups = list()))
+  expect_fits(reply, api_reply("find_groups"))
+  expect_identical(chr_xtr(reply$groups, "name"), fixture_group())
   expect_identical(
     call_paths(connect_calls("find_groups")),
     "GET /__api__/v1/groups?prefix=blockr&page_number=1&page_size=500"
@@ -1208,41 +1265,43 @@ test_that("share fails if Connect refuses the principal", {
 
 test_that("access names each share, and gives each user's username", {
 
-  s <- share_calls()
-
-  calls <- list(
-    s$find,
-    s$permissions(
-      s$permission("101", s$alice, "user", "owner"),
-      s$permission("102", s$group, "group", "viewer")
-    ),
-    s$user,
-    s$group_reply
-  )
-
-  reply <- replay_connect_calls(
-    calls,
+  reply <- with_connect_calls(
+    "access",
     function(ctx) {
-      storage_reply(ctx, "access", owner = ctx$owner, key = "sales-review")
-    }
+      list(
+        group = storage_reply(
+          ctx,
+          "find_groups",
+          query = fixture_group()
+        )$groups[[1L]],
+        access = storage_reply(
+          ctx,
+          "access",
+          owner = ctx$owner,
+          key = "sales-review"
+        )
+      )
+    },
+    keys = "sales-review",
+    setup = shared_setup(writable = TRUE, group_viewer = TRUE)
   )
 
-  expect_fits(reply, api_reply("access"))
+  expect_fits(reply$access, api_reply("access"))
   expect_identical(
-    reply,
+    reply$access,
     list(
       access = "acl",
       shares = list(
         list(
-          principal = s$alice,
-          name = "Alice Martin",
-          username = "amartin",
+          principal = "00000000-0000-4000-a000-000000000002",
+          name = "User B",
+          username = "user_b",
           group = FALSE,
           writable = TRUE
         ),
         list(
-          principal = s$group,
-          name = "Clinical analytics",
+          principal = reply$group$principal,
+          name = fixture_group(),
           group = TRUE,
           writable = FALSE
         )
@@ -1251,117 +1310,162 @@ test_that("access names each share, and gives each user's username", {
   )
 })
 
+test_that("access gives the shares under every access", {
+
+  res <- with_connect_calls(
+    "access_shared",
+    function(ctx) {
+
+      access <- function() {
+        storage_reply(ctx, "access", owner = ctx$owner, key = "sales-review")
+      }
+
+      set_access <- function(value) {
+        storage_reply(
+          ctx,
+          "set_access",
+          owner = ctx$owner,
+          key = "sales-review",
+          access = value
+        )
+      }
+
+      acl <- access()
+      set_access("logged_in")
+      logged_in <- access()
+      set_access("all")
+
+      list(acl = acl, logged_in = logged_in, all = access())
+    },
+    keys = "sales-review",
+    setup = shared_setup(group_viewer = TRUE)
+  )
+
+  expect_identical(chr_xtr(res, "access"), c("acl", "logged_in", "all"))
+  expect_length(res$acl$shares, 2L)
+  expect_identical(res$logged_in$shares, res$acl$shares)
+  expect_identical(res$all$shares, res$acl$shares)
+})
+
 test_that("share adds a permission, or changes a principal's permission", {
 
-  s <- share_calls()
-
-  share <- function(principal, group, writable) {
+  res <- with_connect_calls(
+    "share",
     function(ctx) {
-      storage_reply(
+
+      user <- storage_reply(
         ctx,
-        "share",
-        owner = ctx$owner,
-        key = "sales-review",
-        principal = principal,
-        group = group,
-        writable = writable
+        "find_users",
+        query = ctx$other
+      )$users[[1L]]$principal
+
+      group <- storage_reply(
+        ctx,
+        "find_groups",
+        query = fixture_group()
+      )$groups[[1L]]$principal
+
+      share <- function(principal, group, writable) {
+        storage_reply(
+          ctx,
+          "share",
+          owner = ctx$owner,
+          key = "sales-review",
+          principal = principal,
+          group = group,
+          writable = writable
+        )
+      }
+
+      list(
+        replies = list(
+          share(user, FALSE, FALSE),
+          share(user, FALSE, TRUE),
+          share(group, TRUE, FALSE)
+        ),
+        group = group
       )
-    }
-  }
-
-  added <- s$permission("101", s$alice, "user", "viewer")
-
-  expect_identical(
-    replay_connect_calls(
-      list(
-        s$find,
-        s$permissions(),
-        built_call(
-          "POST", s$url, added,
-          body = list(
-            principal_guid = s$alice,
-            principal_type = "user",
-            role = "viewer"
-          )
-        )
-      ),
-      share(s$alice, FALSE, FALSE)
-    ),
-    empty_json()
+    },
+    keys = "sales-review",
+    setup = record_setup()
   )
 
-  expect_identical(
-    replay_connect_calls(
-      list(
-        s$find,
-        s$permissions(added),
-        built_call(
-          "PUT", paste0(s$url, "/101"),
-          s$permission("101", s$alice, "user", "owner"),
-          body = list(
-            principal_guid = s$alice,
-            principal_type = "user",
-            role = "owner"
-          )
-        )
-      ),
-      share(s$alice, FALSE, TRUE)
-    ),
-    empty_json()
-  )
+  expect_identical(res$replies, rep(list(empty_json()), 3L))
+
+  calls <- connect_calls("share")[-(1:2)]
+  changes <- seq(3L, length(calls), by = 3L)
 
   expect_identical(
-    replay_connect_calls(
+    call_paths(calls[changes]),
+    c(
+      "POST /__api__/v1/content/{guid}/permissions",
+      "PUT /__api__/v1/content/{guid}/permissions/{id}",
+      "POST /__api__/v1/content/{guid}/permissions"
+    )
+  )
+  expect_identical(
+    lst_xtr(calls[changes], "body"),
+    list(
       list(
-        s$find,
-        s$permissions(),
-        built_call(
-          "POST", s$url, s$permission("102", s$group, "group", "viewer"),
-          body = list(
-            principal_guid = s$group,
-            principal_type = "group",
-            role = "viewer"
-          )
-        )
+        principal_guid = "00000000-0000-4000-a000-000000000002",
+        principal_type = "user",
+        role = "viewer"
       ),
-      share(s$group, TRUE, FALSE)
-    ),
-    empty_json()
+      list(
+        principal_guid = "00000000-0000-4000-a000-000000000002",
+        principal_type = "user",
+        role = "owner"
+      ),
+      list(
+        principal_guid = res$group,
+        principal_type = "group",
+        role = "viewer"
+      )
+    )
   )
 })
 
 test_that("unshare deletes the permission that a principal holds", {
 
-  s <- share_calls()
+  res <- with_connect_calls(
+    "unshare",
+    function(ctx) {
 
-  unshare <- function(ctx) {
-    storage_call(
-      ctx,
-      "unshare",
-      owner = ctx$owner,
-      key = "sales-review",
-      principal = s$alice
-    )
-  }
+      principal <- storage_reply(
+        ctx,
+        "find_users",
+        query = ctx$other
+      )$users[[1L]]$principal
 
-  res <- replay_connect_calls(
-    list(
-      s$find,
-      s$permissions(s$permission("101", s$alice, "user", "viewer")),
-      built_call("DELETE", paste0(s$url, "/101"), status = 204L)
-    ),
-    unshare
+      unshare <- function() {
+        storage_call(
+          ctx,
+          "unshare",
+          owner = ctx$owner,
+          key = "sales-review",
+          principal = principal
+        )
+      }
+
+      list(removed = unshare(), again = unshare())
+    },
+    keys = "sales-review",
+    setup = shared_setup()
   )
 
-  expect_identical(res$status, 200L)
-  expect_identical(res$json, empty_json())
-
+  expect_identical(res$removed$status, 200L)
+  expect_identical(res$removed$json, empty_json())
   expect_storage_failure(
-    replay_connect_calls(list(s$find, s$permissions()), unshare),
+    res$again,
     "not_found",
-    paste0(
-      "The workflow sales-review of user_a is not shared with ", s$alice, "."
+    paste(
+      "The workflow sales-review of user_a is not shared with",
+      "00000000-0000-4000-a000-000000000002."
     )
+  )
+  expect_identical(
+    call_paths(connect_calls("unshare"))[4L],
+    "DELETE /__api__/v1/content/{guid}/permissions/{id}"
   )
 })
 
