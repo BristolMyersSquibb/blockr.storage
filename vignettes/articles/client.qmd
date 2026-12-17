@@ -10,7 +10,7 @@ R serves the storage API at an endpoint of the page's Shiny session, which the p
 This guide maps the source, follows how an operation of the storage API reaches a backend, and follows the plugin as it starts, saves and opens boards, and as the user works in its dialogs and shares a record ([Record storage](#record-storage)).
 It also follows the drafts of unsaved work that the plugin keeps in the browser's own storage ([Drafts](#drafts)).
 For each module, it names the entry point, the data that the module holds, the modules that it calls and the tests that show how it behaves.
-The [TypeScript reference](typescript/index.html) holds the signatures.
+The [TypeScript reference](typescript/index.html) documents the module that core mounts for the plugin's class.
 
 ## The source
 
@@ -453,8 +453,12 @@ From then on, the plugin keeps the URL in step with the open record:
 | A save creates a record, at a first save or through "Save as new workflow…" | Names the new record |
 | New, a save that finds the record deleted, or a board that opens without the plugin's call | Names no record |
 
-The URL names `user` only if another user owns the record.
-It names `version` only if the user picked the version, in the version history or in a link, and the next save drops it.
+The URL names `user` for every record.
+So the URL opens the record for every user who may open it.
+Today's URL leaves `user` out if the user owns the record.
+If a URL does not name `user`, the plugin reads the record of the backend's `user`, as step 2 above says.
+Once that record opens, the plugin replaces the URL with one that names `user`.
+The URL names `version` only if the user picked the version, in the version history or in a link, and the next save drops `version` from the URL.
 The plugin replaces the URL in place, through `history.replaceState()`.
 So Back leaves the app rather than opening the record before, which could drop unsaved work.
 The plugin keeps every other parameter of the URL, such as the dock's `view`.
@@ -721,6 +725,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Data:** what `recordStorage()` makes, once per page.
 - **Calls:** the plugin.
 - **Tests:** none of its own, since it only calls `recordStorage()`.
+- **Reference:** [Record storage](typescript/Record-storage.html).
 
 ### The plugin
 
@@ -828,7 +833,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Tests:** [`description.test.ts`][description-test] checks the description against the tables of the storage API: its operations, the capability that gives each, the failures of each, and examples that fit their schemas.
   [`client.test.ts`][client-test] sends each operation with the examples of the description, with `fetch()` stubbed, to a service and to R's endpoint.
   It checks what the client sends, and that each method resolves with the example of its reply and rejects with the example of each failure.
-- **Reference:** [Storage client](typescript/Storage-client.html), [Records and versions](typescript/Records-and-versions.html), [The backend and its user](typescript/The-backend-and-its-user.html), [Listing and reading](typescript/Listing-and-reading.html), [Saving](typescript/Saving.html) and [Sharing](typescript/Sharing.html).
+- **Reference:** the comments of the [client's source][client], and the page [The storage API](storage-api.html).
 
 ### The build
 
