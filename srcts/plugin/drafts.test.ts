@@ -37,8 +37,8 @@ const APP = "/app/";
 // The records that the backend keeps as each test starts.
 function seeded(): StoredRecord[] {
   return [
-    { owner: "jane", key: "sales-review", writable: true, versions: [{ version: "7", saved: before(300), board: boardText("Sales review") }] },
-    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), board: boardText("Q3 cohorts") }] },
+    { owner: "jane", key: "sales-review", writable: true, versions: [{ version: "7", saved: before(300), name: "Sales review", board: boardText("Sales review") }] },
+    { owner: "john", key: "q3-cohorts", writable: false, versions: [{ version: "3", saved: before(3600), name: "Q3 cohorts", board: boardText("Q3 cohorts") }] },
   ];
 }
 
@@ -811,7 +811,7 @@ describe("the drafts dialog", () => {
     await s.settle();
 
     expect(boardName(s)).toBe("Sales review, drafted");
-    expect(s.control("workflows")).toMatchObject({ label: "sales-review" });
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Saved as draft", tooltip: "sales-review · Saved at 09:19" });
     expect(s.url()).toBe("https://example.com/app/?view=main&id=sales-review");
     const [own, ...rest] = await stored(s);
     expect(rest).toEqual([]);
@@ -841,7 +841,7 @@ describe("the drafts dialog", () => {
     await s.settle();
 
     expect(boardName(s)).toBe("Iris review, drafted");
-    expect(s.control("workflows")).toMatchObject({ label: "Untitled workflow" });
+    expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Saved as draft" });
     expect(s.url()).toBe("https://example.com/app/?view=main");
   });
 

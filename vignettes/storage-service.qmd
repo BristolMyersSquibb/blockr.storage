@@ -373,6 +373,9 @@ If the user may not create records at all, `create_record` refuses with `forbidd
 
 The operations `create_record` and `add_version` take the JSON board alone as the body of the request, and their other args in the URL's query.
 So a service can store the board as it came, without reading it.
+The query also holds the board's name, `name`.
+The service keeps that name with the record, and replaces it at each save.
+The reply of `list_records` gives it as each record's `name`, which the plugin shows in its workflows menu.
 This is how the client adds a version to the record `sales-review` of the user `jane`:
 
 ```{r}

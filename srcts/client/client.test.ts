@@ -265,15 +265,15 @@ describe("a service", () => {
   test("gets a board alone as the body, as its text, and the other args in the query", async () => {
     const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "create_record")?.reply));
     const board = '{\n  "format": 1,\n  "name": "a \\u00fc"\n}\n';
-    await service().createRecord({ key: "q3 / cohorts&co", board });
-    expect(calls[0]?.url).toBe(`${URL_}/create_record?key=q3+%2F+cohorts%26co`);
+    await service().createRecord({ key: "q3 / cohorts&co", name: "Q3 & Q4 = 50% + #1 ü", board });
+    expect(calls[0]?.url).toBe(`${URL_}/create_record?key=q3+%2F+cohorts%26co&name=Q3+%26+Q4+%3D+50%25+%2B+%231+%C3%BC`);
     expect(calls[0]?.init.body).toBe(board);
   });
 
   test("gets an arg in the query that is no string as its JSON", async () => {
     const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "add_version")?.reply));
-    await service().addVersion({ owner: ["jane"], key: "sales-review", board: "{}" } as unknown as Parameters<StorageClient["addVersion"]>[0]);
-    expect(calls[0]?.url).toBe(`${URL_}/add_version?owner=%5B%22jane%22%5D&key=sales-review`);
+    await service().addVersion({ owner: ["jane"], key: "sales-review", name: "Sales review", board: "{}" } as unknown as Parameters<StorageClient["addVersion"]>[0]);
+    expect(calls[0]?.url).toBe(`${URL_}/add_version?owner=%5B%22jane%22%5D&key=sales-review&name=Sales+review`);
   });
 });
 
@@ -288,9 +288,9 @@ describe("R's endpoint", () => {
 
   test("gets the args of an operation that carries a board after the endpoint's query", async () => {
     const calls = stubFetch(200, JSON.stringify(EXAMPLES.find((op) => op.name === "add_version")?.reply));
-    await createStorageClient({ backend: "folder", url: ENDPOINT }).addVersion({ owner: "jane", key: "sales-review", board: "{}" });
+    await createStorageClient({ backend: "folder", url: ENDPOINT }).addVersion({ owner: "jane", key: "sales-review", name: "Sales review", board: "{}" });
     expect(calls.map(({ url }) => url)).toEqual([
-      new URL("session/0123abcd/dataobj/blockr-storage/add_version?w=&nonce=1f2e3d&owner=jane&key=sales-review", document.baseURI).href,
+      new URL("session/0123abcd/dataobj/blockr-storage/add_version?w=&nonce=1f2e3d&owner=jane&key=sales-review&name=Sales+review", document.baseURI).href,
     ]);
   });
 
@@ -324,7 +324,7 @@ describe("createStorageClient()", () => {
 
   test("throws for a board that is no text, before anything goes to the backend", async () => {
     const calls = stubFetch(200, "{}");
-    await expect(service().createRecord({ key: "sales-review", board: {} as unknown as string })).rejects.toThrow(
+    await expect(service().createRecord({ key: "sales-review", name: "Sales review", board: {} as unknown as string })).rejects.toThrow(
       new TypeError("The board of create_record is the text of a JSON board, as core.store.save() writes it."),
     );
     expect(calls).toEqual([]);
