@@ -39,6 +39,8 @@ navbar:
       menu:
       - text: Write a storage service
         href: articles/storage-service.html
+      - text: Migration notes for app scripts
+        href: articles/migration-notes.html
 
 # Every article needs a place in the index.
 # The pages of the TypeScript reference are left out of it, since the navbar
@@ -51,6 +53,7 @@ articles:
 - title: Articles
   contents:
   - storage-service
+  - migration-notes
 - title: internal
   contents:
   - starts_with("articles/typescript/")
