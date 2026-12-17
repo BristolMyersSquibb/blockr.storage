@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { expectedErrors } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
-import { before, boardText, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -143,13 +143,13 @@ describe("Share…", () => {
 
     s.sharings[0]?.sharing.onFailureAfterClose(new StorageError("forbidden", "You may not share jane/sales-review."));
 
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       { kind: "module", code: "forbidden", message: "Your change to the sharing settings of sales-review failed. You may not share jane/sales-review.", severity: "error" },
     ]);
 
     void s.run("save-menu", "share");
 
     expect(s.sharings).toHaveLength(2);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 });

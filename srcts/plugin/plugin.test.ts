@@ -10,7 +10,7 @@
 import type { Json, StorageControl } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { before, boardText, deferred, ENDPOINT, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ENDPOINT, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
@@ -151,7 +151,7 @@ describe("starting", () => {
 
     expect(replies).toBe(1);
     expect(warned).toEqual([expect.stringContaining("R could not reach the folder.")]);
-    expect(notices(s)).toEqual([{ kind: "r", message: expect.stringContaining("R could not reach the folder.") as unknown, severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "r", message: expect.stringContaining("R could not reach the folder.") as unknown, severity: "error" }]);
     expect(s.control("save-menu", "save")).toMatchObject({ disabled: true });
 
     await s.run("workflows", "new");
@@ -317,7 +317,7 @@ describe("the controls", () => {
 
     const menu = s.control("workflows");
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["all", "new", "new-tab"]);
-    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
   test("tell the user why the backend's capabilities and user failed, and put the owner before every key while no user is known", async () => {
@@ -330,7 +330,7 @@ describe("the controls", () => {
       }),
     });
 
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       { kind: "module", code: "failed", message: "The capabilities could not be read.", severity: "error" },
       { kind: "module", code: "failed", message: "The user could not be read.", severity: "error" },
     ]);

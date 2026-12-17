@@ -15,7 +15,7 @@ import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionArgs, StorageClient } from "../client/index.ts";
-import { before, boardText, deferred, FOLDER, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, FOLDER, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { MemoryBackend, Started, StartedOptions, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -84,7 +84,7 @@ describe("a URL that names a record", () => {
     expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(1);
     expect(s.control("status")).toMatchObject({ text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" });
     expect(history(s)).toEqual(["5 mins ago (Current)", "2 days ago", "All versions…"]);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&view=main");
     expect(s.replaced).toEqual([]);
   });
@@ -95,7 +95,7 @@ describe("a URL that names a record", () => {
     await s.run("save-menu", "save");
 
     expect(s.backend.records[0]?.versions).toHaveLength(2);
-    expect(notices(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
   });
 
   test("opens the version that the URL names of the owner that it names", async () => {
@@ -172,7 +172,7 @@ describe("a URL that names a record", () => {
     expect(s.reads).toEqual([{ owner: "jane", key: "sales-review" }]);
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.control("status")).toMatchObject({ tooltip: "jane/sales-review · Saved at 09:19" });
-    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The user could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The user could not be read.", severity: "error" }]);
     expect(s.url()).toBe("https://example.com/app/?id=sales-review&user=jane");
   });
 
@@ -209,7 +209,7 @@ describe("a record that does not load", () => {
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(errors).toHaveLength(1);
-    expect(notices(s)).toEqual([{ kind: "core", code: "board_open_failed", message: `${FAILED}${why}`, severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "core", code: "board_open_failed", message: `${FAILED}${why}`, severity: "error" }]);
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(s.url()).toBe(`https://example.com/app/${query}`);
     expect(s.replaced).toEqual([]);
@@ -235,7 +235,7 @@ describe("a record that does not load", () => {
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(errors).toHaveLength(1);
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       {
         kind: "core",
         code: "board_open_failed",
@@ -277,7 +277,7 @@ describe("a record that does not load", () => {
     expect(errors).toHaveLength(1);
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(s.reads).toEqual([]);
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       { kind: "module", ...raised, severity: "error" },
       { kind: "core", code: "board_open_failed", message: `${FAILED}${raised.message}`, severity: "error" },
     ]);
@@ -292,7 +292,7 @@ describe("a record that does not load", () => {
     expect(errors).toHaveLength(1);
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(s.reads).toEqual([]);
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       { kind: "module", code: "failed", message: "The user could not be read.", severity: "error" },
       { kind: "core", code: "board_open_failed", message: `${FAILED}The backend did not say who the user is.`, severity: "error" },
     ]);
@@ -304,7 +304,7 @@ describe("a record that does not load", () => {
 
     expect(errors).toHaveLength(2);
     expect(s.stub.core.store.board().name).toBe("Iris review");
-    expect(notices(s)).toEqual([{ kind: "core", code: "board_open_failed", message: `${FAILED}The plugin reaches no backend.`, severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "core", code: "board_open_failed", message: `${FAILED}The plugin reaches no backend.`, severity: "error" }]);
   });
 
   test("opens the board that R sent if the request backend fails", async () => {
@@ -318,7 +318,7 @@ describe("a record that does not load", () => {
 
     expect(errors).toHaveLength(1);
     expect(s.stub.core.store.board().name).toBe("Iris review");
-    expect(notices(s)).toEqual([
+    expect(ownNotifications(s)).toEqual([
       { kind: "r", message: expect.stringContaining("R could not reach the folder.") as unknown, severity: "error" },
       { kind: "core", code: "board_open_failed", message: `${FAILED}The plugin reaches no backend.`, severity: "error" },
     ]);

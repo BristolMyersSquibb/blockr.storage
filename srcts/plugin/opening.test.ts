@@ -12,7 +12,7 @@ import type { Json } from "@blockr/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, FOLDER, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, FOLDER, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -47,7 +47,7 @@ describe("opening a record", () => {
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.stub.sent.filter((request) => request.kind === "hello")).toHaveLength(hellos + 1);
     expect(s.control("status")).toMatchObject({ text: "5 mins ago", tooltip: "sales-review · Saved at 09:19" });
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("opens a version of the version history, and marks it current", async () => {
@@ -75,7 +75,7 @@ describe("opening a record", () => {
 
     expect(s.stub.core.store.board().name).toBe("Iris review");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
-    expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists.", severity: "error" }]);
   });
 
   test("takes back why an opening failed once a record opens", async () => {
@@ -89,13 +89,13 @@ describe("opening a record", () => {
     });
     await s.run("workflows", "open-1");
     await s.settle();
-    expect(notices(s)).toHaveLength(1);
+    expect(ownNotifications(s)).toHaveLength(1);
 
     fails = false;
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("leaves the board and the record as they were where the store refuses the board, and core tells the user why", async () => {
@@ -105,17 +105,20 @@ describe("opening a record", () => {
     await s.run("workflows", "open-2");
     await s.settle();
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Broken" });
+    const earlier = new Set(s.stub.core.notifications.get().map((n) => n.id));
 
     await s.run("workflows", "open-1");
     await s.settle();
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
     expect(s.control("status")).toMatchObject({ tooltip: "sales-review · Saved at 09:19" });
-    // Core cannot tell which plugin opened the board, so its notification of
-    // why does not name a module.
-    // The test therefore looks for it among all of core's notifications.
-    expect(s.stub.core.notifications.get().map((n) => n.source)).toContainEqual({ kind: "core", code: "board_open_failed" });
-    expect(notices(s)).toEqual([]);
+    // Core cannot tell which plugin opened the board, so the notification that
+    // tells the user why does not name a module.
+    // The test therefore looks for it among the notifications that core raised
+    // after the row ran.
+    const raised = s.stub.core.notifications.get().filter((n) => !earlier.has(n.id));
+    expect(raised.map((n) => n.source)).toContainEqual({ kind: "core", code: "board_open_failed" });
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("opens one board at a time, with every control that opens a board greyed out meanwhile", async () => {
@@ -149,7 +152,7 @@ describe("opening a record", () => {
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read.", severity: "error" }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["version-1", "all-versions"]);
   });
@@ -239,7 +242,7 @@ describe("Download", () => {
 
     expect(files.map((file) => file.name)).toEqual(["sales-review.json"]);
     await expect(files[0]?.blob.text()).resolves.toBe(boardText("Sales review, first draft"));
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("tells the user why it failed", async () => {
@@ -257,6 +260,6 @@ describe("Download", () => {
 
     await s.run("save-menu", "download");
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "not_found", message: "No such version.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "not_found", message: "No such version.", severity: "error" }]);
   });
 });

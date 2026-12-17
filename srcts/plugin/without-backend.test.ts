@@ -15,7 +15,7 @@ import type { Json, StorageControl } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, StorageClient } from "../client/index.ts";
-import { before, boardText, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { MemoryBackend, Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -118,7 +118,7 @@ describe("a service that refuses the user", () => {
     const svc = service();
     const s = await started({ records: seeded(), backend: SERVICE, client: svc.client });
 
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
     expect(svc.calls).toEqual(["capabilities", "user"]);
 
@@ -132,7 +132,7 @@ describe("a service that refuses the user", () => {
   test("raises one error if the service refuses its capabilities too", async () => {
     const s = await started({ records: seeded(), backend: SERVICE, client: service(true).client });
 
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
   });
 
@@ -154,7 +154,7 @@ describe("a service that refuses the user", () => {
     // Core withdrew the error as the board opened, and the plugin raised it
     // again.
     expect(replies).toBe(2);
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
 
     svc.signIn();
@@ -163,7 +163,7 @@ describe("a service that refuses the user", () => {
 
     expect(replies).toBe(3);
     expect(svc.calls.slice(4)).toEqual(["capabilities", "user", "listRecords"]);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
     expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
     expect(s.control("avatar")).toMatchObject({ text: "JD" });
@@ -192,13 +192,13 @@ describe("a backend that speaks another version of the storage API", () => {
       message: "The storage service speaks version 2 of the storage API, but this app speaks version 1.",
       severity: "error",
     };
-    expect(notices(s)).toEqual([mismatch]);
+    expect(ownNotifications(s)).toEqual([mismatch]);
     expect(shape(s.controls())).toEqual(UNUSED);
 
     await s.run("workflows", "new");
     await s.settle();
 
-    expect(notices(s)).toEqual([mismatch]);
+    expect(ownNotifications(s)).toEqual([mismatch]);
     expect(calls).toEqual([]);
   });
 });
@@ -252,7 +252,7 @@ describe("a backend that saves nothing", () => {
 
       expect(s.backend.records.map((record) => record.versions.length)).toEqual([2, 1]);
       expect(s.chooser.opened).toEqual([]);
-      expect(notices(s)).toEqual([]);
+      expect(ownNotifications(s)).toEqual([]);
       stopAll();
     }
   });

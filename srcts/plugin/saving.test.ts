@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, notices, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord, StoredVersion } from "../testing/index.ts";
 
 afterEach(() => {
@@ -70,7 +70,7 @@ describe("a first save", () => {
     expect(latestVersion(s, "jane", "iris-review")).toMatchObject({ name, board: s.stub.core.store.save() });
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Just now", tooltip: "iris-review · Saved at 09:24" });
     expect(s.control("save-menu", "versions", "version-1")).toMatchObject({ label: "Just now (Current)", disabled: true });
-    expect(notices(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow iris-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow iris-review", severity: "message" }]);
 
     await s.run("workflows", "open-1");
     await s.settle();
@@ -97,7 +97,7 @@ describe("a first save", () => {
 
     await expect(s.chooser.pick("sales-review")).resolves.toBe("You hold a workflow sales-review already.");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("opens one key chooser at a time", async () => {
@@ -127,7 +127,7 @@ describe("Save", () => {
       "2 days ago",
       "All versions…",
     ]);
-    expect(notices(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
   });
 
   test("adds no version where the board is the one that it opened, and reports No changes to save", async () => {
@@ -136,7 +136,7 @@ describe("Save", () => {
     await s.run("save-menu", "save");
 
     expect(s.backend.records[0]?.versions).toHaveLength(2);
-    expect(notices(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
   });
 
   test("tells by the board's text that an undo took an edit back", async () => {
@@ -148,7 +148,7 @@ describe("Save", () => {
     await s.run("save-menu", "save");
 
     expect(s.backend.records[0]?.versions).toHaveLength(2);
-    expect(notices(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
   });
 
   test("adds no version after a save of the same board", async () => {
@@ -160,7 +160,7 @@ describe("Save", () => {
     await s.run("save-menu", "save");
 
     expect(s.backend.records[0]?.versions).toHaveLength(3);
-    expect(notices(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
   });
 
   test("asks for a key where the listing says that the user may only open the record, and adds no version", async () => {
@@ -193,7 +193,7 @@ describe("Save", () => {
     await s.settle();
 
     expect(latest(s, "john", "q3-cohorts")).toBe(s.stub.core.store.save());
-    expect(notices(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow john/q3-cohorts", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow john/q3-cohorts", severity: "message" }]);
   });
 
   test("asks for a key where add_version refuses with forbidden, as after the owner took the user's rights away, without a notification", async () => {
@@ -212,7 +212,7 @@ describe("Save", () => {
     expect(s.chooser.last().choice.note).toBe("You may open the workflow john/q3-cohorts but not save to it.");
     await expect(s.chooser.last().choice.suggested).resolves.toBe("q3-cohorts-copy");
     expect(s.control("status")).toMatchObject({ tooltip: "john/q3-cohorts · Saved at 08:24" });
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     s.chooser.last().close(false);
     await saving;
   });
@@ -229,7 +229,7 @@ describe("Save", () => {
     expect(choice.note).toBe("The workflow sales-review no longer exists.");
     await expect(choice.suggested).resolves.toBe("sales-review");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
 
     await s.chooser.pick("sales-review");
     await saving;
@@ -254,7 +254,7 @@ describe("Save", () => {
 
     await s.run("save-menu", "save");
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The storage service could not be reached.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The storage service could not be reached.", severity: "error" }]);
     expect(s.control("status")).toMatchObject({ text: "5 mins ago" });
     expect(s.backend.records[0]?.versions).toHaveLength(2);
 
@@ -262,7 +262,7 @@ describe("Save", () => {
     await s.run("save-menu", "save");
     await s.settle();
 
-    expect(notices(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
     expect(s.control("status")).toMatchObject({ text: "Just now" });
   });
 
