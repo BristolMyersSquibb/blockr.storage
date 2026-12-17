@@ -58,6 +58,7 @@ import type { Log } from "@blockr/core";
 import { errorMessage } from "@blockr/core/util";
 import { StorageError } from "../client/index.ts";
 import type { Access, AccessReply, CapabilitiesReply, Key, Owner, Principal, StorageClient } from "../client/index.ts";
+import { logFault } from "../faults/index.ts";
 import { User, Users } from "../icons/index.ts";
 import { openOverlay, StorageDialog } from "../overlay/index.ts";
 
@@ -466,15 +467,6 @@ function failureMessage(key: Key, changeFailure: Failure | undefined, readFailur
     ...(readFailure === undefined ? [] : [`The settings could not read who can open ${key}. ${errorMessage(readFailure.error)}`]),
   ];
   return said.length === 0 ? undefined : said.join(" ");
-}
-
-// Logs what the settings caught at error, unless it is a StorageError, which
-// is how the client reports each failure of a call. Anything else is a fault
-// of code, which someone has to fix. The line's Error says what failed, and
-// carries the fault as its cause, with the fault's stack.
-function logFault(log: Log, error: unknown, failed: string): void {
-  if (error instanceof StorageError) return;
-  log.error(new Error(`${failed}: ${errorMessage(error)}`, { cause: error }));
 }
 
 // The search of users and groups: what the user typed, what the search found

@@ -1,5 +1,5 @@
 // srcts/plugin/plugin.ts
-import { asError, download, errorMessage as errorMessage4 } from "@blockr/core/util";
+import { asError, download, errorMessage as errorMessage5 } from "@blockr/core/util";
 
 // srcts/chooser/chooser.tsx
 import { useEffect, useRef, useState } from "react";
@@ -539,6 +539,13 @@ function isRecord(value) {
   return typeof owner === "string" && typeof key === "string" && typeof version === "string" && typeof saved === "string";
 }
 
+// srcts/faults/faults.ts
+import { errorMessage as errorMessage2 } from "@blockr/core/util";
+function logFault(log, error, failed) {
+  if (error instanceof StorageError) return;
+  log.error(new Error(`${failed}: ${errorMessage2(error)}`, { cause: error }));
+}
+
 // srcts/labels/labels.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var UNITS = [
@@ -1049,7 +1056,7 @@ function Versions({ source, onClose }) {
 import { useCallback as useCallback3, useEffect as useEffect5, useId, useMemo as useMemo2, useRef as useRef3, useState as useState5 } from "react";
 import { RadioGroup as AriaRadioGroup } from "react-aria-components";
 import { Button as Button6, ComboBox, ComboBoxItem, GridList, GridListItem, Icon as Icon3, Radio, RadioGroup, Text as Text3 } from "@blockr/ui";
-import { errorMessage as errorMessage2 } from "@blockr/core/util";
+import { errorMessage as errorMessage3 } from "@blockr/core/util";
 import { User, Users } from "./vendor-19dac78f.js";
 import { Fragment, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function openSharing(sharing, signal, doc = document) {
@@ -1292,14 +1299,10 @@ function useAccess({ owner, key, capabilities, client, log, onFailureAfterClose 
 }
 function failureMessage(key, changeFailure, readFailure) {
   const said = [
-    ...changeFailure === void 0 ? [] : [errorMessage2(changeFailure.error)],
-    ...readFailure === void 0 ? [] : [`The settings could not read who can open ${key}. ${errorMessage2(readFailure.error)}`]
+    ...changeFailure === void 0 ? [] : [errorMessage3(changeFailure.error)],
+    ...readFailure === void 0 ? [] : [`The settings could not read who can open ${key}. ${errorMessage3(readFailure.error)}`]
   ];
   return said.length === 0 ? void 0 : said.join(" ");
-}
-function logFault(log, error, failed) {
-  if (error instanceof StorageError) return;
-  log.error(new Error(`${failed}: ${errorMessage2(error)}`, { cause: error }));
 }
 function useSearch({ key, capabilities, client, log }) {
   const [query, setQuery] = useState5("");
@@ -1348,7 +1351,7 @@ function useSearch({ key, capabilities, client, log }) {
             if (call !== searches.current) return;
             setFound([]);
             setSearching(false);
-            setFailure(errorMessage2(error));
+            setFailure(errorMessage3(error));
           }
         );
       }, PAUSE);
@@ -1549,7 +1552,7 @@ function tooltip(text) {
 }
 
 // srcts/plugin/drafting.ts
-import { asLogical, asNumber, errorMessage as errorMessage3 } from "@blockr/core/util";
+import { asLogical, asNumber, errorMessage as errorMessage4 } from "@blockr/core/util";
 var SECONDS = 5;
 var TTL = 7;
 var DAY = 864e5;
@@ -1645,7 +1648,7 @@ function drafting(options) {
       (error) => {
         if (current !== tracker) return;
         stop();
-        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage3(error) });
+        notify({ severity: "error", code: "blockr_option_invalid", message: errorMessage4(error) });
       }
     );
   }
@@ -1975,8 +1978,8 @@ function recordStorage(options = {}) {
     starting = true;
     asked = at.request(id, "backend").then(connect, (error) => {
       asked = void 0;
-      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage4(error)}`);
-      unreached(errorMessage4(error));
+      at.log("blockr.storage").warn(`The request backend failed, so the plugin reaches no backend until the next board opens: ${errorMessage5(error)}`);
+      unreached(errorMessage5(error));
     });
     emit();
   }
@@ -1987,7 +1990,7 @@ function recordStorage(options = {}) {
       backend = named;
     } catch (error) {
       core?.log("blockr.storage").error(asError(error));
-      unreached(errorMessage4(error));
+      unreached(errorMessage5(error));
       return;
     }
     emit();
@@ -2000,6 +2003,8 @@ function recordStorage(options = {}) {
   }
   function reach(made) {
     return Promise.allSettled([made.capabilities(), made.user()]).then(([capable, who]) => {
+      if (capable.status === "rejected") logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
+      if (who.status === "rejected") logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
       if (capable.status === "fulfilled" && capable.value.api !== API_VERSION) {
         return refuse("capabilities", { severity: "error", code: "api_mismatch", message: otherApi(capable.value.api) });
       }
@@ -2038,10 +2043,11 @@ function recordStorage(options = {}) {
         emit();
       },
       (error) => {
+        logFault(current().log("blockr.storage"), error, "Record storage could not list the records");
         if (call !== listings) return;
         listing = false;
         records = void 0;
-        failed = errorMessage4(error);
+        failed = errorMessage5(error);
         notice("list", failure2(error));
         emit();
       }
@@ -2062,6 +2068,7 @@ function recordStorage(options = {}) {
         emit();
       },
       (error) => {
+        logFault(current().log("blockr.storage"), error, `Record storage could not list the versions of ${labelOf(record)}`);
         if (call !== versionings) return;
         listingVersions = false;
         notice(heldFor("versions", record.owner, record.key), failure2(error));
@@ -2138,21 +2145,27 @@ function recordStorage(options = {}) {
       return;
     }
     const started = boards;
+    let reply;
     let refused;
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
-      if (started === boards) {
-        hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
-        drafts.saved(step);
+      try {
+        reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
+      } catch (error) {
+        if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
+          refused = error.code;
+        } else {
+          logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
+          notice("save", failure2(error));
+        }
       }
-      notice("save", saved(record));
-    } catch (error) {
-      if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
-        refused = error.code;
-      } else {
-        notice("save", failure2(error));
+      if (reply !== void 0) {
+        if (started === boards) {
+          hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
       }
     } finally {
       busy = void 0;
@@ -2191,7 +2204,10 @@ function recordStorage(options = {}) {
           ...note === void 0 ? {} : { note },
           suggested: made.suggestKey({ name }).then(
             (reply) => reply.key,
-            () => void 0
+            (error) => {
+              logFault(at.log("blockr.storage"), error, `Record storage could not suggest a key for the name ${JSON.stringify(name)}`);
+              return void 0;
+            }
           ),
           taken: (key) => user !== void 0 && (records ?? []).some((listed) => listed.owner === user?.owner && listed.key === key),
           submit: (key) => create(made, at, key)
@@ -2210,15 +2226,23 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, name: board.name, board: text });
-      const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
-      if (started === boards) {
-        hold(record, { board, text });
-        drafts.saved(step);
+      let reply;
+      try {
+        reply = await made.createRecord({ key, name: board.name, board: text });
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
+        return errorMessage5(error);
       }
-      notice("save", saved(record));
-    } catch (error) {
-      return errorMessage4(error);
+      try {
+        const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
+        if (started === boards) {
+          hold(record, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage created the record ${key}, but could not hold it as the open record`);
+      }
     } finally {
       busy = void 0;
       emit();
@@ -2239,7 +2263,8 @@ function recordStorage(options = {}) {
       try {
         reply = await made.readVersion({ owner, key, ...version === void 0 ? {} : { version } });
       } catch (error) {
-        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage4(error) });
+        logFault(at.log("blockr.storage"), error, `Record storage could not open ${labelOf({ owner, key })}`);
+        notice("open", { severity: "error", code: "board_open_failed", message: errorMessage5(error) });
         return;
       }
       if (!await openBoard(at, reply.board)) return;
@@ -2370,6 +2395,7 @@ function recordStorage(options = {}) {
     try {
       reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not download version ${record.version} of ${labelOf(record)}`);
       notice(what, failure2(error));
       return;
     }
@@ -2438,6 +2464,7 @@ function recordStorage(options = {}) {
       notice(what);
       return reply.versions;
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not list the versions of ${labelOf(record)}`);
       notice(what, failure2(error));
       throw error;
     }
@@ -2452,6 +2479,7 @@ function recordStorage(options = {}) {
       try {
         reply = await made.readVersion({ owner: record.owner, key: record.key });
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not download ${labelOf(record)}`);
         notice(what, failure2(error, `The workflow ${labelOf(record)} did not download.`));
         continue;
       }
@@ -2473,6 +2501,7 @@ function recordStorage(options = {}) {
     try {
       reply = await made.readVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not download version ${version} of ${labelOf(record)}`);
       notice(what, failure2(error, `Version ${version} of ${labelOf(record)} did not download.`));
       return;
     }
@@ -2488,6 +2517,7 @@ function recordStorage(options = {}) {
       try {
         await made.deleteRecord({ owner: record.owner, key: record.key });
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not delete ${labelOf(record)}`);
         failures.push([heldFor("delete", record.owner, record.key), failure2(error, `The workflow ${labelOf(record)} was not deleted.`)]);
         continue;
       }
@@ -2516,6 +2546,7 @@ function recordStorage(options = {}) {
     try {
       await made.deleteVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not delete version ${version} of ${labelOf(record)}`);
       notice("delete");
       notice(what, failure2(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
       return false;
@@ -2545,9 +2576,9 @@ function recordStorage(options = {}) {
         ({ name } = (await current().store.read(text, { notifier: () => void 0 })).board);
       } catch (error) {
         if (!(error instanceof Error && error.name === "StoreError")) {
-          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage4(error)}`, { cause: error }));
+          current().log("blockr.storage").error(new Error(`The check of the board in the file ${file.name} failed: ${errorMessage5(error)}`, { cause: error }));
         }
-        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage4(error)}` }]);
+        failures.push([what, { severity: "error", code: "board_open_failed", message: `${skipped} ${errorMessage5(error)}` }]);
         continue;
       }
       let stored;
@@ -2555,6 +2586,7 @@ function recordStorage(options = {}) {
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
         stored = (await made.createRecord({ key, name, board: text })).key;
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not upload the file ${file.name}`);
         failures.push([what, failure2(error, skipped)]);
         continue;
       }
@@ -2666,7 +2698,7 @@ function recordStorage(options = {}) {
   };
 }
 function failure2(error, said) {
-  const message = errorMessage4(error);
+  const message = errorMessage5(error);
   return {
     severity: "error",
     code: error instanceof StorageError ? error.code : "failed",

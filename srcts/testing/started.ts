@@ -191,6 +191,8 @@ export interface Started {
   readonly plugin: PluginClassId;
   /** The window in which "New in a new tab" opens a tab, with the URLs that it opened. */
   readonly opened: readonly string[];
+  /** The page's window, the stand-in that the plugin was given. */
+  readonly window: Window;
   /** The page's URL now. */
   readonly url: () => string;
   /**
@@ -215,6 +217,15 @@ export interface Started {
   readonly run: (...ids: readonly string[]) => Promise<void>;
   /** Waits for what R and the backend answer, and what the plugin does with it. */
   readonly settle: () => Promise<void>;
+}
+
+/**
+ * The lines that blockr.storage logged at error, each as its message and the
+ * cause of the Error that it logged. The cause of a line that `logFault()`
+ * logged is the fault.
+ */
+export function errorsLogged(s: Started): { readonly message: string; readonly cause: unknown }[] {
+  return s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage").map((line) => ({ message: line.message, cause: line.error?.cause }));
 }
 
 // What a test started, which stopAll() stops.
@@ -313,6 +324,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     made,
     plugin,
     opened,
+    window: page,
     url: () => location.href,
     replaced,
     controls,

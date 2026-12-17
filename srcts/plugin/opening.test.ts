@@ -9,10 +9,11 @@
 // saved an hour ago.
 
 import type { Json, Notification } from "@blockr/core";
+import { expectedErrors } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { ReadVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, FOLDER, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, errorsLogged, FOLDER, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -88,6 +89,21 @@ describe("opening a record", () => {
     expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "No workflow jane/sales-review exists." }]);
   });
 
+  test("logs a read_version that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not open sales-review/);
+    const fault = new TypeError("The reply of read_version holds no board.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, readVersion: () => Promise.reject(fault) }) });
+    const name = s.stub.core.store.board().name;
+
+    await s.run("workflows", "open-1");
+    await s.settle();
+
+    expect(s.stub.core.store.board().name).toBe(name);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not open sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: fault.message }]);
+  });
+
   test("takes back why an opening failed once a record opens", async () => {
     let fails = true;
     const s = await started({
@@ -158,6 +174,19 @@ describe("opening a record", () => {
     expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: "The versions could not be read." }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => item.id) : []).toEqual(["version-1", "all-versions"]);
+  });
+
+  test("logs a listing of the versions that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not list the versions of sales-review/);
+    const fault = new TypeError("The reply's versions are an object.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, recordVersions: () => Promise.reject(fault) }) });
+
+    await s.run("workflows", "open-1");
+    await s.settle();
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not list the versions of sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: fault.message }]);
   });
 
   test("drops the record where a board opens without the plugin's call", async () => {
@@ -264,5 +293,24 @@ describe("Download", () => {
     await s.run("save-menu", "download");
 
     expect(notices(s)).toEqual([{ kind: "module", code: "not_found", message: "No such version." }]);
+  });
+
+  test("logs a fault of code at error, as the cause of what failed, and still tells the user why it failed", async () => {
+    const errors = expectedErrors(/Record storage could not download version 7 of sales-review/);
+    const fault = new TypeError("The reply of read_version holds no board.");
+    let fails = false;
+    const s = await started({
+      records: seeded(),
+      client: (backend) => ({ ...backend.client, readVersion: (args) => (fails ? Promise.reject(fault) : backend.client.readVersion(args)) }),
+    });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    fails = true;
+
+    await s.run("save-menu", "download");
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not download version 7 of sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ kind: "module", code: "failed", message: fault.message }]);
   });
 });

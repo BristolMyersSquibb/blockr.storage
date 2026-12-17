@@ -9,10 +9,11 @@
 // stand-in for the key chooser, as the user would.
 
 import type { Notification } from "@blockr/core";
-import { afterEach, describe, expect, test } from "vitest";
+import { expectedErrors } from "@blockr/ui/stubs";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, errorsLogged, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord, StoredVersion } from "../testing/index.ts";
 
 afterEach(() => {
@@ -107,6 +108,51 @@ describe("a first save", () => {
 
     await expect(s.chooser.pick("sales-review")).resolves.toBe("You hold a workflow sales-review already.");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
+    expect(notices(s)).toEqual([]);
+  });
+
+  test("logs a create_record that fails for a fault of code at error, as the cause of what failed, and still shows the chooser its message", async () => {
+    const errors = expectedErrors(/Record storage could not create the record iris-review/);
+    const fault = new TypeError("The board of create_record is the text of a JSON board.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, createRecord: () => Promise.reject(fault) }) });
+
+    void s.run("save-menu", "save");
+
+    await expect(s.chooser.pick("iris-review")).resolves.toBe(fault.message);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not create the record iris-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([]);
+  });
+
+  test("logs a suggest_key that fails for a fault of code at error, and gives the chooser no key to start from", async () => {
+    const errors = expectedErrors(/Record storage could not suggest a key for the name "Quarterly sales"/);
+    const fault = new TypeError("The reply of suggest_key holds no key.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, suggestKey: () => Promise.reject(fault) }) });
+    s.stub.core.store.apply({ name: "Quarterly sales" });
+
+    void s.run("save-menu", "save");
+
+    await expect(s.chooser.last().choice.suggested).resolves.toBeUndefined();
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Quarterly sales": ${fault.message}`, cause: fault }]);
+  });
+
+  test("closes the chooser if the plugin's own code fails after create_record created the record, and logs the fault rather than show it as a failure", async () => {
+    const errors = expectedErrors(/Record storage created the record iris-review, but could not hold it as the open record/);
+    const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+    const s = await started({ records: seeded() });
+    vi.spyOn(s.window.history, "replaceState").mockImplementation(() => {
+      throw fault;
+    });
+
+    const saving = s.run("save-menu", "save");
+    await expect(s.chooser.pick("iris-review")).resolves.toBeUndefined();
+    await saving;
+    await s.settle();
+
+    expect(latest(s, "jane", "iris-review")).toBe(s.stub.core.store.save());
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage created the record iris-review, but could not hold it as the open record: ${fault.message}`, cause: fault }]);
     expect(notices(s)).toEqual([]);
   });
 
@@ -274,6 +320,40 @@ describe("Save", () => {
 
     expect(notices(s)).toEqual([{ code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
     expect(s.control("status")).toMatchObject({ text: "Just now" });
+  });
+
+  test("logs an add_version that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not add a version to sales-review/);
+    const fault = new TypeError("The board of add_version is the text of a JSON board.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, addVersion: () => Promise.reject(fault) }) });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    s.stub.core.store.apply({ name: "Sales review, revised" });
+
+    await s.run("save-menu", "save");
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not add a version to sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: fault.message, severity: "error" }]);
+    expect(s.backend.records[0]?.versions).toHaveLength(2);
+  });
+
+  test("does not report a failure if the plugin's own code fails after add_version stored the version, and rejects with the fault, which the frontend logs", async () => {
+    const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+    const s = await withOpen("open-1");
+    await s.run("save-menu", "versions", "version-2");
+    await s.settle();
+    s.stub.core.store.apply({ name: "Sales review, revised" });
+    vi.spyOn(s.window.history, "replaceState").mockImplementation(() => {
+      throw fault;
+    });
+
+    await expect(s.run("save-menu", "save")).rejects.toBe(fault);
+
+    expect(latest(s, "jane", "sales-review")).toBe(s.stub.core.store.save());
+    expect(notices(s)).toEqual([]);
+    expect(errorsLogged(s)).toEqual([]);
+    expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
   });
 
   test("says Saving… and greys out Save, Save as and every control that opens a board while it saves", async () => {
