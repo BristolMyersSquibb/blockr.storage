@@ -207,7 +207,7 @@ function Records({ source, onClose }: { readonly source: RecordsSource; readonly
   const deletable = chosen.filter(owned);
 
   return (
-    <StorageDialog title="All workflows" onClose={onClose}>
+    <StorageDialog title="All workflows" wide onClose={onClose}>
       <div style={BAR}>
         <SearchField aria-label="Search workflows" placeholder="Search workflows" value={query} onChange={changeSearch} style={GROW} />
         {saves ? (

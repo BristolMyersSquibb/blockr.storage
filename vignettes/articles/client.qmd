@@ -25,7 +25,7 @@ A lint rule in [`eslint.config.ts`][eslint] has every file outside a module impo
 | [`chooser/`][chooser] | The key chooser, the dialog in which the user picks the key of the record that a save creates. |
 | [`records/`][records] | The dialog of records, which "All workflows…" opens, and the dialog of versions, which "All versions…" opens. |
 | [`sharing/`][sharing] | The sharing settings, the dialog in which the user sets who may open a record of theirs. |
-| [`overlay/`][overlay] | How the key chooser, the dialogs and the sharing settings open at the end of the page's body, and close, and the look that three dialogs share: the dialog of records, the dialog of versions and the drafts dialog. |
+| [`overlay/`][overlay] | How the plugin's dialogs open at the end of the page's body and close, and the look that they share. |
 | [`labels/`][labels] | The text that the controls and the dialogs show, such as how long ago a version was saved. |
 | [`zip/`][zip] | The zip file in which the dialog of records downloads several records. |
 | [`icons/`][icons] | The icons of Lucide that the plugin draws, which the build bundles into the package's vendor file. |
@@ -766,19 +766,24 @@ A change that fails after the user closed the sharing settings raises one, with 
 - **Entry point:** [`srcts/sharing/index.ts`][sharing-index], which offers `openSharing()`.
 - **Data:** while the settings are open, the access and the shares that `access` last gave, whether a change runs, and the failure that they show.
   The search holds what the user typed, the users and groups that it found, and its own failure.
-- **Calls:** React, `openOverlay()`, the client of the storage API and the log of blockr.storage that the plugin passes, `errorMessage()` of `@blockr/core/util`, blockr.ui's `Modal`, `Dialog`, `Heading`, `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `ComboBox`, `ComboBoxItem`, `Icon`, `Text` and `Button`, and React Aria's `RadioGroup`.
+- **Calls:** React, `openOverlay()` and `StorageDialog`, the client of the storage API and the log of blockr.storage that the plugin passes, `errorMessage()` of `@blockr/core/util`, blockr.ui's `RadioGroup`, `Radio`, `GridList`, `GridListItem`, `ComboBox`, `ComboBoxItem`, `Icon`, `Text` and `Button`, and React Aria's `RadioGroup`.
 - **Tests:** [`sharing.test.tsx`][sharing-test] draws the settings on happy-dom through blockr.ui's stubs, over a backend in memory, and drives them as the user would.
   It covers each access, the shares, the search, failures and each capability left out.
   Random runs of changes check after each change that the settings show what the backend holds.
 
 ### The overlays
 
-- **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`, `StorageDialog`, `TABLE_BOX` and `TABLE_HEADER`.
+- **Entry point:** [`srcts/overlay/index.ts`][overlay-index], which offers `openOverlay()`, `StorageDialog`, `TITLE`, `TABLE_BOX` and `TABLE_HEADER`.
   The key chooser, the dialogs and the sharing settings open through `openOverlay()`.
-  The dialog of records, the dialog of versions and the drafts dialog draw themselves with `StorageDialog`, and their tables with `TABLE_BOX` and `TABLE_HEADER`.
+  The dialog of records, the dialog of versions, the drafts dialog and the sharing settings draw themselves with `StorageDialog`.
+  The dialog of records, the dialog of versions and the drafts dialog hold a table, so they are `wide`.
+  They draw the table with `TABLE_BOX` and `TABLE_HEADER`.
+  The key chooser draws a modal of its own, since it ends with Cancel and Save in a form.
+  It takes the look of its title from `TITLE`.
 - **Data:** while an overlay is open, the element at the end of the page's body in which React draws it.
 - **Calls:** React, and blockr.ui's `Modal`, `Dialog`, `Heading` and `Button`.
 - **Tests:** [`overlay.test.tsx`][overlay-test] opens an overlay on happy-dom, and closes it as the overlay closes and as its signal aborts.
+  [`dialog.test.tsx`][overlay-dialog-test] draws `StorageDialog` on happy-dom, and checks the size of its title, the room below it, and the dialog's width, with and without `wide`.
 
 ### The labels
 
@@ -858,6 +863,7 @@ A change that fails after the user closed the sharing settings raises one, with 
 [overlay]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/overlay
 [overlay-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/index.ts
 [overlay-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/overlay.test.tsx
+[overlay-dialog-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/overlay/dialog.test.tsx
 [zip]: https://github.com/BristolMyersSquibb/blockr.storage/tree/js-state/srcts/zip
 [zip-index]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/index.ts
 [zip-test]: https://github.com/BristolMyersSquibb/blockr.storage/blob/js-state/srcts/zip/zip.test.ts

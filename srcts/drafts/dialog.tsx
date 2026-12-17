@@ -82,7 +82,7 @@ function DraftsDialog({ choice, onClose }: { readonly choice: DraftsChoice; read
   }, [empty, onClose]);
 
   return (
-    <StorageDialog title="Recover drafts" onClose={onClose}>
+    <StorageDialog title="Recover drafts" wide onClose={onClose}>
       <Text elementType="p">These boards hold changes that were never saved.</Text>
       <div style={TABLE_BOX}>
         <Table aria-label="Drafts">
