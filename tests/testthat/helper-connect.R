@@ -2,14 +2,27 @@
 # which a run of the tests against a Connect server records, as the section
 # Tests of The Connect backend has it
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.2).
-# The file setup.R sets the flag `connect_test_recording` where the
-# environment variables `CONNECT_SERVER` and `CONNECT_API_KEY_A` name a server
-# and a key on it, the names that recording replaces in
-# `connect_test_substitutions`, and the account of that key in
-# `connect_test_me`.
+# If the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and
+# `CONNECT_API_KEY_B` name a server and the keys of two accounts on it, the
+# file setup.R sets the flag `connect_test_recording`.
+# It also sets the names that recording replaces, in
+# `connect_test_substitutions`, and the user of each key, in
+# `connect_test_users`, by the account's letter, `a` or `b`.
 connect_test_recording <- FALSE
 connect_test_substitutions <- character()
-connect_test_me <- NULL
+connect_test_users <- NULL
+
+# The group and the Connect tag that an administrator creates on the server
+# once for the recording.
+# The tag sits beneath a category, since Connect does not apply a category to
+# content.
+fixture_group <- function() {
+  "blockr-storage-fixtures"
+}
+
+fixture_tag <- function() {
+  "blockr-storage/fixtures"
+}
 
 # The fixture `name`, which the function `record` records where
 # `connect_test_recording` is set, and which the test skips where it is not
@@ -332,14 +345,18 @@ expect_connect_call <- function(req, method, path) {
   )
 }
 
+# The key of the account `account` of the recording, `a` or `b`.
+recording_key <- function(account) {
+  Sys.getenv(paste0("CONNECT_API_KEY_", toupper(account)))
+}
+
 # Calls Connect's API at `CONNECT_SERVER` on the key `CONNECT_API_KEY_A`, or
 # on `key`, as recording does, and gives Connect's reply as the fixtures hold
 # it: its status, and its JSON in `body`, or `NULL` where it sent none.
 # The args `...` give the path under `__api__`, `query` the query, and `json`
 # or `bundle`, the path of a gzipped tar archive, the body.
 recording_call <- function(method, ..., query = list(), json = NULL,
-                           bundle = NULL,
-                           key = Sys.getenv("CONNECT_API_KEY_A")) {
+                           bundle = NULL, key = recording_key("a")) {
 
   req <- httr2::request(Sys.getenv("CONNECT_SERVER"))
   req <- httr2::req_url_path_append(req, "__api__", ...)
@@ -387,8 +404,10 @@ recording_check <- function(reply, status, what) {
 # connect-api/, which makes the calls that R makes on Connect from inside
 # Connect, since only content that runs there can exchange a visitor's session
 # token for a key.
-# Recording deploys it once for each run of the tests, and deletes it as the
-# run ends.
+# Recording deploys it once for each run of the tests, as the first account,
+# and deletes it as the run ends.
+# Recording also gives the second account the role `viewer` on the item, so
+# that the second account visits the API as a visitor who does not own the API.
 recording_api <- local({
 
   guid <- NULL
@@ -397,15 +416,30 @@ recording_api <- local({
 
     if (is.null(guid)) {
 
-      guid <<- recording_deploy(testthat::test_path("connect-api"))
+      deployed <- recording_deploy(testthat::test_path("connect-api"))
 
       withr::defer(
         {
-          recording_call("DELETE", "v1", "content", guid)
+          recording_call("DELETE", "v1", "content", deployed)
           guid <<- NULL
         },
         envir = testthat::teardown_env()
       )
+
+      recording_check(
+        recording_call(
+          "POST", "v1", "content", deployed, "permissions",
+          json = list(
+            principal_guid = connect_test_users$b$guid,
+            principal_type = "user",
+            role = "viewer"
+          )
+        ),
+        c(200L, 201L),
+        "let the second account visit its API"
+      )
+
+      guid <<- deployed
     }
 
     guid
@@ -529,8 +563,8 @@ recording_associate <- function(integrations) {
   )
 }
 
-# Calls the route `route` of the API, on the key `CONNECT_API_KEY_A`, with the
-# query `...`, and gives its JSON.
+# Calls the route `route` of the API with the query `...`, on the key of the
+# second account, the API's visitor, and gives its JSON.
 # The API gives each of Connect's replies with its status and the text of its
 # JSON, which `recording_text_reply()` reads.
 recording_api_call <- function(route, ...) {
@@ -540,7 +574,7 @@ recording_api_call <- function(route, ...) {
   req <- httr2::req_url_query(req, ...)
   req <- httr2::req_headers(
     req,
-    Authorization = paste("Key", Sys.getenv("CONNECT_API_KEY_A"))
+    Authorization = paste("Key", recording_key("b"))
   )
 
   # The API may still be starting as recording first calls it.
@@ -634,8 +668,10 @@ associations_fixture <- function(name, integrations) {
 # has the integrations that `integrations` gives, and the exchange names the
 # Visitor API Key integration in `audience` where `audience` is set.
 # Where `tamper` is set, the token is one that Connect cannot verify.
-# Recording checks that the key names the visitor, the account of
-# `CONNECT_API_KEY_A`, on whose key it calls the API.
+# Recording calls the API on the key of the second account, the visitor.
+# The first account owns the API.
+# Recording checks that the key from the exchange names the second account,
+# not the first.
 exchange_fixture <- function(name, integrations, audience = FALSE,
                              tamper = FALSE) {
   connect_fixture(name, function() {
@@ -648,11 +684,12 @@ exchange_fixture <- function(name, integrations, audience = FALSE,
       tamper = if (tamper) "true"
     )
 
-    visitor <- recording_call("GET", "v1", "user")$body$username
-
     if (identical(res$exchange$status, 200L) &&
-          !identical(res$user, visitor)) {
-      stop("The key that Connect gave names another user than the visitor.")
+          !identical(res$user, connect_test_users$b$username)) {
+      stop(
+        "The key that Connect gave names another user than the visitor, the ",
+        "second account."
+      )
     }
 
     recording_text_reply(res$exchange)
@@ -739,22 +776,28 @@ endpoint_url <- function() {
 # Each test runs against a fixture of the calls that R makes to Connect and of
 # Connect's replies, which a run of the tests against a Connect server records
 # if `connect_test_recording` is set (see `connect_fixture()`).
-# Recording calls Connect on the key `CONNECT_API_KEY_A` as the visitor's.
+# Recording calls Connect on the key of the visitor's account, the first
+# account's unless the test makes the second account the visitor.
 
 # The context of a test's operations, for the duration of the frame `env`:
-# the function of the Connect backend's endpoint in `endpoint`, and the
-# visitor's username in `owner`.
-# Against the server, if `live` is set, the visitor is the account of
-# `CONNECT_API_KEY_A`, on that key.
-# Against a fixture, the visitor is user_a, on the key `visitor-key`, and
-# Connect runs at `https://connect.example.com`, as in `local_connect()`.
-local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
+# the function of the Connect backend's endpoint in `endpoint`, the visitor's
+# username in `owner`, and the username of the other account in `other`.
+# The visitor is the account `visitor`, `a` or `b`.
+# Against the server, if `live` is set, the visitor calls Connect on the key of
+# that account.
+# Against a fixture, the visitor is user_a or user_b, on the key
+# `visitor-key`, and Connect runs at `https://connect.example.com`, as in
+# `local_connect()`.
+local_connect_context <- function(live, tag = NULL, visitor = "a",
+                                  env = parent.frame()) {
 
   local_visitor_keys(env)
 
+  accounts <- c(visitor, setdiff(c("a", "b"), visitor))
+
   if (live) {
-    key <- Sys.getenv("CONNECT_API_KEY_A")
-    owner <- connect_test_me[["username"]]
+    key <- recording_key(visitor)
+    usernames <- chr_xtr(connect_test_users[accounts], "username")
   } else {
     withr::local_envvar(
       CONNECT_SERVER = "https://connect.example.com",
@@ -763,20 +806,46 @@ local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
       .local_envir = env
     )
     key <- "visitor-key"
-    owner <- "user_a"
+    usernames <- paste0("user_", accounts)
   }
 
   assign("session-token", key, envir = visitor_keys)
 
+  connect_context("session-token", usernames[[1L]], usernames[[2L]], tag)
+}
+
+# The context of the operations of the account `account`, `a` or `b`, on that
+# account's own key.
+# The process keeps this key beside the visitor's key.
+# With this context, the setup of a test makes the records of either account
+# while recording.
+recording_context <- function(account) {
+
+  token <- paste0("session-token-", account)
+  assign(token, recording_key(account), envir = visitor_keys)
+
+  connect_context(
+    token,
+    connect_test_users[[account]][["username"]],
+    connect_test_users[[setdiff(c("a", "b"), account)]][["username"]]
+  )
+}
+
+# The context of the operations of the user `owner`, on the key that the
+# process keeps under the session token `token`.
+# The context also holds the username of the other account, `other`.
+connect_context <- function(token, owner, other, tag = NULL) {
+
   session <- fake_session( # nolint: object_usage_linter.
     user = owner,
-    token = "session-token"
+    token = token
   )
   operations <- connect_operations(session, tag)
 
   list(
     endpoint = function(req) serve_operation(operations, req),
-    owner = owner
+    owner = owner,
+    other = other
   )
 }
 
@@ -786,15 +855,19 @@ local_connect_context <- function(live, tag = NULL, env = parent.frame()) {
 # The fixture holds each call that R made to Connect, in order: its method,
 # its URL without the server's address, its body, and the status, the content
 # type and the body of Connect's reply.
-# When it records, it deletes the records of the keys `keys` that the account
-# of `CONNECT_API_KEY_A` owns, runs `setup`, a function of the context, and
-# then `run` against the server, while it records the fixture.
-# It deletes those records again as the calling test ends.
+# The visitor is the account `visitor`, `a` or `b`.
+# When the function records the fixture, it first takes these steps:
+# 1. It deletes the records of the keys `keys` that either account owns.
+# 2. It runs `setup`, a function of the context.
+# 3. It runs `run` against the server, and records the fixture.
 # Then, as without recording, it runs `run` against the fixture, which R's
 # calls have to match (see `replay_connect_calls()`), so that the test checks
 # what the fixture gives in either case.
+# After a recording, it deletes the records of the keys `keys` again as the
+# calling test ends.
 with_connect_calls <- function(name, run, keys = character(), tag = NULL,
-                               setup = NULL, env = parent.frame()) {
+                               setup = NULL, visitor = "a",
+                               env = parent.frame()) {
 
   connect_fixture(
     name,
@@ -802,7 +875,7 @@ with_connect_calls <- function(name, run, keys = character(), tag = NULL,
 
       recording_delete_records(keys)
 
-      ctx <- local_connect_context(live = TRUE, tag = tag)
+      ctx <- local_connect_context(live = TRUE, tag = tag, visitor = visitor)
 
       if (!is.null(setup)) {
         setup(ctx)
@@ -815,7 +888,7 @@ with_connect_calls <- function(name, run, keys = character(), tag = NULL,
     round = FALSE
   )
 
-  replay_connect_calls(connect_calls(name), run, tag)
+  replay_connect_calls(connect_calls(name), run, tag, visitor)
 }
 
 # The calls of the fixture `name`, as `with_connect_calls()` records them.
@@ -868,10 +941,9 @@ failed_deploy_calls <- function() {
 
 # Runs `run` with the context `ctx` against the server, and gives each call
 # that R made, with Connect's reply.
-# The replies that list content items keep only the records of the keys
-# `keys` that the account of `CONNECT_API_KEY_A` owns, and those that list
-# users or groups only that account, so that no fixture names another account
-# or another content item.
+# The replies keep only the test's own records, accounts, group and tags (see
+# `own_replies()`), so that no fixture names another account, another content
+# item, another group or another tag.
 # R gets the replies as the fixture holds them.
 record_connect_calls <- function(ctx, run, keys) {
 
@@ -897,14 +969,14 @@ record_connect_calls <- function(ctx, run, keys) {
   normalize_calls(recorded$calls)
 }
 
-# Runs `run` against the calls `calls`, as a fixture holds them, and gives
-# what `run` gives.
+# Runs `run` against the calls `calls`, as a fixture holds them, for the
+# visitor `visitor`, `a` or `b`, and gives what `run` gives.
 # R's calls have to be those of `calls`, in order, each with the same method,
 # URL and body, and each on the key that the process keeps for the visitor.
 # Each call gets the reply of its counterpart in `calls`.
-replay_connect_calls <- function(calls, run, tag = NULL) {
+replay_connect_calls <- function(calls, run, tag = NULL, visitor = "a") {
 
-  ctx <- local_connect_context(live = FALSE, tag = tag)
+  ctx <- local_connect_context(live = FALSE, tag = tag, visitor = visitor)
 
   replay <- new.env(parent = emptyenv())
   replay$n <- 0L
@@ -1039,36 +1111,69 @@ connect_call_response <- function(call) {
   )
 }
 
-# The call `call` with only the content items of the keys `keys` that the
-# account of `CONNECT_API_KEY_A` owns, and only that account's user, in
-# Connect's reply, if it lists them, and a `total` that counts only those.
-# Recording creates no group, so a listing of groups keeps none.
+# The call `call` with only the test's own items in Connect's reply, if it
+# lists them: the content items of the keys `keys` that either account owns,
+# the users of the two accounts, the group `fixture_group()`, and the tags on
+# the path of `fixture_tag()`.
+# A page of a listing keeps Connect's `total`, less the items that it leaves
+# out, so that R reads the pages that follow.
+# R stops at a page that keeps no item, as at an empty page.
 own_replies <- function(call, keys) {
 
-  me <- connect_test_me[["guid"]]
+  accounts <- chr_xtr(connect_test_users, "guid")
   path <- sub("\\?.*$", "", call$url)
 
   own_item <- function(x) {
-    identical(x[["owner_guid"]], me) && isTRUE(x[["name"]] %in% keys)
+    isTRUE(x[["owner_guid"]] %in% accounts) && isTRUE(x[["name"]] %in% keys)
   }
 
-  own_user <- function(x) identical(x[["guid"]], me)
+  own_user <- function(x) isTRUE(x[["guid"]] %in% accounts)
+  own_group <- function(x) identical(x[["name"]], fixture_group())
 
-  if (identical(path, "/__api__/v1/content") && is.null(names(call$reply))) {
-    call$reply <- Filter(own_item, call$reply)
+  own_tag <- function(tags) {
+
+    ids <- NULL
+    tag <- find_tag(tags, fixture_tag())
+
+    while (not_null(tag)) {
+      ids <- c(ids, tag[["id"]])
+      tag <- Find(function(x) identical(x[["id"]], tag[["parent_id"]]), tags)
+    }
+
+    function(x) isTRUE(x[["id"]] %in% ids)
+  }
+
+  if (is.list(call$reply) && is.null(names(call$reply))) {
+
+    keep <- switch(
+      path,
+      `/__api__/v1/content` = own_item,
+      `/__api__/v1/tags` = own_tag(call$reply),
+      NULL
+    )
+
+    if (not_null(keep)) {
+      call$reply <- Filter(keep, call$reply)
+    }
   }
 
   keep <- switch(
     path,
     `/__api__/v1/search/content` = own_item,
     `/__api__/v1/users` = own_user,
-    `/__api__/v1/groups` = function(x) FALSE,
+    `/__api__/v1/groups` = own_group,
     NULL
   )
 
   if (not_null(keep) && is.list(call$reply[["results"]])) {
-    call$reply[["results"]] <- Filter(keep, call$reply[["results"]])
-    call$reply[["total"]] <- length(call$reply[["results"]])
+
+    listed <- call$reply[["results"]]
+    call$reply[["results"]] <- Filter(keep, listed)
+
+    if (is_number(call$reply[["total"]])) {
+      call$reply[["total"]] <- call$reply[["total"]] -
+        (length(listed) - length(call$reply[["results"]]))
+    }
   }
 
   call
@@ -1126,21 +1231,30 @@ call_paths <- function(calls) {
   paste(chr_xtr(calls, "method"), urls)
 }
 
-# Deletes the content items named by the keys `keys` that the account of
-# `CONNECT_API_KEY_A` owns, as recording cleans up the records of a test.
+# Deletes the content items named by the keys `keys` that either account owns,
+# each on its owner's key, as recording cleans up the records of a test.
 recording_delete_records <- function(keys) {
 
-  for (key in keys) {
+  for (account in names(connect_test_users)) {
 
-    found <- recording_call("GET", "v1", "content", query = list(name = key))
+    api_key <- recording_key(account)
 
-    if (found$status != 200L || !is.null(names(found$body))) {
-      next
-    }
+    for (key in keys) {
 
-    for (item in found$body) {
-      if (identical(item$owner_guid, connect_test_me[["guid"]])) {
-        recording_call("DELETE", "v1", "content", item$guid)
+      found <- recording_call(
+        "GET", "v1", "content",
+        query = list(name = key),
+        key = api_key
+      )
+
+      if (found$status != 200L || !is.null(names(found$body))) {
+        next
+      }
+
+      for (item in found$body) {
+        if (identical(item$owner_guid, connect_test_users[[account]]$guid)) {
+          recording_call("DELETE", "v1", "content", item$guid, key = api_key)
+        }
       }
     }
   }
@@ -1168,7 +1282,7 @@ built_call <- function(method, url, reply = NULL, status = 200L, body = NULL,
   )
 }
 
-# Writes the pin `name` with pins itself, on the key `CONNECT_API_KEY_A`, as
+# Writes the pin `name` with pins itself, on the first account's key, as
 # another package writes a pin, which carries no record tag.
 # Its cache goes into a temporary directory.
 recording_pin_write <- function(name) {
@@ -1178,65 +1292,70 @@ recording_pin_write <- function(name) {
   board <- pins::board_connect(
     auth = "manual",
     server = Sys.getenv("CONNECT_SERVER"),
-    key = Sys.getenv("CONNECT_API_KEY_A"),
+    key = recording_key("a"),
     cache = withr::local_tempdir()
   )
 
   pins::pin_write(board, list(answer = 42L), name, type = "json")
 }
 
-# Shares with a user and a group, built from Connect's API description on the
-# recorded record, since recording on one account can share with neither.
-share_calls <- function() {
+# A setup that makes the record sales-review as the account `owner`, `a` or
+# `b`, and shares it with the other account.
+# The other account becomes a collaborator if `writable` holds, and a viewer
+# otherwise.
+# If `group_viewer` holds, the setup also shares the record with the group
+# `fixture_group()`, as a viewer.
+shared_setup <- function(owner = "a", writable = FALSE, group_viewer = FALSE) {
+  function(ctx) {
 
-  recorded <- connect_calls("set_access")
-  find <- recorded[[1L]]
-  guid <- find$reply[[1L]]$guid
-  permissions_url <- paste0("/__api__/v1/content/", guid, "/permissions")
+    as_owner <- recording_context(owner)
+    created <- create_example(as_owner) # nolint: object_usage_linter.
 
-  permission <- function(id, principal, type, role) {
-    list(
-      id = id,
-      content_guid = guid,
-      principal_guid = principal,
-      principal_type = type,
-      role = role
+    share <- function(principal, group, writable) {
+      storage_reply( # nolint: object_usage_linter.
+        as_owner,
+        "share",
+        owner = created$owner,
+        key = created$key,
+        principal = principal,
+        group = group,
+        writable = writable
+      )
+    }
+
+    other <- setdiff(c("a", "b"), owner)
+    share(connect_test_users[[other]]$guid, FALSE, writable)
+
+    if (group_viewer) {
+      share(recording_group(), TRUE, FALSE)
+    }
+  }
+}
+
+# The GUID of the group `fixture_group()` on the server.
+recording_group <- function() {
+
+  groups <- recording_check(
+    recording_call(
+      "GET", "v1", "groups",
+      query = list(prefix = fixture_group())
+    ),
+    200L,
+    "find its group"
+  )
+
+  found <- Filter(
+    function(x) identical(x$name, fixture_group()),
+    groups$body$results
+  )
+
+  if (!length(found)) {
+    stop(
+      "Recording needs the group ", fixture_group(), " on the server, which ",
+      "an administrator creates.",
+      call. = FALSE
     )
   }
 
-  list(
-    find = find,
-    url = permissions_url,
-    alice = "00000000-0000-4000-d000-000000000001",
-    group = "00000000-0000-4000-d000-000000000002",
-    permissions = function(...) {
-      built_call("GET", permissions_url, list(...))
-    },
-    permission = permission,
-    user = built_call(
-      "GET", "/__api__/v1/users/00000000-0000-4000-d000-000000000001",
-      list(
-        email = "alice.martin@example.com",
-        username = "amartin",
-        first_name = "Alice",
-        last_name = "Martin",
-        user_role = "publisher",
-        created_time = "2020-01-01T00:00:00Z",
-        updated_time = "2020-01-01T00:00:00Z",
-        active_time = "2020-01-01T00:00:00Z",
-        confirmed = TRUE,
-        locked = FALSE,
-        guid = "00000000-0000-4000-d000-000000000001"
-      )
-    ),
-    group_reply = built_call(
-      "GET", "/__api__/v1/groups/00000000-0000-4000-d000-000000000002",
-      list(
-        guid = "00000000-0000-4000-d000-000000000002",
-        name = "Clinical analytics",
-        owner_guid = NULL,
-        member_count = 3L
-      )
-    )
-  )
+  found[[1L]]$guid
 }
