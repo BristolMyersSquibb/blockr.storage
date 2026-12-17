@@ -11,10 +11,32 @@
     {
       "type": "integer",
       "attributes": {},
-      "value": [500]
+      "value": [400]
     },
     {
-      "type": "NULL"
+      "type": "list",
+      "attributes": {
+        "names": {
+          "type": "character",
+          "attributes": {},
+          "value": ["code", "error", "payload"]
+        }
+      },
+      "value": [
+        {
+          "type": "integer",
+          "attributes": {},
+          "value": [215]
+        },
+        {
+          "type": "character",
+          "attributes": {},
+          "value": ["Invalid subject_token."]
+        },
+        {
+          "type": "NULL"
+        }
+      ]
     }
   ]
 }

@@ -45,7 +45,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -83,6 +83,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -143,7 +156,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -216,6 +229,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -326,7 +362,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["id", "content_guid", "created_by", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "active", "previewable", "size", "metadata"]
+                  "value": ["id", "content_guid", "created_by", "created_by_name", "created_by_user", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "node_version", "active", "previewable", "published", "size", "deploy_failed_time", "metadata"]
                 }
               },
               "value": [
@@ -348,7 +384,17 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["User A"]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "NULL"
@@ -373,6 +419,14 @@
                 },
                 {
                   "type": "NULL"
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
                 },
                 {
                   "type": "logical",
@@ -387,7 +441,10 @@
                 {
                   "type": "integer",
                   "attributes": {},
-                  "value": [653]
+                  "value": [652]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "list",
@@ -402,12 +459,12 @@
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["5ac06cbafaf488250bd135ade2d6e6a4"]
+                      "value": ["53e7eb3de2933cf02d09ac14aa37ab13"]
                     },
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["dbcd7e6b7ee66ed3ee8721f651567d97af057ced"]
+                      "value": ["d336be1648a4a701a7efedababebf24c299c1c55"]
                     },
                     {
                       "type": "NULL"
@@ -431,7 +488,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["id", "content_guid", "created_by", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "active", "previewable", "size", "metadata"]
+                  "value": ["id", "content_guid", "created_by", "created_by_name", "created_by_user", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "node_version", "active", "previewable", "published", "size", "deploy_failed_time", "metadata"]
                 }
               },
               "value": [
@@ -453,7 +510,20 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:01Z"]
+                  "value": ["User A"]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "NULL"
@@ -490,9 +560,17 @@
                   "value": [true]
                 },
                 {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
                   "type": "integer",
                   "attributes": {},
-                  "value": [641]
+                  "value": [640]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "list",
@@ -507,12 +585,12 @@
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["d0d94bbec850de251b0146fb01d6ad0b"]
+                      "value": ["3494ef10f7d5d2caf9d5b4b5f434804e"]
                     },
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["54d708309cefacefefd5b2db4923639d319c2271"]
+                      "value": ["363a4b7b7f10348ffae159f2d93dc6fd8964485c"]
                     },
                     {
                       "type": "NULL"
@@ -577,7 +655,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -615,6 +693,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -675,7 +766,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -748,6 +839,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -896,7 +1010,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -934,6 +1048,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -994,7 +1121,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -1067,6 +1194,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -1177,7 +1327,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -1215,6 +1365,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -1275,7 +1438,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -1348,6 +1511,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -1518,7 +1704,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -1556,6 +1742,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -1616,7 +1815,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -1689,6 +1888,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -1799,7 +2021,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
+                  "value": ["guid", "name", "title", "description", "access_type", "locked", "locked_message", "archived", "archived_at", "first_bundle_time", "connection_timeout", "read_timeout", "init_timeout", "idle_timeout", "max_processes", "min_processes", "max_conns_per_process", "load_factor", "memory_request", "memory_limit", "cpu_request", "cpu_limit", "amd_gpu_limit", "nvidia_gpu_limit", "service_account_name", "default_image_name", "default_environment_guid", "created_time", "last_deployed_time", "bundle_id", "app_mode", "content_category", "parameterized", "environment_guid", "cluster_name", "image_name", "r_version", "py_version", "quarto_version", "node_version", "r_environment_management", "default_r_environment_management", "py_environment_management", "default_py_environment_management", "run_as", "run_as_current_user", "metrics_collection_enabled", "notify_on_share", "otel_enabled", "debugger_enabled", "gated_deployment", "draft_marker_enabled", "render_on_deploy", "bundle_retention_limit", "owner_guid", "content_url", "dashboard_url", "app_role", "id", "owner", "public_content_status"]
                 }
               },
               "value": [
@@ -1837,6 +2059,19 @@
                   "type": "character",
                   "attributes": {},
                   "value": [""]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:00Z"]
                 },
                 {
                   "type": "NULL"
@@ -1897,7 +2132,7 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "character",
@@ -1970,6 +2205,29 @@
                   "type": "logical",
                   "attributes": {},
                   "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [false]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "character",
@@ -2080,7 +2338,7 @@
                 "names": {
                   "type": "character",
                   "attributes": {},
-                  "value": ["id", "content_guid", "created_by", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "active", "previewable", "size", "metadata"]
+                  "value": ["id", "content_guid", "created_by", "created_by_name", "created_by_user", "created_time", "environment_guid", "cluster_name", "image_name", "r_version", "r_environment_management", "py_version", "py_environment_management", "quarto_version", "node_version", "active", "previewable", "published", "size", "deploy_failed_time", "metadata"]
                 }
               },
               "value": [
@@ -2102,7 +2360,17 @@
                 {
                   "type": "character",
                   "attributes": {},
-                  "value": ["2020-01-01T00:00:02Z"]
+                  "value": ["User A"]
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
+                },
+                {
+                  "type": "character",
+                  "attributes": {},
+                  "value": ["2020-01-01T00:00:01Z"]
                 },
                 {
                   "type": "NULL"
@@ -2127,6 +2395,14 @@
                 },
                 {
                   "type": "NULL"
+                },
+                {
+                  "type": "NULL"
+                },
+                {
+                  "type": "logical",
+                  "attributes": {},
+                  "value": [true]
                 },
                 {
                   "type": "logical",
@@ -2141,7 +2417,10 @@
                 {
                   "type": "integer",
                   "attributes": {},
-                  "value": [653]
+                  "value": [652]
+                },
+                {
+                  "type": "NULL"
                 },
                 {
                   "type": "list",
@@ -2156,12 +2435,12 @@
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["5ac06cbafaf488250bd135ade2d6e6a4"]
+                      "value": ["53e7eb3de2933cf02d09ac14aa37ab13"]
                     },
                     {
                       "type": "character",
                       "attributes": {},
-                      "value": ["dbcd7e6b7ee66ed3ee8721f651567d97af057ced"]
+                      "value": ["d336be1648a4a701a7efedababebf24c299c1c55"]
                     },
                     {
                       "type": "NULL"
