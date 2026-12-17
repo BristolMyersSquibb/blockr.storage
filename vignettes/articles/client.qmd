@@ -456,9 +456,9 @@ From then on, the plugin keeps the URL in step with the open record:
 The URL names `user` for every record.
 So the URL opens the record for every user who may open it.
 Today's URL leaves `user` out if the user owns the record.
-If a URL names no `user`, the plugin reads the record of the backend's `user`, as step 2 above says.
+If a URL does not name `user`, the plugin reads the record of the backend's `user`, as step 2 above says.
 Once that record opens, the plugin replaces the URL with one that names `user`.
-The URL names `version` only if the user picked the version, in the version history or in a link, and the next save drops it.
+The URL names `version` only if the user picked the version, in the version history or in a link, and the next save drops `version` from the URL.
 The plugin replaces the URL in place, through `history.replaceState()`.
 So Back leaves the app rather than opening the record before, which could drop unsaved work.
 The plugin keeps every other parameter of the URL, such as the dock's `view`.

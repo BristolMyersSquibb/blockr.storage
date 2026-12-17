@@ -78,14 +78,17 @@
 // (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.3#the-url).
 // As a record opens, and as a save adds a version, the plugin replaces the URL
 // in place through history.replaceState(), so that Back leaves the app rather
-// than opening the record before. The URL names the record's key in `id`, its
-// owner in `user`, and its version in `version` only if the user picked it,
-// in the version history or in a link, until the next save. Since the URL
-// names the owner, it opens the record for every user who may open the record.
-// A URL that names no owner names a record of the user's own.
+// than opening the record before.
+// The URL names the record's key in `id` and its owner in `user`.
+// It names the record's version in `version` only if the user picked that
+// version, in the version history or in a link, and only until the next save.
+// Since the URL names the owner, it opens the record for every user who may
+// open the record.
+// If a URL does not name an owner, it names a record that the user owns.
 // Once that record opens, the plugin replaces the URL with one that names the
 // owner.
-// Wherever the plugin drops the record, the URL drops all three.
+// Whenever the plugin drops the record, it drops `id`, `user` and `version`
+// from the URL.
 // Under the load lock, the page opens its opening board
 // whatever the URL names, so the plugin leaves the URL as it is, and takes no
 // record from it as open.
@@ -881,9 +884,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Reads the version of the record that the page's URL names, and resolves
   // with the text of its board and with loaded(), which core calls with whether
   // that board opened. It first waits for R to name the backend, and for the
-  // backend's capabilities and user. A URL that names no owner names a record
-  // of the user's own. The record is open only if its board
-  // opened, with its version as one that the user picked if the URL names it.
+  // backend's capabilities and user.
+  // If the URL does not name an owner, the record is one that the user owns.
+  // The record is open only if its board opened, with its version as one that
+  // the user picked if the URL names it.
   // Core calls loaded() before the frontend draws the board, so the controls
   // show the record from their first draw. It rejects with the reason if the
   // record does not load. If the plugin does not use the backend, the reason is

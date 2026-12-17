@@ -99,7 +99,7 @@ The user can send the URL to someone else.
 If that person may open the workflow, the link opens it for them too ([The sharing settings](#the-sharing-settings)).
 If the user reloads the page, or opens a bookmark of the URL, the plugin opens the same workflow again.
 
-If a URL names no owner, the plugin opens the user's own workflow with the key in `id`.
+If a URL does not name an owner, the plugin opens the user's own workflow with the key in `id`.
 Once that workflow opens, the plugin adds the user to the URL as the owner.
 
 If the workflow that the URL names does not open, as after someone deleted it, the page shows the app's opening board, and a notification says why.
@@ -230,7 +230,7 @@ Record storage then takes the place of core's storage plugin.
 That plugin's Save downloads the board as a file, and its Open opens a file that the user uploads.
 
 A later release of blockr.core may change which plugins `serve()` runs by default.
-An app whose board and plugins both lack Record storage then saves boards as downloads, and nothing says so.
+Then, if the board and the plugins of an app both lack Record storage, the app saves boards as downloads, and nothing says so.
 So an app script puts Record storage on its board.
 If the app's plugins then lack the class of Record storage, `serve()` stops with an error that names the class.
 The script also loads blockr.storage, so that a deployment installs it with the app:
