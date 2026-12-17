@@ -14,6 +14,12 @@ folder_operations <- function(folder) {
 
   board <- function() folder_board(folder)
 
+  # What the listings read about the pins in the folder (see
+  # `folder_list_records()`).
+  # R builds the operations once for the app, so every session of the app
+  # shares `listed`.
+  listed <- new.env(parent = emptyenv())
+
   unshared <- function(args) {
     storage_fail("unsupported", "A pins folder shares no workflow.")
   }
@@ -29,7 +35,7 @@ folder_operations <- function(folder) {
     },
     list_records = function(args) {
       take_args(args, "list_records")
-      folder_list_records(board())
+      folder_list_records(board(), listed)
     },
     record_versions = function(args) {
       args <- take_args(args, "record_versions", c("owner", "key"))
@@ -109,10 +115,60 @@ folder_user <- function() {
 
 # Every record in the folder, the latest save first: each pin whose latest
 # version carries the record tag, with that version's title as its name.
-folder_list_records <- function(board) {
+# The environment `listed` keeps what R read about each pin in earlier
+# listings, with the mtime that the pin's folder had then.
+# R reads a pin again only if the mtime of its folder changed since.
+# A save adds the folder of a version, and deleting a version removes one.
+# Each changes the mtime of the pin's folder.
+# But in three cases, a pin changes after R read it, and the mtime of its
+# folder stays the same.
+# First, another R process may save a version while R lists the records:
+# 1. The other process creates the folder of the version, which changes the
+#    mtime of the pin's folder.
+# 2. R reads the version before its metadata exists, and so finds no record.
+# 3. The other process writes the metadata into the version's folder.
+#    That leaves the mtime of the pin's folder as it was.
+# Second, pins names a version by the time of its save, to the second, and by
+# the hash of its file.
+# So when a process saves the file of an earlier version again within the
+# same second, pins can write the new metadata into that version's folder.
+# Third, a disk may keep mtimes to the second, or to two seconds.
+# The disk then gives the pin's folder the same mtime for two changes that
+# come soon after each other.
+# In the first two cases, the pin changes again less than two seconds after
+# its folder changed.
+# In the first case, that holds if pins writes the metadata of a version
+# within two seconds of creating the version's folder.
+# In the third, the mtime of the pin's folder can be up to two seconds before
+# the change that set it.
+# So `listed` keeps what R read about a pin only if the mtime of the pin's
+# folder is four seconds or more before the listing began.
+# If pins fails to read a pin, the listing fails and leaves `listed` as it
+# was.
+# The next listing then reads the pin again.
+folder_list_records <- function(board, listed) {
 
+  began <- as.numeric(Sys.time())
   keys <- as.character(pins::pin_list(board))
-  latest <- lapply(keys, latest_save, board = board)
+  mtimes <- as.numeric(file.mtime(file.path(board$path, keys)))
+
+  read <- Map(
+    function(key, mtime, known) {
+
+      if (not_null(known) && identical(known$mtime, mtime)) {
+        return(known)
+      }
+
+      list(mtime = mtime, latest = latest_save(key, board))
+    },
+    keys,
+    mtimes,
+    coal(listed$pins, list())[keys]
+  )
+
+  listed$pins <- read[!is.na(mtimes) & mtimes <= began - 4]
+
+  latest <- lst_xtr(read, "latest")
   held <- lgl_ply(latest, not_null)
 
   keys <- keys[held]
@@ -361,12 +417,19 @@ latest_first <- function(board, key) {
 
 # The metadata of the version of the pin `key`, or `NULL` if the version does
 # not carry the record tag.
-# A version whose metadata pins cannot read holds no record.
+# If pins fails to read the metadata, the operation fails with an error that
+# names the pin and the version, so that whoever reads R's log finds the pin.
 record_meta <- function(board, key, version) {
 
   meta <- tryCatch(
     pins::pin_meta(board, key, version),
-    error = function(e) NULL
+    error = function(e) {
+      stop(
+        "The pins package failed to read the metadata of the version ",
+        version, " of the pin ", key, ": ", conditionMessage(e),
+        call. = FALSE
+      )
+    }
   )
 
   if (record_tag() %in% meta[["tags"]]) {
