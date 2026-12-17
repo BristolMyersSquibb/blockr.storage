@@ -1087,7 +1087,7 @@
           },
           "saving": {
             "type": "boolean",
-            "description": "Whether the backend gives the user `suggest_key`, `create_record`, `add_version`, `delete_version` and `delete_record`. A backend may withhold them from a user who may only open records, as Connect withholds them from a viewer."
+            "description": "Whether the backend gives the user `suggest_key`, `create_record`, `add_version`, `delete_version` and `delete_record`. A backend may withhold them from a user who may only open records."
           },
           "versioning": {
             "type": "boolean",

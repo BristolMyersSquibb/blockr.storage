@@ -311,7 +311,8 @@ options(blockr.pins_backend = "connect")
 R exchanges each visitor's session token for a key on the visitor's own account, through the integration, so that each visitor saves under their own account.
 The key holds the lesser of the visitor's role and the integration's maximum role.
 On Connect's default roles, a key with the Viewer role cannot create content.
-So a visitor whose key is capped at Viewer opens records, but saves boards only as downloads.
+So a visitor whose key is capped at Viewer opens records but cannot save boards.
+Such a visitor still sees Save, and Connect refuses the save.
 A maximum role above Publisher would put an administrator's rights into R's process, which holds the key.
 The visitors who save records need the Publisher role on Connect too.
 The exchange needs Connect 2025.01.0 or later, or Connect 2025.07.0 if the app has other integrations too.
@@ -319,7 +320,7 @@ The exchange needs Connect 2025.01.0 or later, or Connect 2025.07.0 if the app h
 A deployment of blockr.session on Connect without the integration saves under the publisher's account, through the app's own key.
 In blockr.storage, R never saves on the app's own key.
 So without the integration, the app shows a notification that names the missing integration, and the visitors have no backend until the deployment associates it.
-Without a backend, Save saves a download, and Open opens an upload.
+Without a backend, the plugin does not list any records, and Save is greyed out.
 The records that blockr.session saved under the publisher's account stay there, for the deployment to sort out by hand.
 An app that anyone can open without a login does not get a key for its visitors at all.
 Its visitors have no backend either, unless the deployment sets `pins_backend` to a pins folder board or runs a service of its own.

@@ -681,7 +681,7 @@ If R cannot reach Connect's pins with the visitor's key, the request `backend` f
 
 ### A backend that saves nothing
 
-If the backend's capability `saving` is false, as on Connect for a visitor with the Viewer role, the controls list and open records as with a backend.
+If the backend's capability `saving` is false, the controls list and open records as with a backend.
 Save and "Save as new workflow…" are greyed out, and the save status reads "Read-only".
 While a record is open, its tooltip names the record and gives the time when the open version was saved, as the tooltip of that time does elsewhere.
 Then it says that the user may open workflows here but not save them.
