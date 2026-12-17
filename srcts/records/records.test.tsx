@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { expectedErrors } from "@blockr/ui/stubs";
 import { find, openDialog, pointerPress, press, rowCheckbox, rows, step, toggle, type } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
-import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, errorsLogged, started, stopAll } from "../testing/index.ts";
 import type { Started, StartedOptions, StoredRecord } from "../testing/index.ts";
 
 // The observers that watch the end of a table's rows now, as React Aria's
@@ -755,6 +755,20 @@ describe("the versions", () => {
     expect(shown().map(([first]) => first)).toEqual(["Sales review", "The versions did not load.", "Q3 cohorts", "Version 3"]);
     expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
+
+  test("log a listing that fails for a fault of code at error, as the cause of what failed, and still say that they did not load", async () => {
+    const errors = expectedErrors(/Record storage could not list the versions of sales-review/);
+    const fault = new TypeError("The reply's versions are an object.");
+    const s = await browsing({ client: (backend) => ({ ...backend.client, recordVersions: () => Promise.reject(fault) }) });
+
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+
+    expect(shown()[1]).toEqual(["The versions did not load."]);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not list the versions of sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: fault.message, severity: "error" }]);
+  });
 });
 
 describe("deleting", () => {
@@ -868,6 +882,34 @@ describe("deleting", () => {
     expect(notices(s)).toEqual([
       { code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
     ]);
+  });
+
+  test("logs a delete that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not delete sales-review/);
+    const fault = new TypeError("The args of delete_record are an object.");
+    const s = await browsing({ client: (backend) => ({ ...backend.client, deleteRecord: () => Promise.reject(fault) }) });
+
+    await confirmDelete(s, "Delete sales-review");
+
+    expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not delete sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: `The workflow sales-review was not deleted. ${fault.message}`, severity: "error" }]);
+  });
+
+  test("logs the delete of a version that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not delete version 6 of sales-review/);
+    const fault = new TypeError("The args of delete_version are an object.");
+    const s = await browsing({ client: (backend) => ({ ...backend.client, deleteVersion: () => Promise.reject(fault) }) });
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+
+    await confirmDelete(s, "Delete version 6 of sales-review");
+
+    expect(shown().slice(1, 3).map(([first]) => first)).toEqual(["Version 7", "Version 6"]);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not delete version 6 of sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: `Version 6 of sales-review was not deleted. ${fault.message}`, severity: "error" }]);
   });
 
   test("keeps why a record was not deleted while another record is deleted, until that record is deleted", async () => {
@@ -1137,6 +1179,31 @@ describe("downloads", () => {
     ]);
   });
 
+  test("log a record and a version that fail to download for a fault of code at error, as the cause of what failed, and still tell the user why", async () => {
+    const errors = expectedErrors(/Record storage could not download sales-review/, /Record storage could not download version 6 of sales-review/);
+    const files = downloads();
+    const fault = new TypeError("The reply of read_version holds no board.");
+    const s = await browsing({ client: (backend) => ({ ...backend.client, readVersion: () => Promise.reject(fault) }) });
+
+    await pointerPress(named("Download sales-review"));
+    await settle(s);
+    await pointerPress(named("Show the versions of sales-review"));
+    await settle(s);
+    await pointerPress(named("Download version 6 of sales-review"));
+    await settle(s);
+
+    expect(files).toEqual([]);
+    expect(errors).toHaveLength(2);
+    expect(errorsLogged(s)).toEqual([
+      { message: `Record storage could not download sales-review: ${fault.message}`, cause: fault },
+      { message: `Record storage could not download version 6 of sales-review: ${fault.message}`, cause: fault },
+    ]);
+    expect(notices(s)).toEqual([
+      { code: "failed", message: `The workflow sales-review did not download. ${fault.message}`, severity: "error" },
+      { code: "failed", message: `Version 6 of sales-review did not download. ${fault.message}`, severity: "error" },
+    ]);
+  });
+
   test("keep why a record did not download while another record downloads, until that record downloads", async () => {
     const files = downloads();
     let fails = true;
@@ -1274,6 +1341,21 @@ describe("Upload", () => {
     expect(notices(s)).toEqual([
       { code: "key_taken", message: "The file iris.json was not uploaded. You hold a workflow iris already.", severity: "error" },
     ]);
+  });
+
+  test("logs a file that fails to upload for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not upload the file iris\.json/);
+    pickingFiles([file("iris.json", boardText("Iris"))]);
+    const fault = new TypeError("The board of create_record is the text of a JSON board.");
+    const s = await browsing({ client: (backend) => ({ ...backend.client, createRecord: () => Promise.reject(fault) }) });
+
+    await pointerPress(button("Upload"));
+    await settle(s);
+
+    expect(s.backend.records.map((record) => record.key)).toEqual(["sales-review", "q3-cohorts"]);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not upload the file iris.json: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: `The file iris.json was not uploaded. ${fault.message}`, severity: "error" }]);
   });
 });
 

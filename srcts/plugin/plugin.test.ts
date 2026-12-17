@@ -10,7 +10,7 @@
 import type { Json, StorageControl } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { before, boardText, deferred, ENDPOINT, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ENDPOINT, errorsLogged, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
@@ -310,15 +310,28 @@ describe("the controls", () => {
   });
 
   test("hold All workflows…, New and New in a new tab alone where the listing fails, with a notification of why", async () => {
-    const { control, stub } = await started({
+    const s = await started({
       records: seeded(),
-      client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new Error("The folder could not be read.")) }),
+      client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new StorageError("failed", "The folder could not be read.")) }),
     });
 
-    const menu = control("workflows");
+    const menu = s.control("workflows");
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["all", "new", "new-tab"]);
-    expect(stub.core.notifications.get()).toEqual([
+    expect(s.stub.core.notifications.get()).toEqual([
       expect.objectContaining({ severity: "error", message: "The folder could not be read.", source: expect.objectContaining({ code: "failed" }) as unknown }),
+    ]);
+    expect(errorsLogged(s)).toEqual([]);
+  });
+
+  test("log a listing that fails for a fault of code at error, as the cause of what failed, and still tell the user why", async () => {
+    const errors = expectedErrors(/Record storage could not list the records/);
+    const fault = new TypeError("The reply's records are an object.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(fault) }) });
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: "Record storage could not list the records: The reply's records are an object.", cause: fault }]);
+    expect(s.stub.core.notifications.get()).toEqual([
+      expect.objectContaining({ severity: "error", message: "The reply's records are an object.", source: expect.objectContaining({ code: "failed" }) as unknown }),
     ]);
   });
 
@@ -340,6 +353,26 @@ describe("the controls", () => {
 
     void s.run("save-menu", "save");
     expect(s.chooser.last().choice.taken("sales-review")).toBe(false);
+  });
+
+  test("log the backend's capabilities and user that fail for a fault of code at error, and still tell the user why", async () => {
+    const errors = expectedErrors(/Record storage could not read the backend's capabilities/, /Record storage could not read who the user is/);
+    const capable = new TypeError("The reply of capabilities is no object.");
+    const whom = new TypeError("The reply of user is no object.");
+    const s = await started({
+      records: seeded(),
+      client: (backend) => ({ ...backend.client, capabilities: () => Promise.reject(capable), user: () => Promise.reject(whom) }),
+    });
+
+    expect(errors).toHaveLength(2);
+    expect(errorsLogged(s)).toEqual([
+      { message: "Record storage could not read the backend's capabilities: The reply of capabilities is no object.", cause: capable },
+      { message: "Record storage could not read who the user is: The reply of user is no object.", cause: whom },
+    ]);
+    expect(s.stub.core.notifications.get().map((n) => [n.source.kind === "module" ? n.source.code : "", n.message])).toEqual([
+      ["failed", "The reply of capabilities is no object."],
+      ["failed", "The reply of user is no object."],
+    ]);
   });
 
   test("keep the listing of the latest call, whatever order the replies come in", async () => {

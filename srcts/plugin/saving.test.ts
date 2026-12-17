@@ -9,10 +9,11 @@
 // stand-in for the key chooser, as the user would.
 
 import type { Notification } from "@blockr/core";
+import { expectedErrors } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
-import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, errorsLogged, started, stopAll } from "../testing/index.ts";
 import type { Started, StoredRecord, StoredVersion } from "../testing/index.ts";
 
 afterEach(() => {
@@ -108,6 +109,31 @@ describe("a first save", () => {
     await expect(s.chooser.pick("sales-review")).resolves.toBe("You hold a workflow sales-review already.");
     expect(s.control("status")).toMatchObject({ text: "Not saved" });
     expect(notices(s)).toEqual([]);
+  });
+
+  test("logs a create_record that fails for a fault of code at error, as the cause of what failed, and still shows the chooser its message", async () => {
+    const errors = expectedErrors(/Record storage could not create the record iris-review/);
+    const fault = new TypeError("The board of create_record is the text of a JSON board.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, createRecord: () => Promise.reject(fault) }) });
+
+    void s.run("save-menu", "save");
+
+    await expect(s.chooser.pick("iris-review")).resolves.toBe(fault.message);
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not create the record iris-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([]);
+  });
+
+  test("logs a suggest_key that fails for a fault of code at error, and gives the chooser no key to start from", async () => {
+    const errors = expectedErrors(/Record storage could not suggest a key for the name "Iris review"/);
+    const fault = new TypeError("The reply of suggest_key holds no key.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, suggestKey: () => Promise.reject(fault) }) });
+
+    void s.run("save-menu", "save");
+
+    await expect(s.chooser.last().choice.suggested).resolves.toBeUndefined();
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Iris review": ${fault.message}`, cause: fault }]);
   });
 
   test("opens one key chooser at a time", async () => {
@@ -274,6 +300,22 @@ describe("Save", () => {
 
     expect(notices(s)).toEqual([{ code: "saved", message: "Saved workflow sales-review", severity: "message" }]);
     expect(s.control("status")).toMatchObject({ text: "Just now" });
+  });
+
+  test("logs an add_version that fails for a fault of code at error, as the cause of what failed, and still tells the user why", async () => {
+    const errors = expectedErrors(/Record storage could not add a version to sales-review/);
+    const fault = new TypeError("The board of add_version is the text of a JSON board.");
+    const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, addVersion: () => Promise.reject(fault) }) });
+    await s.run("workflows", "open-1");
+    await s.settle();
+    s.stub.core.store.apply({ name: "Sales review, revised" });
+
+    await s.run("save-menu", "save");
+
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not add a version to sales-review: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([{ code: "failed", message: fault.message, severity: "error" }]);
+    expect(s.backend.records[0]?.versions).toHaveLength(2);
   });
 
   test("says Saving… and greys out Save, Save as and every control that opens a board while it saves", async () => {

@@ -105,6 +105,11 @@
 // What the plugin does to several records or files at once, such as an
 // upload, raises a notification for each that failed.
 // Core withdraws them all as the next board opens.
+//
+// The client rejects with a StorageError for each failure of a call, so any
+// other error that a call rejects with is a fault of code. The plugin logs
+// such a fault at error, through logFault(), and otherwise treats it as a
+// failure of the call.
 
 import type { Board, CoreApi, Json, PluginClass, PluginClassId, Raised } from "@blockr/core";
 import { asError, download, errorMessage } from "@blockr/core/util";
@@ -114,6 +119,7 @@ import { API_VERSION, createStorageClient, StorageError } from "../client/index.
 import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
 import { showDrafts } from "../drafts/index.ts";
 import type { Draft, DraftsChoice } from "../drafts/index.ts";
+import { logFault } from "../faults/index.ts";
 import { ago, otherApi, recordLabel } from "../labels/index.ts";
 import { openRecords, openVersions, sameRecord } from "../records/index.ts";
 import type { Listed, ListedVersion, RecordName, RecordsSource, RecordsState } from "../records/index.ts";
@@ -374,10 +380,21 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
       reached = true;
       starting = false;
-      capabilities = capable.status === "fulfilled" ? capable.value : undefined;
-      notice("capabilities", ...(capable.status === "rejected" ? [failure(capable.reason)] : []));
-      if (who.status === "fulfilled") user = who.value;
-      notice("user", ...(who.status === "rejected" ? [failure(who.reason)] : []));
+      if (capable.status === "fulfilled") {
+        capabilities = capable.value;
+        notice("capabilities");
+      } else {
+        capabilities = undefined;
+        logFault(current().log("blockr.storage"), capable.reason, "Record storage could not read the backend's capabilities");
+        notice("capabilities", failure(capable.reason));
+      }
+      if (who.status === "fulfilled") {
+        user = who.value;
+        notice("user");
+      } else {
+        logFault(current().log("blockr.storage"), who.reason, "Record storage could not read who the user is");
+        notice("user", failure(who.reason));
+      }
       emit();
       listRecords(made);
       return undefined;
@@ -414,6 +431,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         emit();
       },
       (error: unknown) => {
+        logFault(current().log("blockr.storage"), error, "Record storage could not list the records");
         if (call !== listings) return;
         listing = false;
         records = undefined;
@@ -442,6 +460,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         emit();
       },
       (error: unknown) => {
+        logFault(current().log("blockr.storage"), error, `Record storage could not list the versions of ${labelOf(record)}`);
         if (call !== versionings) return;
         listingVersions = false;
         notice(heldFor("versions", record.owner, record.key), failure(error));
@@ -565,6 +584,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
         refused = error.code;
       } else {
+        logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
         notice("save", failure(error));
       }
     } finally {
@@ -619,7 +639,10 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
           ...(note === undefined ? {} : { note }),
           suggested: made.suggestKey({ name }).then(
             (reply) => reply.key,
-            () => undefined,
+            (error: unknown) => {
+              logFault(at.log("blockr.storage"), error, `Record storage could not suggest a key for the name ${JSON.stringify(name)}`);
+              return undefined;
+            },
           ),
           taken: (key) => user !== undefined && (records ?? []).some((listed) => listed.owner === user?.owner && listed.key === key),
           submit: (key) => create(made, at, key),
@@ -651,6 +674,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       }
       notice("save", saved(record));
     } catch (error) {
+      logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
       return errorMessage(error);
     } finally {
       busy = undefined;
@@ -678,6 +702,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       try {
         reply = await made.readVersion({ owner, key, ...(version === undefined ? {} : { version }) });
       } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage could not open ${labelOf({ owner, key })}`);
         notice("open", { severity: "error", code: "board_open_failed", message: errorMessage(error) });
         return;
       }
@@ -847,6 +872,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     try {
       reply = await made.readVersion({ owner: record.owner, key: record.key, version: record.version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not download version ${record.version} of ${labelOf(record)}`);
       notice(what, failure(error));
       return;
     }
@@ -944,6 +970,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       notice(what);
       return reply.versions;
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not list the versions of ${labelOf(record)}`);
       notice(what, failure(error));
       throw error;
     }
@@ -966,6 +993,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       try {
         reply = await made.readVersion({ owner: record.owner, key: record.key });
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not download ${labelOf(record)}`);
         notice(what, failure(error, `The workflow ${labelOf(record)} did not download.`));
         continue;
       }
@@ -990,6 +1018,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     try {
       reply = await made.readVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not download version ${version} of ${labelOf(record)}`);
       notice(what, failure(error, `Version ${version} of ${labelOf(record)} did not download.`));
       return;
     }
@@ -1009,6 +1038,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       try {
         await made.deleteRecord({ owner: record.owner, key: record.key });
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not delete ${labelOf(record)}`);
         failures.push([heldFor("delete", record.owner, record.key), failure(error, `The workflow ${labelOf(record)} was not deleted.`)]);
         continue;
       }
@@ -1042,6 +1072,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     try {
       await made.deleteVersion({ owner: record.owner, key: record.key, version });
     } catch (error) {
+      logFault(current().log("blockr.storage"), error, `Record storage could not delete version ${version} of ${labelOf(record)}`);
       notice("delete");
       notice(what, failure(error, `Version ${version} of ${labelOf(record)} was not deleted.`));
       return false;
@@ -1097,6 +1128,7 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
         const { key } = await made.suggestKey({ name: file.name.replace(/\.json$/i, "") });
         stored = (await made.createRecord({ key, name, board: text })).key;
       } catch (error) {
+        logFault(current().log("blockr.storage"), error, `Record storage could not upload the file ${file.name}`);
         failures.push([what, failure(error, skipped)]);
         continue;
       }
