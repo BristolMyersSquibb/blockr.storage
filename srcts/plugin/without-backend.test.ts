@@ -11,11 +11,11 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago.
 
-import type { Json, Notification, StorageControl } from "@blockr/core";
+import type { Json, StorageControl } from "@blockr/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, StorageClient } from "../client/index.ts";
-import { before, boardText, started, stopAll } from "../testing/index.ts";
+import { before, boardText, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { MemoryBackend, Started, StoredRecord } from "../testing/index.ts";
 
 afterEach(() => {
@@ -37,7 +37,7 @@ const CAPABILITIES: CapabilitiesReply = {
 };
 
 // What the service says as it refuses the user.
-const REFUSED = { code: "unauthorized", message: "Sign in to open and save workflows.", severity: "error" };
+const REFUSED = { kind: "module", code: "unauthorized", message: "Sign in to open and save workflows.", severity: "error" };
 
 // The records that the backend keeps as each test starts.
 function seeded(): StoredRecord[] {
@@ -97,16 +97,6 @@ function shape(controls: readonly StorageControl[]): unknown[] {
   });
 }
 
-// The notifications that hold, by their codes, their messages and their
-// severities.
-function notices(of: Started): { code: string; message: string; severity: string }[] {
-  return of.stub.core.notifications.get().map((n: Notification) => ({
-    code: n.source.kind === "r" ? "r" : n.source.code,
-    message: n.message,
-    severity: n.severity,
-  }));
-}
-
 // The controls of a plugin that lists no records and greys out Save.
 const UNUSED = [
   {
@@ -128,7 +118,7 @@ describe("a service that refuses the user", () => {
     const svc = service();
     const s = await started({ records: seeded(), backend: SERVICE, client: svc.client });
 
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
     expect(svc.calls).toEqual(["capabilities", "user"]);
 
@@ -142,7 +132,7 @@ describe("a service that refuses the user", () => {
   test("raises one error if the service refuses its capabilities too", async () => {
     const s = await started({ records: seeded(), backend: SERVICE, client: service(true).client });
 
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
   });
 
@@ -164,7 +154,7 @@ describe("a service that refuses the user", () => {
     // Core withdrew the error as the board opened, and the plugin raised it
     // again.
     expect(replies).toBe(2);
-    expect(notices(s)).toEqual([REFUSED]);
+    expect(ownNotifications(s)).toEqual([REFUSED]);
     expect(shape(s.controls())).toEqual(UNUSED);
 
     svc.signIn();
@@ -173,7 +163,7 @@ describe("a service that refuses the user", () => {
 
     expect(replies).toBe(3);
     expect(svc.calls.slice(4)).toEqual(["capabilities", "user", "listRecords"]);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review" });
     expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
     expect(s.control("avatar")).toMatchObject({ text: "JD" });
@@ -197,17 +187,18 @@ describe("a backend that speaks another version of the storage API", () => {
     });
 
     const mismatch = {
+      kind: "module",
       code: "api_mismatch",
       message: "The storage service speaks version 2 of the storage API, but this app speaks version 1.",
       severity: "error",
     };
-    expect(notices(s)).toEqual([mismatch]);
+    expect(ownNotifications(s)).toEqual([mismatch]);
     expect(shape(s.controls())).toEqual(UNUSED);
 
     await s.run("workflows", "new");
     await s.settle();
 
-    expect(notices(s)).toEqual([mismatch]);
+    expect(ownNotifications(s)).toEqual([mismatch]);
     expect(calls).toEqual([]);
   });
 });
@@ -261,7 +252,7 @@ describe("a backend that saves nothing", () => {
 
       expect(s.backend.records.map((record) => record.versions.length)).toEqual([2, 1]);
       expect(s.chooser.opened).toEqual([]);
-      expect(notices(s)).toEqual([]);
+      expect(ownNotifications(s)).toEqual([]);
       stopAll();
     }
   });

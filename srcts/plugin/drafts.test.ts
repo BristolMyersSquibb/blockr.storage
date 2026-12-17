@@ -21,7 +21,7 @@ import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import type { AddVersionReply } from "../client/index.ts";
 import { draftStore } from "../drafts/index.ts";
 import type { Draft } from "../drafts/index.ts";
-import { before, boardText, deferred, NOW, seededRandom, standInLocks, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, NOW, ownNotifications, seededRandom, standInLocks, started, stopAll } from "../testing/index.ts";
 import type { DraftsDialog, Started, StoredRecord } from "../testing/index.ts";
 import { drafting, readSettings } from "./drafting.ts";
 
@@ -70,16 +70,6 @@ async function visibility(s: Started, state: "hidden" | "visible"): Promise<void
 async function checked(s: Started): Promise<void> {
   await visibility(s, "hidden");
   await visibility(s, "visible");
-}
-
-// The notifications that the plugin raised and that hold, by their codes and
-// messages.
-function notices(of: Started): { code: string; message: string }[] {
-  return of.stub.core.notifications
-    .get()
-    .flatMap((n: Notification) =>
-      n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === of.plugin ? [{ code: n.source.code, message: n.message }] : [],
-    );
 }
 
 // The id of the warning that the drafts button may be out of date, if it
@@ -183,8 +173,8 @@ describe("the blockr options", () => {
 
     expect(await stored(s)).toEqual([]);
     expect(saves).not.toHaveBeenCalled();
-    expect(notices(s)).toEqual([
-      { code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", but it takes TRUE, FALSE or a finite number of seconds of 0 or more.' },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "blockr_option_invalid", message: 'The blockr option storage_drafts is "often", but it takes TRUE, FALSE or a finite number of seconds of 0 or more.', severity: "error" },
     ]);
     expect(s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage")).toEqual([]);
   });
@@ -405,7 +395,7 @@ describe("writing a draft", () => {
     await s.run("save-menu", "save");
     await s.settle();
 
-    expect(notices(s)).toEqual([{ code: "no_changes", message: "No changes to save" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "no_changes", message: "No changes to save", severity: "message" }]);
     expect(await stored(s)).toEqual([]);
     expect(status(s)).toBe("5 mins ago");
   });
@@ -449,7 +439,7 @@ describe("writing a draft", () => {
 
     expect(s.control("status")).toEqual({ kind: "status", id: "status", text: "Autosave failed", tooltip: "The browser does not let this page store drafts." });
     expect(s.has("drafts")).toBe(false);
-    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser does not let this page store drafts." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "drafts_read_failed", message: "The browser does not let this page store drafts.", severity: "warning" }]);
     const written = s.stub.logged.find((line) => line.level === "error" && line.message === "The plugin did not write the board's draft.");
     expect(written?.attributes).toEqual({});
     expect(written?.error?.cause).toEqual(new Error("This page has no IndexedDB, where the plugin keeps drafts."));
@@ -704,7 +694,7 @@ describe("the drafts button", () => {
     await visibility(s, "visible");
 
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
-    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date.", severity: "warning" }]);
     const raised = readWarning(s);
 
     await visibility(s, "visible");
@@ -713,7 +703,7 @@ describe("the drafts button", () => {
 
     vi.restoreAllMocks();
     await visibility(s, "visible");
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     expect((await dialog(s)).choice.rows().map((row) => row.id)).toEqual(["waiting"]);
   });
 
@@ -729,7 +719,7 @@ describe("the drafts button", () => {
     await s.run("drafts");
 
     expect(s.draftsDialogs.opened).toEqual([]);
-    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date.", severity: "warning" }]);
     expect(readWarning(s)).not.toBe(raised);
   });
 
@@ -745,7 +735,7 @@ describe("the drafts button", () => {
     await s.settle();
 
     expect(s.control("drafts")).toMatchObject({ label: "1 draft" });
-    expect(notices(s)).toEqual([{ code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "drafts_read_failed", message: "The browser did not read the drafts, so the drafts button may be out of date.", severity: "warning" }]);
   });
 
   test("counts the draft of a page that closed", async () => {
@@ -878,7 +868,7 @@ describe("the drafts dialog", () => {
     await s.settle();
 
     expect(s.stub.core.store.board()).toBe(board);
-    expect(notices(s)).toEqual([{ code: "board_open_failed", message: "The draft no longer exists, since another page restored or discarded it." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "The draft no longer exists, since another page restored or discarded it.", severity: "error" }]);
     expect(s.has("drafts")).toBe(false);
   });
 
@@ -895,7 +885,7 @@ describe("the drafts dialog", () => {
     await s.settle();
 
     expect(s.stub.core.store.board()).toBe(board);
-    expect(notices(s)).toEqual([{ code: "board_open_failed", message: "The browser did not read the draft john/q3-cohorts, so the board on the page stays as it was." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "board_open_failed", message: "The browser did not read the draft john/q3-cohorts, so the board on the page stays as it was.", severity: "error" }]);
   });
 
   test("a draft whose board the store refuses leaves the board as it was, and stays", async () => {
@@ -909,7 +899,7 @@ describe("the drafts dialog", () => {
     await s.settle();
 
     expect(s.stub.core.store.board()).toBe(board);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["broken"]);
   });
 
@@ -939,7 +929,7 @@ describe("the drafts dialog", () => {
     await s.settle();
     vi.restoreAllMocks();
 
-    expect(notices(s)).toEqual([{ code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list.", severity: "error" }]);
     expect(choice.rows().map((row) => row.id)).toEqual(["stays"]);
     expect((await stored(s)).map((each) => each.id)).toEqual(["stays"]);
     const logged = s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage");
@@ -963,7 +953,7 @@ describe("the drafts dialog", () => {
     await vi.waitUntil(() => choice.rows().length === 1, { interval: 10 });
 
     expect(choice.rows().map((row) => row.id)).toEqual(["stays"]);
-    expect(notices(s)).toEqual([{ code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list." }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "draft_discard_failed", message: "The browser did not delete the draft Iris review, which stays in the list.", severity: "error" }]);
   });
 
   test("opens as one of the plugin's dialogs, so that All workflows… does not open the dialog of records over it", async () => {
@@ -1130,7 +1120,7 @@ describe("reads of the drafts in random orders", () => {
       if (read === "open") await s.run("workflows", "new");
       await s.settle();
 
-      expect(notices(s), why).toHaveLength(fails ? 1 : 0);
+      expect(ownNotifications(s), why).toHaveLength(fails ? 1 : 0);
       if (fails && read === "show" && before !== undefined) expect(readWarning(s), why).toBe(before);
       if (fails && read === "press") expect(readWarning(s), why).not.toBe(before);
       expect(s.control("drafts"), why).toMatchObject({ label: "1 draft" });

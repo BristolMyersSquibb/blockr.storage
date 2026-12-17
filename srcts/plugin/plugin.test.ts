@@ -10,7 +10,7 @@
 import type { Json, StorageControl } from "@blockr/core";
 import { expectedErrors, expectedWarnings } from "@blockr/ui/stubs";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { before, boardText, deferred, ENDPOINT, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ENDPOINT, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { StoredRecord } from "../testing/index.ts";
 import { StorageError } from "../client/index.ts";
 import type { CapabilitiesReply, ListRecordsReply } from "../client/index.ts";
@@ -140,7 +140,7 @@ describe("starting", () => {
   test("sends the request again as the next board opens, where it failed, and saves nothing meanwhile", async () => {
     const warned = expectedWarnings(/The request backend failed/);
     let replies = 0;
-    const { stub, control, run, settle } = await started({
+    const s = await started({
       records: seeded(),
       backend: () => {
         replies += 1;
@@ -151,14 +151,14 @@ describe("starting", () => {
 
     expect(replies).toBe(1);
     expect(warned).toEqual([expect.stringContaining("R could not reach the folder.")]);
-    expect(stub.core.notifications.get().map((n) => n.message)).toEqual([expect.stringContaining("R could not reach the folder.")]);
-    expect(control("save-menu", "save")).toMatchObject({ disabled: true });
+    expect(ownNotifications(s)).toEqual([{ kind: "r", message: expect.stringContaining("R could not reach the folder.") as unknown, severity: "error" }]);
+    expect(s.control("save-menu", "save")).toMatchObject({ disabled: true });
 
-    await run("workflows", "new");
-    await settle();
+    await s.run("workflows", "new");
+    await s.settle();
 
     expect(replies).toBe(2);
-    expect(control("save-menu", "save")).toMatchObject({ disabled: false });
+    expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
   });
 
   test("logs a reply that names no backend that it reaches, and makes no client", async () => {
@@ -310,16 +310,14 @@ describe("the controls", () => {
   });
 
   test("hold All workflows…, New and New in a new tab alone where the listing fails, with a notification of why", async () => {
-    const { control, stub } = await started({
+    const s = await started({
       records: seeded(),
       client: (backend) => ({ ...backend.client, listRecords: () => Promise.reject(new Error("The folder could not be read.")) }),
     });
 
-    const menu = control("workflows");
+    const menu = s.control("workflows");
     expect(menu.kind === "menu" ? menu.items.map((item) => item.id) : []).toEqual(["all", "new", "new-tab"]);
-    expect(stub.core.notifications.get()).toEqual([
-      expect.objectContaining({ severity: "error", message: "The folder could not be read.", source: expect.objectContaining({ code: "failed" }) as unknown }),
-    ]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
   test("tell the user why the backend's capabilities and user failed, and put the owner before every key while no user is known", async () => {
@@ -332,9 +330,9 @@ describe("the controls", () => {
       }),
     });
 
-    expect(s.stub.core.notifications.get().map((n) => [n.source.kind === "module" ? n.source.code : "", n.message])).toEqual([
-      ["failed", "The capabilities could not be read."],
-      ["failed", "The user could not be read."],
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "failed", message: "The capabilities could not be read.", severity: "error" },
+      { kind: "module", code: "failed", message: "The user could not be read.", severity: "error" },
     ]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Sales review", tooltip: "jane/sales-review · Saved 5 mins ago" });
 

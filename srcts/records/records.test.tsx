@@ -7,14 +7,14 @@
 // sales-review, saved 5 minutes ago and 2 days ago, and john's q3-cohorts,
 // saved an hour ago, which jane may open but not save to.
 
-import type { JsonBoard, Notification } from "@blockr/core";
+import type { JsonBoard } from "@blockr/core";
 import { strFromU8, unzipSync } from "fflate";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { expectedErrors } from "@blockr/ui/stubs";
 import { find, openDialog, pointerPress, press, rowCheckbox, rows, step, toggle, type } from "@blockr/ui/stubs";
 import { StorageError } from "../client/index.ts";
-import { before, boardText, deferred, started, stopAll } from "../testing/index.ts";
+import { before, boardText, deferred, ownNotifications, started, stopAll } from "../testing/index.ts";
 import type { Started, StartedOptions, StoredRecord } from "../testing/index.ts";
 
 // The observers that watch the end of a table's rows now, as React Aria's
@@ -177,18 +177,6 @@ function asking(): HTMLElement | null {
   return document.querySelector('[role="alertdialog"]');
 }
 
-// The notifications that the plugin holds, by their codes, their messages and
-// how serious they are. Those of core, of R and of other plugins do not count.
-function notices(s: Started): { code: string; message: string; severity: string }[] {
-  return s.stub.core.notifications
-    .get()
-    .flatMap((n: Notification) =>
-      n.source.kind === "module" && "plugin" in n.source.module.object && n.source.module.object.plugin === s.plugin
-        ? [{ code: n.source.code, message: n.message, severity: n.severity }]
-        : [],
-    );
-}
-
 // Presses the button named as given, which asks before a delete, confirms
 // the delete, and waits for what follows.
 async function confirmDelete(s: Started, label: string): Promise<void> {
@@ -303,7 +291,7 @@ describe("opening the dialog", () => {
 
     expect(shown()).toEqual([]);
     expect(openDialog().textContent).toContain("The workflows could not be listed. The folder could not be read.");
-    expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
   test("says that it waits for the listing while the plugin has no client yet", async () => {
@@ -736,7 +724,7 @@ describe("the versions", () => {
 
     expect(shown()[1]).toEqual(["The versions did not load."]);
     expect(row("The versions did not load.").querySelector('input[type="checkbox"]')).toBeNull();
-    expect(notices(s)).toEqual([{ code: "not_found", message: "No workflow jane/sales-review exists.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "not_found", message: "No workflow jane/sales-review exists.", severity: "error" }]);
   });
 
   test("keep why one record's versions did not load while another record's versions load", async () => {
@@ -753,7 +741,7 @@ describe("the versions", () => {
     await settle(s);
 
     expect(shown().map(([first]) => first)).toEqual(["Sales review", "The versions did not load.", "Q3 cohorts", "Version 3"]);
-    expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 });
 
@@ -786,7 +774,7 @@ describe("deleting", () => {
     expect(s.backend.records.map((record) => record.key)).toEqual(["q3-cohorts"]);
     expect(shown().map(([first]) => first)).toEqual(["Q3 cohorts"]);
     expect(s.control("workflows", "open-1")).toMatchObject({ label: "Q3 cohorts", tooltip: "john/q3-cohorts · Saved 1 hour ago" });
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
   });
 
   test("of the open record leaves its board on the page, and drops the record, so that the next save asks for a key", async () => {
@@ -824,7 +812,7 @@ describe("deleting", () => {
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
     expect(shown().slice(1, 3).map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
     const history = s.control("save-menu", "versions");
     expect(history.kind === "menu" ? history.items.map((item) => ("label" in item ? item.label : "")) : []).toEqual([
       "5 mins ago (Current)",
@@ -845,8 +833,8 @@ describe("deleting", () => {
     await settle(s);
 
     expect(shown().map(([first]) => first)).toEqual(["Sales review", "Q3 cohorts"]);
-    expect(notices(s)).toEqual([
-      { code: "forbidden", message: "The workflow sales-review was not deleted. You may not delete jane/sales-review.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "forbidden", message: "The workflow sales-review was not deleted. You may not delete jane/sales-review.", severity: "error" },
     ]);
   });
 
@@ -865,8 +853,8 @@ describe("deleting", () => {
     await settle(s);
 
     expect(shown().slice(1, 4).map(([first]) => first)).toEqual(["Version 7", "Version 6", "Version 5"]);
-    expect(notices(s)).toEqual([
-      { code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "failed", message: "Version 6 of sales-review was not deleted. The folder could not be written.", severity: "error" },
     ]);
   });
 
@@ -885,15 +873,15 @@ describe("deleting", () => {
     await confirmDelete(s, "Delete iris");
     await confirmDelete(s, "Delete sales-review");
 
-    expect(notices(s)).toEqual([
-      { code: "forbidden", message: "The workflow iris was not deleted. You may not delete jane/iris.", severity: "error" },
-      { code: "deleted", message: "Deleted workflow sales-review", severity: "message" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "forbidden", message: "The workflow iris was not deleted. You may not delete jane/iris.", severity: "error" },
+      { kind: "module", code: "deleted", message: "Deleted workflow sales-review", severity: "message" },
     ]);
 
     refuses = false;
     await confirmDelete(s, "Delete iris");
 
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow iris", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted workflow iris", severity: "message" }]);
   });
 
   test("of a record takes back why one of its versions was not deleted", async () => {
@@ -906,7 +894,7 @@ describe("deleting", () => {
     await confirmDelete(s, "Delete version 6 of sales-review");
     await confirmDelete(s, "Delete sales-review");
 
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
   });
 });
 
@@ -960,7 +948,7 @@ describe("the selection", () => {
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["q3-cohorts", "iris"]);
     expect(named("Selected workflows").textContent).toContain("1 workflow selected");
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted workflow sales-review", severity: "message" }]);
   });
 
   test("offers no Delete where it holds no record of the user's", async () => {
@@ -1037,7 +1025,7 @@ describe("the selection", () => {
     await settle(s);
 
     expect(s.backend.records).toEqual([]);
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted 12 workflows", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted 12 workflows", severity: "message" }]);
     expect(document.querySelector('[aria-label="Selected workflows"]')).toBeNull();
   });
 
@@ -1073,7 +1061,7 @@ describe("downloads", () => {
     await expect(files[0]?.blob.text()).resolves.toBe(boardText("Sales review"));
     await expect(files[1]?.blob.text()).resolves.toBe(boardText("Q3 cohorts"));
     await expect(files[2]?.blob.text()).resolves.toBe(boardText("Sales review, first draft"));
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 
   test("give several records as a zip file, with another user's record in a folder named after its owner", async () => {
@@ -1108,8 +1096,8 @@ describe("downloads", () => {
     await settle(s);
 
     expect(files).toEqual([]);
-    expect(notices(s)).toEqual([
-      { code: "not_found", message: "Version 6 of sales-review did not download. No version 6 of jane/sales-review exists.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "not_found", message: "Version 6 of sales-review did not download. No version 6 of jane/sales-review exists.", severity: "error" },
     ]);
   });
 
@@ -1132,8 +1120,8 @@ describe("downloads", () => {
     await settle(s);
 
     expect(Object.keys(await unzipped(files[0]?.blob ?? new Blob()))).toEqual(["sales-review.json"]);
-    expect(notices(s)).toEqual([
-      { code: "not_found", message: "The workflow john/q3-cohorts did not download. No workflow john/q3-cohorts exists.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "not_found", message: "The workflow john/q3-cohorts did not download. No workflow john/q3-cohorts exists.", severity: "error" },
     ]);
   });
 
@@ -1153,8 +1141,8 @@ describe("downloads", () => {
     await settle(s);
 
     expect(files.map((got) => got.name)).toEqual(["sales-review.json"]);
-    expect(notices(s)).toEqual([
-      { code: "failed", message: "The workflow john/q3-cohorts did not download. The folder could not be read.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "failed", message: "The workflow john/q3-cohorts did not download. The folder could not be read.", severity: "error" },
     ]);
 
     fails = false;
@@ -1162,7 +1150,7 @@ describe("downloads", () => {
     await settle(s);
 
     expect(files.map((got) => got.name)).toEqual(["sales-review.json", "q3-cohorts.json"]);
-    expect(notices(s)).toEqual([]);
+    expect(ownNotifications(s)).toEqual([]);
   });
 });
 
@@ -1182,7 +1170,7 @@ describe("Upload", () => {
       ["jane", "iris", boardText("Iris")],
     ]);
     expect(clicked[0]?.multiple).toBe(true);
-    expect(notices(s)).toEqual([{ code: "uploaded", message: "Uploaded 2 workflows", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "uploaded", message: "Uploaded 2 workflows", severity: "message" }]);
     expect(shown().map(([first]) => first)).toEqual(expect.arrayContaining(["Uploaded", "Iris"]) as unknown);
   });
 
@@ -1203,13 +1191,19 @@ describe("Upload", () => {
     const text = JSON.stringify({ ...json, board: { ...json.board, blocks: { ...json.board.blocks, gone } } });
     pickingFiles([file("gone.json", text)]);
     const s = await browsing();
-    const before = s.stub.core.notifications.get().map((n) => n.message);
+    const earlier = new Set(s.stub.core.notifications.get().map((n) => n.id));
 
     await pointerPress(button("Upload"));
     await settle(s);
 
     expect(s.backend.records.at(-1)).toMatchObject({ key: "gone", versions: [{ name: "Uploaded", board: text }] });
-    expect(s.stub.core.notifications.get().map((n) => n.message)).toEqual([...before, "Uploaded gone.json as gone"]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "uploaded", message: "Uploaded gone.json as gone", severity: "message" }]);
+    // Core's notification of what the store leaves out of a board concerns the
+    // whole board, and does not name a module.
+    // The test therefore looks for one among the notifications that core raised
+    // during the upload.
+    const raised = s.stub.core.notifications.get().filter((n) => !earlier.has(n.id));
+    expect(raised.map((n) => n.source)).not.toContainEqual(expect.objectContaining({ kind: "core", code: "board_objects_dropped" }));
   });
 
   test("never adds a version to another record", async () => {
@@ -1221,7 +1215,7 @@ describe("Upload", () => {
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["sales-review", "q3-cohorts", "sales-review-2"]);
     expect(s.backend.records[0]?.versions).toHaveLength(2);
-    expect(notices(s)).toEqual([{ code: "uploaded", message: "Uploaded sales-review.json as sales-review-2", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "uploaded", message: "Uploaded sales-review.json as sales-review-2", severity: "message" }]);
   });
 
   test("skips a file that the store refuses, a file of today's stack among them, with a notification that names the file and why", async () => {
@@ -1232,9 +1226,9 @@ describe("Upload", () => {
     await settle(s);
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["sales-review", "q3-cohorts", "iris"]);
-    const [uploaded, skipped] = notices(s);
-    expect(uploaded).toEqual({ code: "uploaded", message: "Uploaded iris.json as iris", severity: "message" });
-    expect(skipped).toMatchObject({ code: "board_open_failed", severity: "error" });
+    const [uploaded, skipped] = ownNotifications(s);
+    expect(uploaded).toEqual({ kind: "module", code: "uploaded", message: "Uploaded iris.json as iris", severity: "message" });
+    expect(skipped).toMatchObject({ kind: "module", code: "board_open_failed", severity: "error" });
     expect(skipped?.message).toMatch(/^The file today\.json was not uploaded\. The store refused to open the board/);
     expect(s.stub.logged.filter((line) => line.package === "blockr.storage" && line.level === "error")).toEqual([]);
   });
@@ -1249,8 +1243,8 @@ describe("Upload", () => {
     await settle(s);
 
     expect(s.backend.records.map((record) => record.key)).toEqual(["sales-review", "q3-cohorts"]);
-    expect(notices(s)).toEqual([
-      { code: "board_open_failed", message: "The file iris.json was not uploaded. The schema cannot be read.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "board_open_failed", message: "The file iris.json was not uploaded. The schema cannot be read.", severity: "error" },
     ]);
     expect(errors).toHaveLength(1);
     expect(s.stub.logged).toContainEqual(
@@ -1271,8 +1265,8 @@ describe("Upload", () => {
     await pointerPress(button("Upload"));
     await settle(s);
 
-    expect(notices(s)).toEqual([
-      { code: "key_taken", message: "The file iris.json was not uploaded. You hold a workflow iris already.", severity: "error" },
+    expect(ownNotifications(s)).toEqual([
+      { kind: "module", code: "key_taken", message: "The file iris.json was not uploaded. You hold a workflow iris already.", severity: "error" },
     ]);
   });
 });
@@ -1376,7 +1370,7 @@ describe("the dialog of versions", () => {
 
     expect(s.backend.records[0]?.versions.map((version) => version.version)).toEqual(["7", "5"]);
     expect(shown().map(([first]) => first)).toEqual(["Version 7 (Current)", "Version 5"]);
-    expect(notices(s)).toEqual([{ code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "deleted", message: "Deleted version 6 of sales-review", severity: "message" }]);
   });
 
   test("says that the versions load until they come, and that they did not load if the listing fails, with a notification of why", async () => {
@@ -1404,7 +1398,7 @@ describe("the dialog of versions", () => {
     await settle(s);
 
     expect(openDialog().textContent).toContain("The versions did not load.");
-    expect(notices(s)).toEqual([{ code: "failed", message: "The folder could not be read.", severity: "error" }]);
+    expect(ownNotifications(s)).toEqual([{ kind: "module", code: "failed", message: "The folder could not be read.", severity: "error" }]);
   });
 
   test("draws the header of its table in the dialog's colour", async () => {
