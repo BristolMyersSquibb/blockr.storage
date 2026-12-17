@@ -310,11 +310,13 @@ capabilities_table()
 
 A service replies `unsupported` to an operation that its capabilities do not give.
 The plugin leaves out the controls that need such an operation.
-Where `saving` is false, the plugin saves a download in place of a record.
+If `saving` is false, the plugin greys out Save and "Save as new workflow…" rather than leaving them out.
+The plugin's save status then reads "Read-only".
 A service without sharing gives the first ten operations alone, with `visibility`, `sharing`, `user_discovery` and `group_discovery` false, as R does on a pins folder.
 
 The service answers `capabilities` for the user who calls.
-So the flags can differ from user to user, as Connect withholds `saving` from a viewer, who may only open records.
+So the flags can differ from user to user.
+For example, a service can withhold `saving` from a user who may only open records.
 
 ## Records and versions
 
