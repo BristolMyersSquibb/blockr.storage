@@ -125,15 +125,16 @@ describe("a first save", () => {
   });
 
   test("logs a suggest_key that fails for a fault of code at error, and gives the chooser no key to start from", async () => {
-    const errors = expectedErrors(/Record storage could not suggest a key for the name "Iris review"/);
+    const errors = expectedErrors(/Record storage could not suggest a key for the name "Quarterly sales"/);
     const fault = new TypeError("The reply of suggest_key holds no key.");
     const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, suggestKey: () => Promise.reject(fault) }) });
+    s.stub.core.store.apply({ name: "Quarterly sales" });
 
     void s.run("save-menu", "save");
 
     await expect(s.chooser.last().choice.suggested).resolves.toBeUndefined();
     expect(errors).toHaveLength(1);
-    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Iris review": ${fault.message}`, cause: fault }]);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Quarterly sales": ${fault.message}`, cause: fault }]);
   });
 
   test("closes the chooser if the plugin's own code fails after create_record created the record, and logs the fault rather than show it as a failure", async () => {

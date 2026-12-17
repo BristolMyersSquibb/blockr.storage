@@ -93,11 +93,12 @@ describe("opening a record", () => {
     const errors = expectedErrors(/Record storage could not open sales-review/);
     const fault = new TypeError("The reply of read_version holds no board.");
     const s = await started({ records: seeded(), client: (backend) => ({ ...backend.client, readVersion: () => Promise.reject(fault) }) });
+    const name = s.stub.core.store.board().name;
 
     await s.run("workflows", "open-1");
     await s.settle();
 
-    expect(s.stub.core.store.board().name).toBe("Iris review");
+    expect(s.stub.core.store.board().name).toBe(name);
     expect(errors).toHaveLength(1);
     expect(errorsLogged(s)).toEqual([{ message: `Record storage could not open sales-review: ${fault.message}`, cause: fault }]);
     expect(notices(s)).toEqual([{ kind: "module", code: "board_open_failed", message: fault.message }]);

@@ -220,9 +220,9 @@ export interface Started {
 }
 
 /**
- * The lines that blockr.storage logged at error, each by its message and the
- * cause of the Error that it logged, as `logFault()` logs a fault of code with
- * the fault as the cause.
+ * The lines that blockr.storage logged at error, each as its message and the
+ * cause of the Error that it logged. The cause of a line that `logFault()`
+ * logged is the fault.
  */
 export function errorsLogged(s: Started): { readonly message: string; readonly cause: unknown }[] {
   return s.stub.logged.filter((line) => line.level === "error" && line.package === "blockr.storage").map((line) => ({ message: line.message, cause: line.error?.cause }));
