@@ -1,5 +1,9 @@
 # Runs an app with core's basic frontend, whose board saves through Record
-# storage, as every app does wherever blockr.storage is installed.
+# storage.
+# The board holds the plugin, so that `serve()` stops if the app's plugins
+# lack it.
+# The default of `serve()` runs the plugin wherever blockr.storage is
+# installed, but that default may change.
 # The rows of `plugins` leave out the dock, which would otherwise draw the
 # board wherever blockr.dock is installed.
 # The blockr option `pins_backend` is the pins backend on which R serves the
@@ -15,6 +19,7 @@ serve(
   new_board(
     blocks = c(a = new_dataset_block("iris"), b = new_head_block()),
     links = c(ab = new_link("a", "b", "data")),
+    plugins = list(new_record_storage_plugin()),
     name = "Iris review"
   ),
   plugins = subset(available_plugins(), package != "blockr.dock")
