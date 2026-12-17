@@ -1,6 +1,8 @@
 /**
  * The module of Record storage's plugin class, record_storage_plugin of
- * blockr.storage, whose default export is the class without its id
+ * blockr.storage.
+ *
+ * Its default export is the class without its id
  * (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.1.12#a-plugin).
  * Its `storage` gives the plugin's controls, which every frontend draws, and
  * names the board to open as the page starts: the version of the record that
