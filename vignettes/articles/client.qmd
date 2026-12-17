@@ -444,8 +444,12 @@ From then on, the plugin keeps the URL in step with the open record:
 | A save creates a record, at a first save or through "Save as new workflow…" | Names the new record |
 | New, a save that finds the record deleted, or a board that opens without the plugin's call | Names no record |
 
-The URL names `user` only if another user owns the record.
-It names `version` only if the user picked the version, in the version history or in a link, and the next save drops it.
+The URL names `user` for every record.
+So the URL opens the record for every user who may open it.
+Today's URL leaves `user` out if the user owns the record.
+If a URL names no `user`, the plugin reads the record of the backend's `user`, as step 2 above says.
+Once that record opens, the plugin replaces the URL with one that names `user`.
+The URL names `version` only if the user picked the version, in the version history or in a link, and the next save drops it.
 The plugin replaces the URL in place, through `history.replaceState()`.
 So Back leaves the app rather than opening the record before, which could drop unsaved work.
 The plugin keeps every other parameter of the URL, such as the dock's `view`.

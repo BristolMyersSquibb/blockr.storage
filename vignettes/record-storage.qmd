@@ -91,12 +91,16 @@ No workflow holds that board, so Save asks for a key the first time the user sav
 ## The URL
 
 The page's URL names the open workflow in three query parameters: `id` holds its key, `user` its owner and `version` its version.
-The URL names `user` only for a workflow of another user.
-It names `version` only once the user has picked a version, and the plugin drops `version` from the URL at the next save that adds a version.
+The URL names `version` only once the user has picked a version, and the plugin drops `version` from the URL at the next save that adds a version.
 The plugin changes the URL as each workflow opens and after each save.
 
 So the URL is a link to the open workflow.
+The user can send the URL to someone else.
+If that person may open the workflow, the link opens it for them too ([The sharing settings](#the-sharing-settings)).
 If the user reloads the page, or opens a bookmark of the URL, the plugin opens the same workflow again.
+
+If a URL names no owner, the plugin opens the user's own workflow with the key in `id`.
+Once that workflow opens, the plugin adds the user to the URL as the owner.
 
 If the workflow that the URL names does not open, as after someone deleted it, the page shows the app's opening board, and a notification says why.
 Save then asks for a key, so that the plugin does not save the opening board to that workflow.

@@ -2117,7 +2117,7 @@ function recordStorage(options = {}) {
   function asNamed(record, version) {
     return {
       key: record.key,
-      ...record.owner === user?.owner ? {} : { owner: record.owner },
+      owner: record.owner,
       ...version === void 0 ? {} : { version }
     };
   }
