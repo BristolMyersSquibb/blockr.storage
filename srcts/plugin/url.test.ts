@@ -119,17 +119,17 @@ async function saveUnder(s: Started, key: string, ...ids: readonly string[]): Pr
 }
 
 describe("the URL as a record opens", () => {
-  test("names the record of a row of the workflows menu, with its owner if another user owns it", async () => {
+  test("names the record of a row of the workflows menu by its key and its owner", async () => {
     const s = await startedAt();
     expect(s.url()).toBe(PAGE);
 
     await press(s, "workflows", "open-1");
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
+    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&user=jane`);
 
     // The menu leaves the open record out, so q3-cohorts is now its first row.
     await press(s, "workflows", "open-1");
     expect(s.url()).toBe(`${APP}?view=main&id=q3-cohorts&user=john`);
-    expect(s.replaced).toEqual([`${APP}?view=main&id=sales-review`, `${APP}?view=main&id=q3-cohorts&user=john`]);
+    expect(s.replaced).toEqual([`${APP}?view=main&id=sales-review&user=jane`, `${APP}?view=main&id=q3-cohorts&user=john`]);
   });
 
   test("names the version that the user picked in the version history, and drops it when the user opens a record from the menu", async () => {
@@ -137,21 +137,30 @@ describe("the URL as a record opens", () => {
     await press(s, "workflows", "open-1");
 
     await press(s, "save-menu", "versions", "version-2");
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&version=6`);
+    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&user=jane&version=6`);
 
     await press(s, "save-menu", "versions", "version-1");
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&version=7`);
+    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&user=jane&version=7`);
 
     // The menu leaves the open record out, so its first row is q3-cohorts.
     await press(s, "workflows", "open-1");
     expect(s.url()).toBe(`${APP}?view=main&id=q3-cohorts&user=john`);
   });
 
-  test("names no owner if the user owns the record that the URL names with an owner", async () => {
+  test("names the user as the owner of the record that the URL names without one, once the record opens", async () => {
+    const s = await startedAt("?id=sales-review&view=main");
+
+    expect(s.stub.core.store.board().name).toBe("Sales review");
+    expect(s.url()).toBe(`${APP}?id=sales-review&view=main&user=jane`);
+    expect(s.replaced).toEqual([`${APP}?id=sales-review&view=main&user=jane`]);
+  });
+
+  test("keeps the owner that the URL names if the user owns the record", async () => {
     const s = await startedAt("?id=sales-review&user=jane&view=main");
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.url()).toBe(`${APP}?id=sales-review&view=main`);
+    expect(s.url()).toBe(`${APP}?id=sales-review&user=jane&view=main`);
+    expect(s.replaced).toEqual([]);
   });
 
   test("stays as it was if a record does not open", async () => {
@@ -162,7 +171,7 @@ describe("the URL as a record opens", () => {
     await press(s, "workflows", "open-1");
 
     expect(s.stub.core.store.board().name).toBe("Sales review");
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
+    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&user=jane`);
   });
 });
 
@@ -173,7 +182,7 @@ describe("the URL as a save adds a version", () => {
 
     await press(s, "save-menu", "save");
 
-    expect(s.url()).toBe(`${APP}?id=sales-review&view=main`);
+    expect(s.url()).toBe(`${APP}?id=sales-review&view=main&user=jane`);
   });
 
   test("keeps the version that the user picked if a save adds none", async () => {
@@ -181,7 +190,7 @@ describe("the URL as a save adds a version", () => {
 
     await s.run("save-menu", "save");
 
-    expect(s.url()).toBe(`${APP}?id=sales-review&version=6&view=main`);
+    expect(s.url()).toBe(`${APP}?id=sales-review&version=6&view=main&user=jane`);
   });
 
   test("keeps the owner when the user saves to another user's record", async () => {
@@ -201,7 +210,7 @@ describe("the URL as a save adds a version", () => {
 
     await saveUnder(s, "iris-review", "save-menu", "save");
 
-    expect(s.url()).toBe(`${APP}?view=main&id=iris-review`);
+    expect(s.url()).toBe(`${APP}?view=main&id=iris-review&user=jane`);
   });
 
   test("moves to the record that Save as new workflow creates, which the user owns", async () => {
@@ -209,7 +218,7 @@ describe("the URL as a save adds a version", () => {
 
     await saveUnder(s, "q3-cohorts-copy", "save-menu", "save-as");
 
-    expect(s.url()).toBe(`${APP}?id=q3-cohorts-copy&view=main`);
+    expect(s.url()).toBe(`${APP}?id=q3-cohorts-copy&user=jane&view=main`);
   });
 
   test("names no record if a save ends after a board opened without the plugin's call", async () => {
@@ -262,7 +271,7 @@ describe("the URL as the plugin drops the record", () => {
     await s.chooser.pick("sales-review");
     await saving;
     await s.settle();
-    expect(s.url()).toBe(`${APP}?view=main&id=sales-review`);
+    expect(s.url()).toBe(`${APP}?view=main&id=sales-review&user=jane`);
   });
 
   test("drops the record when a board opens without the plugin's call", async () => {

@@ -573,11 +573,11 @@ describe("the rows", () => {
     expect(actions(row("john/q3-cohorts"))).toEqual(["Load john/q3-cohorts", "Open john/q3-cohorts in a new tab", "Download john/q3-cohorts"]);
   });
 
-  test("link a record in a new tab by its key, its owner where another user owns it, and the page's other query parameters", async () => {
+  test("link a record in a new tab by its key, its owner and the page's other query parameters", async () => {
     await browsing();
 
     const link = (label: string): HTMLAnchorElement => named(label) as HTMLAnchorElement;
-    expect(link("Open sales-review in a new tab").href).toBe("https://example.com/app/?view=main&id=sales-review");
+    expect(link("Open sales-review in a new tab").href).toBe("https://example.com/app/?view=main&id=sales-review&user=jane");
     expect(link("Open sales-review in a new tab").target).toBe("_blank");
     expect(link("Open john/q3-cohorts in a new tab").href).toBe("https://example.com/app/?view=main&id=q3-cohorts&user=john");
   });
@@ -693,7 +693,7 @@ describe("the versions", () => {
     await settle(s);
 
     expect((named("Open version 6 of sales-review in a new tab") as HTMLAnchorElement).href).toBe(
-      "https://example.com/app/?view=main&id=sales-review&version=6",
+      "https://example.com/app/?view=main&id=sales-review&user=jane&version=6",
     );
 
     await pointerPress(named("Load version 6 of sales-review"));
@@ -1339,7 +1339,7 @@ describe("the dialog of versions", () => {
     const s = await browsingVersions();
 
     expect((named("Open version 6 of sales-review in a new tab") as HTMLAnchorElement).href).toBe(
-      "https://example.com/app/?view=main&id=sales-review&version=6",
+      "https://example.com/app/?view=main&id=sales-review&user=jane&version=6",
     );
 
     await pointerPress(named("Load version 6 of sales-review"));
