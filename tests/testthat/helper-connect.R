@@ -2,10 +2,11 @@
 # which a run of the tests against a Connect server records, as the section
 # Tests of The Connect backend has it
 # (https://github.com/BristolMyersSquibb/blockr/wiki/Rewrite-1.6.2).
-# If the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and
-# `CONNECT_API_KEY_B` name a server and the keys of two accounts on it, the
-# file setup.R sets the flag `connect_test_recording`.
-# It also sets the names that recording replaces, in
+# If the environment variable `RECORD_CONNECT_FIXTURES` is `true`, the file
+# setup.R sets the flag `connect_test_recording`.
+# Recording needs `CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B`
+# to name a server and the keys of two accounts on it.
+# The file setup.R also sets the names that recording replaces, in
 # `connect_test_substitutions`, and the user of each key, in
 # `connect_test_users`, by the account's letter, `a` or `b`.
 connect_test_recording <- FALSE

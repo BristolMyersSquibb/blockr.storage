@@ -168,7 +168,10 @@ Where Connect gives no key, the request fails with Connect's status and error.
 Since `pins_backend` asks for the visitor's key, each failure names what is missing, and R never answers that there is no backend.
 
 The tests of the exchange run against fixtures of Connect's replies, in [`tests/testthat/_fixtures/connect/`][fixtures].
-A run of the tests records them if the environment variables `CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B` name a Connect server and the keys of two accounts on it, both of the Publisher role.
+A run of the tests records them if the environment variable `RECORD_CONNECT_FIXTURES` is `true`, and replays them if it is unset or `false`.
+For example, `RECORD_CONNECT_FIXTURES=true Rscript -e 'testthat::test_local()'` records them from the package's root.
+The run that records needs `CONNECT_SERVER`, `CONNECT_API_KEY_A` and `CONNECT_API_KEY_B` to name a Connect server and the keys of two accounts on it, both of the Publisher role.
+If any of the three is not set, the run stops with an error that names each one that is missing.
 Only content that runs on Connect can exchange a session token, so the run deploys the small plumber API of [`tests/testthat/connect-api/`][connect-api] to the server, which makes the calls from inside Connect, and deletes it as the run ends.
 The first account owns the API.
 The run gives the second account the role `viewer` on the API and calls the API with the second account's key.
