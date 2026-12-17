@@ -10,7 +10,7 @@
 
 import type { Notification } from "@blockr/core";
 import { expectedErrors } from "@blockr/ui/stubs";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { StorageError } from "../client/index.ts";
 import type { AddVersionReply } from "../client/index.ts";
 import { before, boardText, deferred, errorsLogged, started, stopAll } from "../testing/index.ts";
@@ -134,6 +134,25 @@ describe("a first save", () => {
     await expect(s.chooser.last().choice.suggested).resolves.toBeUndefined();
     expect(errors).toHaveLength(1);
     expect(errorsLogged(s)).toEqual([{ message: `Record storage could not suggest a key for the name "Iris review": ${fault.message}`, cause: fault }]);
+  });
+
+  test("closes the chooser where the plugin's own code fails after create_record created the record, and logs the fault rather than show it as a failure", async () => {
+    const errors = expectedErrors(/Record storage created the record iris-review, but could not hold it as the open record/);
+    const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+    const s = await started({ records: seeded() });
+    vi.spyOn(s.window.history, "replaceState").mockImplementation(() => {
+      throw fault;
+    });
+
+    const saving = s.run("save-menu", "save");
+    await expect(s.chooser.pick("iris-review")).resolves.toBeUndefined();
+    await saving;
+    await s.settle();
+
+    expect(latest(s, "jane", "iris-review")).toBe(s.stub.core.store.save());
+    expect(errors).toHaveLength(1);
+    expect(errorsLogged(s)).toEqual([{ message: `Record storage created the record iris-review, but could not hold it as the open record: ${fault.message}`, cause: fault }]);
+    expect(notices(s)).toEqual([]);
   });
 
   test("opens one key chooser at a time", async () => {
@@ -316,6 +335,24 @@ describe("Save", () => {
     expect(errorsLogged(s)).toEqual([{ message: `Record storage could not add a version to sales-review: ${fault.message}`, cause: fault }]);
     expect(notices(s)).toEqual([{ code: "failed", message: fault.message, severity: "error" }]);
     expect(s.backend.records[0]?.versions).toHaveLength(2);
+  });
+
+  test("reports no failure where the plugin's own code fails after the version has landed, and rejects with the fault, which the frontend logs", async () => {
+    const fault = new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+    const s = await withOpen("open-1");
+    await s.run("save-menu", "versions", "version-2");
+    await s.settle();
+    s.stub.core.store.apply({ name: "Sales review, revised" });
+    vi.spyOn(s.window.history, "replaceState").mockImplementation(() => {
+      throw fault;
+    });
+
+    await expect(s.run("save-menu", "save")).rejects.toBe(fault);
+
+    expect(latest(s, "jane", "sales-review")).toBe(s.stub.core.store.save());
+    expect(notices(s)).toEqual([]);
+    expect(errorsLogged(s)).toEqual([]);
+    expect(s.control("save-menu", "save")).toMatchObject({ disabled: false });
   });
 
   test("says Saving… and greys out Save, Save as and every control that opens a board while it saves", async () => {

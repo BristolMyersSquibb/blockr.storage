@@ -116,7 +116,7 @@ import { asError, download, errorMessage } from "@blockr/core/util";
 import { chooseKey } from "../chooser/index.ts";
 import type { KeyChoice } from "../chooser/index.ts";
 import { API_VERSION, createStorageClient, StorageError } from "../client/index.ts";
-import type { Backend, CapabilitiesReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
+import type { AddVersionReply, Backend, CapabilitiesReply, CreateRecordReply, Key, Owner, ReadVersionReply, StorageClient, UserReply, Version } from "../client/index.ts";
 import { showDrafts } from "../drafts/index.ts";
 import type { Draft, DraftsChoice } from "../drafts/index.ts";
 import { logFault } from "../faults/index.ts";
@@ -542,6 +542,9 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
   // Save does nothing before the backend has answered as the plugin starts,
   // or if the backend saves nothing. Its control is greyed out then, but its
   // shortcut may still run it.
+  // A save fails only where add_version fails. A fault of the plugin's own
+  // code after the version has landed leaves save(), and the frontend that
+  // ran Save logs it.
   async function save(): Promise<void> {
     const at = core;
     const made = client;
@@ -570,22 +573,27 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
       return;
     }
     const started = boards;
+    let reply: AddVersionReply | undefined;
     let refused: "forbidden" | "not_found" | undefined;
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
-      if (started === boards) {
-        hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
-        drafts.saved(step);
+      try {
+        reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
+      } catch (error) {
+        if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
+          refused = error.code;
+        } else {
+          logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
+          notice("save", failure(error));
+        }
       }
-      notice("save", saved(record));
-    } catch (error) {
-      if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
-        refused = error.code;
-      } else {
-        logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
-        notice("save", failure(error));
+      if (reply !== undefined) {
+        if (started === boards) {
+          hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
       }
     } finally {
       busy = undefined;
@@ -656,8 +664,11 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
 
   // Creates a record under the key, with the board on the page as its first
   // version, and holds it as open. It resolves with the failure's message where
-  // the backend refuses, which the key chooser shows, so that it raises no
-  // notification.
+  // create_record fails, which the key chooser shows, so that it raises no
+  // notification. A fault of the plugin's own code after the record was
+  // created is no such failure: the plugin logs it, and resolves with
+  // undefined all the same, so that the chooser closes, since the record
+  // exists.
   async function create(made: StorageClient, at: CoreApi, key: Key): Promise<string | undefined> {
     const board = at.store.board();
     const step = at.store.lastUndoStep();
@@ -666,16 +677,23 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, name: board.name, board: text });
-      const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
-      if (started === boards) {
-        hold(record, { board, text });
-        drafts.saved(step);
+      let reply: CreateRecordReply;
+      try {
+        reply = await made.createRecord({ key, name: board.name, board: text });
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
+        return errorMessage(error);
       }
-      notice("save", saved(record));
-    } catch (error) {
-      logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
-      return errorMessage(error);
+      try {
+        const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
+        if (started === boards) {
+          hold(record, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage created the record ${key}, but could not hold it as the open record`);
+      }
     } finally {
       busy = undefined;
       emit();

@@ -191,6 +191,8 @@ export interface Started {
   readonly plugin: PluginClassId;
   /** The window in which "New in a new tab" opens a tab, with the URLs that it opened. */
   readonly opened: readonly string[];
+  /** The page's window, the stand-in that the plugin was given. */
+  readonly window: Window;
   /** The page's URL now. */
   readonly url: () => string;
   /**
@@ -322,6 +324,7 @@ export async function started(options: StartedOptions = {}): Promise<Started> {
     made,
     plugin,
     opened,
+    window: page,
     url: () => location.href,
     replaced,
     controls,

@@ -2154,22 +2154,27 @@ function recordStorage(options = {}) {
       return;
     }
     const started = boards;
+    let reply;
     let refused;
     busy = "saving";
     emit();
     try {
-      const reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
-      if (started === boards) {
-        hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
-        drafts.saved(step);
+      try {
+        reply = await made.addVersion({ owner: record.owner, key: record.key, name: board.name, board: text });
+      } catch (error) {
+        if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
+          refused = error.code;
+        } else {
+          logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
+          notice("save", failure2(error));
+        }
       }
-      notice("save", saved(record));
-    } catch (error) {
-      if (error instanceof StorageError && (error.code === "forbidden" || error.code === "not_found")) {
-        refused = error.code;
-      } else {
-        logFault(at.log("blockr.storage"), error, `Record storage could not add a version to ${labelOf(record)}`);
-        notice("save", failure2(error));
+      if (reply !== void 0) {
+        if (started === boards) {
+          hold({ ...record, version: reply.version, saved: reply.saved }, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
       }
     } finally {
       busy = void 0;
@@ -2230,16 +2235,23 @@ function recordStorage(options = {}) {
     busy = "saving";
     emit();
     try {
-      const reply = await made.createRecord({ key, name: board.name, board: text });
-      const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
-      if (started === boards) {
-        hold(record, { board, text });
-        drafts.saved(step);
+      let reply;
+      try {
+        reply = await made.createRecord({ key, name: board.name, board: text });
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
+        return errorMessage5(error);
       }
-      notice("save", saved(record));
-    } catch (error) {
-      logFault(at.log("blockr.storage"), error, `Record storage could not create the record ${key}`);
-      return errorMessage5(error);
+      try {
+        const record = { owner: reply.owner, key: reply.key, version: reply.version, saved: reply.saved };
+        if (started === boards) {
+          hold(record, { board, text });
+          drafts.saved(step);
+        }
+        notice("save", saved(record));
+      } catch (error) {
+        logFault(at.log("blockr.storage"), error, `Record storage created the record ${key}, but could not hold it as the open record`);
+      }
     } finally {
       busy = void 0;
       emit();
