@@ -251,7 +251,95 @@ test_that("a listing keeps nothing about a pin whose folder just changed", {
   )
 })
 
-test_that("after any changes, a listing gives what a first listing gives", {
+test_that("a listing fails while pins cannot read a pin, and keeps nothing", {
+
+  ctx <- local_endpoint()
+  keys <- c("q3-cohorts", "sales-review")
+
+  create_example(ctx)
+  create_example(ctx, "q3-cohorts", name = "Q3 cohorts")
+  Sys.setFileTime(file.path(ctx$folder, keys), Sys.time() - 10)
+  storage_reply(ctx, "list_records")
+
+  latest <- storage_reply(
+    ctx,
+    "add_version",
+    owner = "jane",
+    key = "sales-review",
+    name = "Sales review, second draft",
+    board = renamed_board("Sales review, second draft")
+  )
+
+  # This version of pins refuses to read metadata that a later version of
+  # pins may write.
+  meta <- file.path(ctx$folder, "sales-review", latest$version, "data.txt")
+  written <- readLines(meta)
+  writeLines("api_version: 2", meta)
+  Sys.setFileTime(file.path(ctx$folder, "sales-review"), Sys.time() - 10)
+
+  utils::capture.output(
+    res <- storage_call(ctx, "list_records"),
+    type = "message"
+  )
+
+  expect_identical(res$status, 500L)
+  expect_match(
+    res$text,
+    paste0(
+      "The pins package failed to read the metadata of the version ",
+      latest$version, " of the pin sales-review: Metadata requires pins 2.0.0"
+    ),
+    fixed = TRUE
+  )
+
+  writeLines(written, meta)
+
+  expect_setequal(
+    chr_xtr(storage_reply(ctx, "list_records")$records, "name"),
+    c("Q3 cohorts", "Sales review, second draft")
+  )
+})
+
+test_that("each operation on a record that pins cannot read fails", {
+
+  ctx <- local_endpoint()
+  created <- create_example(ctx)
+
+  meta <- file.path(ctx$folder, "sales-review", created$version, "data.txt")
+  writeLines("api_version: 2", meta)
+
+  calls <- list(
+    list("record_versions", owner = "jane", key = "sales-review"),
+    list("read_version", owner = "jane", key = "sales-review"),
+    list("add_version", owner = "jane", key = "sales-review",
+         name = example_name(), board = example_board()),
+    list("delete_version", owner = "jane", key = "sales-review",
+         version = created$version),
+    list("delete_record", owner = "jane", key = "sales-review")
+  )
+
+  for (call in calls) {
+
+    utils::capture.output(
+      res <- do.call(storage_call, c(list(ctx), call)),
+      type = "message"
+    )
+
+    expect_identical(res$status, 500L)
+    expect_match(
+      res$text,
+      "of the pin sales-review: Metadata requires pins 2.0.0",
+      fixed = TRUE
+    )
+  }
+
+  expect_identical(
+    pins::pin_versions(pins::board_folder(ctx$folder), "sales-review")$version,
+    created$version
+  )
+})
+
+test_that("after any changes, a listing does what a first listing does", {
 
   ctx <- local_endpoint()
   board <- pins::board_folder(ctx$folder)
@@ -265,10 +353,17 @@ test_that("after any changes, a listing gives what a first listing gives", {
     paste("Board", names_used)
   }
 
-  # The changes to the pin `key` from which the test draws: a save or a
-  # deletion through the storage API, a version that another package uploads
-  # with the record tag or without it, or an mtime of the pin's folder from two
-  # to sixty seconds back.
+  # For each pin, the path of the metadata that the change `unreadable` made
+  # unreadable last, and the text that pins wrote into it.
+  unreadable <- list()
+
+  # The changes to the pin `key` from which the test draws:
+  # - A save or a deletion through the storage API.
+  # - A version that another package uploads with the record tag or without
+  #   it.
+  # - A version with the record tag whose metadata pins cannot read, until the
+  #   change `readable` writes back the text that pins wrote.
+  # - An mtime of the pin's folder from two to sixty seconds back.
   changes <- list(
     create = function(key) {
       name <- unused_name()
@@ -295,6 +390,19 @@ test_that("after any changes, a listing gives what a first listing gives", {
       upload_pin(ctx$folder, key, renamed_board(unused_name()),
                  sample(c(record_tag(), "other-data"), 1L))
     },
+    unreadable = function(key) {
+      upload_pin(ctx$folder, key, renamed_board(unused_name()), record_tag())
+      version <- latest_first(board, key)$version[1L]
+      meta <- file.path(ctx$folder, key, version, "data.txt")
+      unreadable[[key]] <<- list(path = meta, text = readLines(meta))
+      writeLines("api_version: 2", meta)
+    },
+    readable = function(key) {
+      meta <- unreadable[[key]]
+      if (not_null(meta) && file.exists(meta$path)) {
+        writeLines(meta$text, meta$path)
+      }
+    },
     age = function(key) {
       path <- file.path(ctx$folder, key)
       if (dir.exists(path)) {
@@ -313,27 +421,43 @@ test_that("after any changes, a listing gives what a first listing gives", {
     }
   )
 
+  # The reply of a listing, or the message of the error with which it failed.
+  listing <- function(listed) {
+    tryCatch(
+      list(reply = folder_list_records(board, listed)),
+      error = function(e) list(error = conditionMessage(e))
+    )
+  }
+
   withr::local_seed(30L)
 
   listed <- new.env(parent = emptyenv())
   reused <- 0L
+  failed <- 0L
 
   for (step in seq_len(40L)) {
 
-    changes[[sample(names(changes), 1L)]](sample(keys, 1L))
+    # R logs the error of an operation on a pin that pins cannot read.
+    utils::capture.output(
+      invisible(changes[[sample(names(changes), 1L)]](sample(keys, 1L))),
+      type = "message"
+    )
 
     read <- 0L
-    reply <- folder_list_records(board, listed)
-    reused <- reused + length(pins::pin_list(board)) - read
+    got <- listing(listed)
 
-    expect_identical(
-      reply,
-      folder_list_records(board, new.env(parent = emptyenv()))
-    )
+    if (is.null(got$error)) {
+      reused <- reused + length(pins::pin_list(board)) - read
+    } else {
+      failed <- failed + 1L
+    }
+
+    expect_identical(got, listing(new.env(parent = emptyenv())))
     expect_true(all(names(listed$pins) %in% pins::pin_list(board)))
   }
 
   expect_gt(reused, 0L)
+  expect_gt(failed, 0L)
 })
 
 test_that("record_versions gives every version, the latest first", {

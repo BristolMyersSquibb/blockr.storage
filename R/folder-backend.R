@@ -143,6 +143,9 @@ folder_user <- function() {
 # the change that set it.
 # So `listed` keeps what R read about a pin only if the mtime of the pin's
 # folder is four seconds or more before the listing began.
+# If pins fails to read a pin, the listing fails and leaves `listed` as it
+# was.
+# The next listing then reads the pin again.
 folder_list_records <- function(board, listed) {
 
   began <- as.numeric(Sys.time())
@@ -414,12 +417,19 @@ latest_first <- function(board, key) {
 
 # The metadata of the version of the pin `key`, or `NULL` if the version does
 # not carry the record tag.
-# A version whose metadata pins cannot read holds no record.
+# If pins fails to read the metadata, the operation fails with an error that
+# names the pin and the version, so that whoever reads R's log finds the pin.
 record_meta <- function(board, key, version) {
 
   meta <- tryCatch(
     pins::pin_meta(board, key, version),
-    error = function(e) NULL
+    error = function(e) {
+      stop(
+        "The pins package failed to read the metadata of the version ",
+        version, " of the pin ", key, ": ", conditionMessage(e),
+        call. = FALSE
+      )
+    }
   )
 
   if (record_tag() %in% meta[["tags"]]) {
