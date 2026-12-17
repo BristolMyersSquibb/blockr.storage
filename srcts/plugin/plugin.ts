@@ -487,8 +487,6 @@ export function recordStorage(options: RecordStorageOptions = {}): RecordStorage
     if (href !== win.location.href) win.history.replaceState(win.history.state, "", href);
   }
 
-  // A record as a URL names it: by its key and its owner, and by the version
-  // given, if any.
   function asNamed(record: RecordName, version?: Version): NamedRecord {
     return {
       key: record.key,
